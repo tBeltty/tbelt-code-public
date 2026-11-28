@@ -1,0 +1,16 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    { "path": "../../fs/fs-patch" },
+    { "path": "../../util/values" },
+    { "path": "../../util/workspace-path" },
+    { "path": "../../llm/llm" }
+  ]
+}

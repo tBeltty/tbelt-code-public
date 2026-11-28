@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types"
+  },
+  "include": [
+    "src/client",
+    "src/locale.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/client/ui-primitives"
+    },
+    {
+      "path": "../../packages/client/product-analytics/tsconfig.client.json"
+    },
+    {
+      "path": "../../packages/client/ui-file-actions"
+    }
+  ]
+}

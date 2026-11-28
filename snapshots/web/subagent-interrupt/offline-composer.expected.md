@@ -1,0 +1,34 @@
+- banner:
+  - navigation "Session hierarchy":
+    - button "Ask a research subagent to"
+    - text: /
+    - 'button "Switch subagent: event-sourcing researcher"': event-sourcing researcher
+  - text: Standard mode
+  - button "Session panel"
+  - button "More actions"
+  - button "Open right sidebar"
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+  - button "More conversation views"
+- button "Task message received {{clock}}":
+  - text: Task message received
+  - time: {{clock}}
+- button "Context injection runtime-context"
+- button "Context injection skill-catalog"
+- button "Context injection time-context"
+- paragraph: partial
+- status: Deep diving
+- text: Deep diving for {{duration}} ···
+- list:
+  - listitem:
+    - text: Keep working until I stop you again.
+    - button "Edit queued message"
+    - button "Remove queued message"
+    - button "Steer queued message"
+- textbox "Cmd/Ctrl+Enter steers all queued messages"
+- button "Add files or run commands"
+- 'button "Access mode, current: Custom"': Custom
+- button "Stop generating"
+- button "Send message" [disabled]
+- button "This session $0.00 · This month $0.00 · 1 calls used a model with no price and are not counted": $0.00

@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TerminalCommandResult, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
-import type { MarkdownCodeRunner } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { MarkdownCodeRunner } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { commandReport, createCommandRunner, fence, type CommandRunnerDeps } from '../src/client/command-runner.tsx'
 
 afterEach(cleanup)

@@ -1,7 +1,7 @@
 /** Quote chips: the sent-bubble chip, the composer dock, and their shared glyph. */
 import type { ReactNode } from 'react'
-import { IconCloseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconCloseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NO_QUOTES, type ChatQuoteState } from './quotes.ts'
 import css from './Quote.module.css'

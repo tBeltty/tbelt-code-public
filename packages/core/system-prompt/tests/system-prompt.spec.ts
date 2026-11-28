@@ -1,9 +1,10 @@
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt, {
   AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
 } from '@deepseek-ai/dsh-system-prompt'
-import type { PromptContextOrderName, PromptSectionOrderName } from '@deepseek-ai/dsh-system-prompt'
+import type { PromptContextOrderName, PromptPresentation, PromptSectionOrderName } from '@deepseek-ai/dsh-system-prompt'
 
 /**
  * Every assembly carries the plugin's own built-ins — `harness:identity`
@@ -50,6 +51,7 @@ describe('SystemPrompt', () => {
   it('retains required user context when optional context is suppressed', async () => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, { includeRuntimeContext: false })
       ctx.systemPrompt.context({ name: 'directory', order: 0, required: true, text: 'Directory: /project' })
       ctx.systemPrompt.context({ name: 'optional', order: 1, text: () => { throw new Error('suppressed provider ran') } })
@@ -68,6 +70,7 @@ describe('SystemPrompt', () => {
   it('refreshes registered context without reassembling accepted sections, schemas, variables, or expert additions', async () => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       let current = 'before'
       let assemblies = 0
@@ -89,6 +92,7 @@ describe('SystemPrompt', () => {
       ])
       expect(accepted.contexts[0]?.text).toBe('before')
       expect(refreshed.sections).toBe(accepted.sections)
+      expect(refreshed.systemUpdates).toBe(accepted.systemUpdates)
       expect(refreshed.tools).toBe(accepted.tools)
       expect(refreshed.tools[0]?.description).toBe('before')
       expect(refreshed.variables).toBe(accepted.variables)
@@ -101,6 +105,7 @@ describe('SystemPrompt', () => {
   it.each([false, true])('restores missing required contexts before a later registered context=%s', async (later) => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.context({ name: 'required', order: 0, text: 'fresh', required: true })
       ctx.systemPrompt.context({ name: 'later', order: 10, text: 'last' })
@@ -117,6 +122,7 @@ describe('SystemPrompt', () => {
   it('applies current suppression without evaluating optional providers or keeping expert additions', async () => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       let suppressed = false
       ctx.systemPrompt.context({ name: 'required', order: 0, text: () => 'current', required: true })
@@ -138,6 +144,7 @@ describe('SystemPrompt', () => {
   it('preserves literal context in both the joined snapshot and attributed sections', async () => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.variable('project', () => 'expanded')
       const literal = '/workspace/{{project}}/{{unregistered}}/{{malformed-name}}'
@@ -164,6 +171,7 @@ describe('SystemPrompt', () => {
 
   it('keeps repository section placements unique, integral, and at least ten apart', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, {})
     const orders = SECTION_ORDER_NAMES.map(name => ctx.systemPrompt.getSectionOrder(name))
     expect(orders.every(Number.isInteger)).toBe(true)
@@ -175,6 +183,7 @@ describe('SystemPrompt', () => {
   it('keeps reusable instructions identical across local environments', async () => {
     const ctx = new Context()
     try {
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, { personaPrefix: 'Model {{model}}.', personaSuffix: 'In {{cwd}} on {{platform}}.' })
       let environment = { model: 'model-a', cwd: '/alice/project', platform: 'darwin', source: '/alice/dsh', url: 'http://127.0.0.1:3080' }
       for (const key of ['model', 'cwd', 'platform'] as const) {
@@ -207,6 +216,7 @@ describe('SystemPrompt', () => {
 
   it('keeps repository context placements unique and integral', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, {})
     const orders = CONTEXT_ORDER_NAMES.map(name => ctx.systemPrompt.getContextOrder(name))
     expect(orders.every(Number.isInteger)).toBe(true)
@@ -217,6 +227,7 @@ describe('SystemPrompt', () => {
     it('renders the environment after guidance and reports its strict interpolation errors', async () => {
       const ctx = new Context()
       try {
+        await ctx.plugin(SessionProjectionRegistry)
         await ctx.plugin(SystemPrompt, { personaPrefix: 'Model {{model}}.', personaSuffix: 'Workspace {{cwd}}.' })
         ctx.systemPrompt.variable('model', () => 'm')
         ctx.systemPrompt.section({ name: 'guidance', order: 100, text: 'Use tools.' })
@@ -233,6 +244,7 @@ describe('SystemPrompt', () => {
 
     it('registers the harness identity and the configured deployment persona', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, { personaPrefix: 'You are tBelt Code.' })
 
       const assembly = await ctx.systemPrompt.assemble()
@@ -242,19 +254,18 @@ describe('SystemPrompt', () => {
         'deployment:persona-suffix',
       ])
       expect(renderPrompt(assembly)).toBe(`${IDENTITY}\n\nYou are tBelt Code.`)
-      // The names are reserved by the plugin — one owner per section.
-      expect(() => ctx.systemPrompt.section({ name: 'deployment:persona-prefix', order: 0, text: 'imposter' }))
-        .toThrow('prompt section "deployment:persona-prefix" is already registered')
     })
 
     it('renders no persona section for a persona-less deployment (empty default)', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       expect(renderPrompt(await ctx.systemPrompt.assemble())).toBe(IDENTITY)
     })
 
     it('can omit the harness identity for a deployment that owns the complete persona', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, {
         includeHarnessIdentity: false,
         personaPrefix: 'You are a helpful software engineer assistant.',
@@ -267,6 +278,7 @@ describe('SystemPrompt', () => {
 
     it('can suppress runtime context without evaluating providers or accepting waterfall additions', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, { includeRuntimeContext: false })
       let providerCalls = 0
       ctx.systemPrompt.context({
@@ -295,6 +307,7 @@ describe('SystemPrompt', () => {
 
   it('assembles sections in order with context-resolved text and collected tools', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt, { personaPrefix: 'You are tBelt Code.' })
 
     ctx.systemPrompt.section({ name: 'cwd', order: 20, text: () => 'cwd: /tmp' })
@@ -319,6 +332,7 @@ describe('SystemPrompt', () => {
   it('breaks equal section orders by code-unit name regardless of registration order', async () => {
     for (const names of [['äther', 'zeta'], ['zeta', 'äther']] as const) {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       for (const name of names) ctx.systemPrompt.section({ name, order: 10, text: name })
       expect(contributed(await ctx.systemPrompt.assemble()).map(section => section.name)).toEqual(['zeta', 'äther'])
@@ -329,6 +343,7 @@ describe('SystemPrompt', () => {
     // The context is HOW per-agent sections work (the loop passes { agent });
     // this spec stays agent-agnostic and smuggles a marker through a plain field.
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     let calls = 0
     ctx.systemPrompt.section({
@@ -343,6 +358,7 @@ describe('SystemPrompt', () => {
 
   it('removes contributions when the contributing fiber is disposed (HMR safety)', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     const fiber = await ctx.plugin(Object.assign((inner: Context) => {
@@ -358,7 +374,8 @@ describe('SystemPrompt', () => {
     expect(before.variables).toEqual({ scoped_var: 'v' })
     await fiber.dispose()
     const assembly = await ctx.systemPrompt.assemble()
-    expect(contributed(assembly)).toHaveLength(0)
+    expect(contributed(assembly)).toEqual([])
+    expect(admittedMessages(assembly)).toEqual([])
     expect(assembly.contexts).toHaveLength(0)
     // The built-ins belong to the service fiber, so they survive the plugin's disposal.
     expect(assembly.sections.map(s => s.name)).toEqual(BUILT_IN)
@@ -366,19 +383,21 @@ describe('SystemPrompt', () => {
     expect(assembly.variables).toEqual({})
   })
 
-  it('rejects a duplicate section name (a double-loaded plugin must fail, not double its text)', async () => {
+  it('uses the latest same-name registration without duplicating its text', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'dup', order: 0, text: 'first' })
-    expect(() => ctx.systemPrompt.section({ name: 'dup', order: 1, text: 'second' }))
-      .toThrow('prompt section "dup" is already registered')
-    // The failed registration leaked nothing; the original stays intact.
-    const assembly = await ctx.systemPrompt.assemble()
-    expect(contributed(assembly).map(s => s.text)).toEqual(['first'])
+    const dispose = ctx.systemPrompt.section({ name: 'dup', order: 1, text: 'second' })
+    expect(contributed(await ctx.systemPrompt.assemble()).map(s => s.text)).toEqual(['second'])
+    dispose()
+    expect(contributed(await ctx.systemPrompt.assemble()).map(s => s.text)).toEqual(['first'])
+    await ctx.fiber.dispose()
   })
 
   it('rejects a non-finite section order', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     expect(() => ctx.systemPrompt.section({ name: 'bad-order', order: Number.NaN, text: 'x' }))
       .toThrow('order must be a finite number')
@@ -387,6 +406,7 @@ describe('SystemPrompt', () => {
 
   it('rejects duplicate and non-finite context registrations without leaking', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.context({ name: 'policy', order: 1, text: 'first' })
     expect(() => ctx.systemPrompt.context({ name: 'policy', order: 2, text: 'second' }))
@@ -398,6 +418,7 @@ describe('SystemPrompt', () => {
 
   it('rolls back a section when a system-prompt/change listener throws (P1-1)', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     // Throw on the first emit only. Note the rollback path itself emits
@@ -419,6 +440,7 @@ describe('SystemPrompt', () => {
 
   it('rolls back a tool provider when a system-prompt/change listener throws (P1-1)', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     let threw = false
@@ -436,6 +458,7 @@ describe('SystemPrompt', () => {
 
   it('snapshots tool-provider membership before evaluating an assembly', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     let added = false
     ctx.systemPrompt.tools(() => {
@@ -454,6 +477,7 @@ describe('SystemPrompt', () => {
 
   it('rolls back a variable when a system-prompt/change listener throws (P1-1)', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     let threw = false
@@ -471,19 +495,20 @@ describe('SystemPrompt', () => {
 
   it('composes multiple system-prompt/assemble waterfall listeners in order, with the context', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'base', order: 10, text: 'base' })
 
     // Listener A appends a section, then delegates.
     const contexts: AssembleContext[] = []
-    ctx.on('system-prompt/assemble', async (assembly: PromptAssembly, context, next) => {
+    ctx.on('system-prompt/assemble', async (assembly: PromptPresentation, context, next) => {
       contexts.push(context)
-      assembly.sections.push({ name: 'from-a', text: 'a' })
+      assembly.sections.push({ name: 'from-a', order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_SUFFIX') + 10, text: 'a' })
       return next()
     })
     // Listener B (registered later, runs after A) sees A's contribution.
     const seen: string[][] = []
-    ctx.on('system-prompt/assemble', async (assembly: PromptAssembly, _context, next) => {
+    ctx.on('system-prompt/assemble', async (assembly: PromptPresentation, _context, next) => {
       seen.push(assembly.sections.map(s => s.name))
       return next()
     })
@@ -497,11 +522,12 @@ describe('SystemPrompt', () => {
 
   it('lets a waterfall listener short-circuit by not calling next()', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'real', order: 0, text: 'real' })
 
     ctx.on('system-prompt/assemble', async () => {
-      return { sections: [], contexts: [], tools: [], variables: {} } satisfies PromptAssembly
+      return { sections: [], contexts: [], variables: {} } satisfies PromptPresentation
     })
 
     const assembly = await ctx.systemPrompt.assemble()
@@ -510,6 +536,7 @@ describe('SystemPrompt', () => {
 
   it('restores one complete section after the assembly waterfall', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'complete', order: 10, text: 'Exact prompt.', complete: true })
     ctx.systemPrompt.section({ name: 'extra', order: 20, text: 'extra' })
@@ -517,17 +544,18 @@ describe('SystemPrompt', () => {
       const complete = assembly.sections.find(section => section.name === 'complete')
       if (complete === undefined) throw new Error('complete section missing before waterfall')
       complete.text = 'mutated'
-      assembly.sections.push({ name: 'late', text: 'late' })
+      assembly.sections.push({ name: 'late', order: 30, text: 'late' })
       return next()
     }, { prepend: true })
 
     expect((await ctx.systemPrompt.assemble()).sections).toEqual([
-      { name: 'complete', text: 'Exact prompt.' },
+      { name: 'complete', order: 10, text: 'Exact prompt.', complete: true },
     ])
   })
 
   it('rejects multiple effective complete sections', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'first', order: 10, text: 'first', complete: true })
     ctx.systemPrompt.section({ name: 'second', order: 20, text: 'second', complete: true })
@@ -538,6 +566,7 @@ describe('SystemPrompt', () => {
 
   it('assembles snapshots so one-step mutations do not leak into future assemblies', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.section({ name: 'base', order: 10, text: 'base' })
     ctx.systemPrompt.tools(() => ({ schemas: [{ name: 't', description: 'tool', parameters: { type: 'object', properties: {} } }] }))
@@ -557,21 +586,26 @@ describe('SystemPrompt', () => {
     expect(second.tools).toEqual([{ name: 't', description: 'tool', parameters: { type: 'object', properties: {} } }])
   })
 
-  it('filters out empty section text from renderPrompt', () => {
+  it('trims rendered sections and filters whitespace-only text from renderPrompt', () => {
     const result = renderPrompt({
       sections: [
-        { name: 'empty', text: '' },
-        { name: 'real', text: 'content' },
+        { name: 'empty', order: 0, text: '' },
+        { name: 'blank', order: 1, text: ' \n\t ' },
+        { name: 'real', order: 2, text: ' \ncontent  inside\n\nnext line\t ' },
+        { name: 'variable', order: 3, text: '{{value}}' },
+        { name: 'literal', order: 4, text: ' {{value}} ', interpolate: false },
       ],
       contexts: [],
       tools: [],
-      variables: {},
+      systemUpdates: () => [],
+      variables: { value: '  interpolated \n' },
     })
-    expect(result).toBe('content')
+    expect(result).toBe('content  inside\n\nnext line\n\ninterpolated\n\n{{value}}')
   })
 
   it('filters empty context, interpolates variables, and returns empty without active context', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     ctx.systemPrompt.context({ name: 'empty', order: 0, text: '' })
     expect(renderContextSnapshot(await ctx.systemPrompt.assemble())).toBe('')
@@ -586,12 +620,14 @@ describe('SystemPrompt', () => {
       sections: [],
       contexts: [{ name: 'policy', text: 'Mode: {{missing}}.' }],
       tools: [],
+      systemUpdates: () => [],
       variables: {},
     })).toThrow('unknown prompt variable "{{missing}}" in context "policy"; registered variables: (none)')
   })
 
   it('emits system-prompt/change when a tool provider is registered and disposed', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     let changeCount = 0
@@ -608,6 +644,7 @@ describe('SystemPrompt', () => {
 
   it('emits system-prompt/change when a context is registered and disposed', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     let changeCount = 0
     ctx.on('system-prompt/change', () => void changeCount++)
@@ -619,6 +656,7 @@ describe('SystemPrompt', () => {
 
   it('cleans up tool providers on fiber dispose', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     const fiber = await ctx.plugin(Object.assign((inner: Context) => {
@@ -630,19 +668,25 @@ describe('SystemPrompt', () => {
     expect((await ctx.systemPrompt.assemble()).tools).toHaveLength(0)
   })
 
-  it('removes section when returned disposer is called directly', async () => {
+  it('removes an unadmitted section when its disposer is called directly', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     const dispose = ctx.systemPrompt.section({ name: 'direct', order: 0, text: 'direct section' })
     expect(contributed(await ctx.systemPrompt.assemble())).toHaveLength(1)
 
     dispose()
-    expect(contributed(await ctx.systemPrompt.assemble())).toHaveLength(0)
+    const after = await ctx.systemPrompt.assemble()
+    expect(contributed(after)).toEqual([])
+    expect(admittedMessages(after)).toEqual([])
+    ctx.systemPrompt.section({ name: 'direct', order: 0, text: 'new registration' })
+    expect(contributed(await ctx.systemPrompt.assemble()).map(section => section.text)).toEqual(['new registration'])
   })
 
   it('removes tool provider when returned disposer is called directly', async () => {
     const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
 
     const dispose = ctx.systemPrompt.tools(() => ({ schemas: [{ name: 'direct-tool', description: '', parameters: {} }] }))
@@ -655,6 +699,7 @@ describe('SystemPrompt', () => {
   describe('prompt variables', () => {
     it('resolves each variable against the assemble context and emits change on register/unregister', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       let changeCount = 0
       ctx.on('system-prompt/change', () => void changeCount++)
@@ -673,6 +718,7 @@ describe('SystemPrompt', () => {
 
     it('live-iterates variables registered by an earlier provider', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       let added = false
       ctx.systemPrompt.variable('first', () => {
@@ -691,6 +737,7 @@ describe('SystemPrompt', () => {
 
     it('rejects a duplicate variable name and an unreferenceable name', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.variable('model', () => 'm1')
       expect(() => ctx.systemPrompt.variable('model', () => 'm2'))
@@ -703,6 +750,7 @@ describe('SystemPrompt', () => {
 
     it('interpolates {{name}} references in section text at render — the persona included', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt, { personaPrefix: 'You run on {{model}} in {{cwd}}.' })
       ctx.systemPrompt.variable('model', () => 'deepseek-v4')
       ctx.systemPrompt.variable('cwd', () => '/work')
@@ -718,6 +766,7 @@ describe('SystemPrompt', () => {
     ])('preserves literal section text with complete=%s and dynamic=%s', async (complete, dynamic) => {
       const ctx = new Context()
       try {
+        await ctx.plugin(SessionProjectionRegistry)
         await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: '{{model}}' })
         ctx.systemPrompt.variable('model', () => 'actual-model')
         const text = '{{item}} {{model}} {{ model }} {{nested{{item}}}}'
@@ -731,9 +780,10 @@ describe('SystemPrompt', () => {
 
     it('lets a waterfall listener add or override variables before render', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.section({ name: 's', order: 0, text: '{{extra}}' })
-      ctx.on('system-prompt/assemble', async (assembly: PromptAssembly, _context, next) => {
+      ctx.on('system-prompt/assemble', async (assembly: PromptPresentation, _context, next) => {
         assembly.variables['extra'] = 'from-waterfall'
         return next()
       })
@@ -742,6 +792,7 @@ describe('SystemPrompt', () => {
 
     it('throws on a reference to an unregistered variable, listing what exists', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.section({ name: 'persona', order: 0, text: 'on {{modle}}' })
       ctx.systemPrompt.variable('model', () => 'm')
@@ -750,33 +801,36 @@ describe('SystemPrompt', () => {
     })
 
     it('names "(none)" when no variables are registered at all', () => {
-      expect(() => renderPrompt({ sections: [{ name: 's', text: '{{x}}' }], contexts: [], tools: [], variables: {} }))
+      expect(() => renderPrompt({ sections: [{ name: 's', order: 0, text: '{{x}}' }], contexts: [], tools: [], systemUpdates: () => [], variables: {} }))
         .toThrow('unknown prompt variable "{{x}}" in section "s"; registered variables: (none)')
     })
 
     it('throws when a referenced variable has no value for this assembly', () => {
       expect(() => renderPrompt({
-        sections: [{ name: 'persona', text: 'in {{cwd}}' }],
+        sections: [{ name: 'persona', order: 0, text: 'in {{cwd}}' }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: { cwd: undefined },
       })).toThrow('prompt variable "{{cwd}}" has no value for this assembly (section "persona")')
     })
 
     it('throws on a malformed complete reference, e.g. inner spaces', () => {
       expect(() => renderPrompt({
-        sections: [{ name: 's', text: 'on {{ model }}' }],
+        sections: [{ name: 's', order: 0, text: 'on {{ model }}' }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: { model: 'm' },
       })).toThrow('malformed prompt variable reference "{{ model }}" in section "s"')
     })
 
     it('leaves a lone {{ verbatim only when NO }} follows anywhere after it', () => {
       const text = renderPrompt({
-        sections: [{ name: 's', text: 'shell ${X:-{{fallback} stays' }],
+        sections: [{ name: 's', order: 0, text: 'shell ${X:-{{fallback} stays' }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: {},
       })
       expect(text).toBe('shell ${X:-{{fallback} stays')
@@ -787,9 +841,10 @@ describe('SystemPrompt', () => {
       { text: 'x {{a{b}} y {{model}}', label: 'nested brace inside a would-be group' },
     ])('throws on a mangled reference with a }} still following ($label)', ({ text }) => {
       expect(() => renderPrompt({
-        sections: [{ name: 's', text }],
+        sections: [{ name: 's', order: 0, text }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: { model: 'm' },
       })).toThrow('malformed prompt variable reference at')
     })
@@ -798,15 +853,17 @@ describe('SystemPrompt', () => {
       // `in` would find Object.prototype.constructor and splice function
       // source into the prompt; Object.hasOwn must reject it instead.
       expect(() => renderPrompt({
-        sections: [{ name: 's', text: 'on {{constructor}}' }],
+        sections: [{ name: 's', order: 0, text: 'on {{constructor}}' }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: { model: 'm' },
       })).toThrow('unknown prompt variable "{{constructor}}"')
     })
 
     it('a variable NAMED like a prototype property works once actually registered', async () => {
       const ctx = new Context()
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       ctx.systemPrompt.section({ name: 's', order: 0, text: '{{constructor}}' })
       ctx.systemPrompt.variable('constructor', () => 'own-value')
@@ -815,12 +872,17 @@ describe('SystemPrompt', () => {
 
     it('never re-scans substituted values (a value containing {{sneaky}} stays literal)', () => {
       const text = renderPrompt({
-        sections: [{ name: 's', text: 'v = {{model}}!' }],
+        sections: [{ name: 's', order: 0, text: 'v = {{model}}!' }],
         contexts: [],
         tools: [],
+        systemUpdates: () => [],
         variables: { model: 'literal {{sneaky}} inside' },
       })
       expect(text).toBe('v = literal {{sneaky}} inside!')
     })
   })
 })
+
+function admittedMessages(assembly: import('@deepseek-ai/dsh-system-prompt').PromptAssembly) {
+  return assembly.systemUpdates(false).map(update => update.message)
+}

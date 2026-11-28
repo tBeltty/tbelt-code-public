@@ -7,8 +7,8 @@ import {
   Button, IconCloseOutlineRegular, IconEditOutlineRegular, IconListPenOutlineRegular, IconPlusOutlineRegular,
   IconTrashOutlineRegular, MarkdownText, type MarkdownLabels,
   pluralSuffix,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   anchorRange, blockAnchor, blockIndexOf, documentBlocks, paintCommentHighlights, selectionAnchor,
 } from './anchor.ts'

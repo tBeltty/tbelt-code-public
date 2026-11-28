@@ -1,4 +1,4 @@
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Locale namespace owned by the Liveshare owner-side browser plugin. */
 export const NS = 'liveshare'
@@ -47,8 +47,6 @@ export const en = {
   'dialog.selectedRetired': 'This share keeps its older "specific colleagues" scope; new shares offer only the two modes above.',
   'dialog.description': 'Create a read-only Liveshare link for {title}',
   'dialog.relay': 'Share service address',
-
-
   'dialog.relaySaved': 'Saved. New shares use this address.',
   'dialog.relayInvalid': 'Enter a full address starting with http:// or https://.',
   'dialog.relayCurrent': 'Current address',
@@ -68,15 +66,14 @@ export const en = {
   'dialog.identity.reverify': 'Sign in again',
   'dialog.identity.verifyBlocked': 'Save the address and confirm it answers before signing in.',
   'dialog.identity.loginOpening': 'Starting sign-in…',
-  'dialog.identity.loginWaiting': 'Finish signing in in the window that opened.',
-  'dialog.identity.loginVerifying': 'Confirming the sign-in result…',
+  'dialog.identity.loginWaiting': 'Finish signing in in the browser that opened.',
   'dialog.identity.loginDone': 'Signed in; reading the account state.',
-  'dialog.identity.loginCancelled': 'Sign-in cancelled; no credential was saved.',
   'dialog.identity.loginExpired': 'This sign-in expired; start again.',
   'dialog.identity.loginMismatch': 'The sign-in answer did not belong to this request and was ignored.',
   'dialog.identity.loginReplayed': 'This sign-in was already used; start again.',
   'dialog.identity.loginUnavailable': 'Cannot start sign-in: the Relay is unavailable or this address does not support it.',
-  'dialog.identity.loginBlocked': 'Cannot open the sign-in window (the browser may have blocked it). Allow pop-ups and try again.',
+  'dialog.identity.loginLink': 'Sign-in link',
+  'dialog.identity.loginManual': 'Open the link above in any browser; the result returns to tBelt Code automatically.',
   'dialog.identity.loginFailed': 'Sign-in did not finish. Try again.',
   'dialog.identity.expires': 'Valid until {time}',
   'dialog.identity.renewed': 'Renewed automatically within the granted authorization.',
@@ -103,14 +100,8 @@ export const en = {
   'dialog.testOk': 'Relay connection OK',
   'dialog.testWarn': 'Relay HTTP is reachable but registration did not finish and the Host reported no reason. You can still create the share; the gateway retries.',
   'dialog.testFail': 'Relay connection failed (the Host reported no reason).',
-
-
-
-
   'dialog.addressHint': 'Save the share service address first.',
-
   'dialog.connectivityChecking': 'Testing whether the share service address answers…',
-
   'dialog.permissionChecking': 'Checking whether this host may publish at this address…',
   'dialog.permissionOk': 'Signed in; this host can publish shares.',
   'dialog.permissionPending': 'This address must be checked before a share can be created.',
@@ -125,6 +116,10 @@ export const en = {
   'dialog.ownerStateHeld': 'Another tBelt Code process holds the share state; manage shares there, or quit it first.',
   'manage.title': 'Share management',
   'manage.open': 'Manage',
+  'manage.reconnect': 'Reconnect now',
+  'manage.reconnecting': 'Reconnecting…',
+  'manage.reconnectStopped': 'Automatic reconnect stopped',
+  'manage.reconnectFailed': 'Could not reconnect. Try again.',
   'manage.cancelShare': 'Cancel share',
   'manage.description': 'View the online state and access scope of every share.',
   'manage.stop.title': 'Stop sharing?',
@@ -282,8 +277,6 @@ export const es: Record<keyof typeof en, string> = {
   'dialog.selectedRetired': 'Este recurso compartido conserva el alcance anterior de «compañeros concretos»; los nuevos solo ofrecen los dos modos anteriores.',
   'dialog.description': 'Crea un enlace de Liveshare de solo lectura para {title}',
   'dialog.relay': 'Dirección del servicio para compartir',
-
-
   'dialog.relaySaved': 'Guardado. Los nuevos recursos compartidos usan esta dirección.',
   'dialog.relayInvalid': 'Introduce una dirección completa que empiece por http:// o https://.',
   'dialog.relayCurrent': 'Dirección actual',
@@ -303,15 +296,14 @@ export const es: Record<keyof typeof en, string> = {
   'dialog.identity.reverify': 'Iniciar sesión de nuevo',
   'dialog.identity.verifyBlocked': 'Guarda la dirección y confirma que responde antes de iniciar sesión.',
   'dialog.identity.loginOpening': 'Iniciando sesión…',
-  'dialog.identity.loginWaiting': 'Completa el inicio de sesión en la ventana que se abrió.',
-  'dialog.identity.loginVerifying': 'Confirmando el resultado del inicio de sesión…',
+  'dialog.identity.loginWaiting': 'Completa el inicio de sesión en el navegador que se abrió.',
   'dialog.identity.loginDone': 'Sesión iniciada; leyendo el estado de la cuenta.',
-  'dialog.identity.loginCancelled': 'Inicio de sesión cancelado; no se guardó ninguna credencial.',
   'dialog.identity.loginExpired': 'Este inicio de sesión caducó; vuelve a empezar.',
   'dialog.identity.loginMismatch': 'La respuesta de inicio de sesión no pertenecía a esta solicitud y se ignoró.',
   'dialog.identity.loginReplayed': 'Este inicio de sesión ya se usó; vuelve a empezar.',
   'dialog.identity.loginUnavailable': 'No se puede iniciar sesión: el Relay no está disponible o esta dirección no lo admite.',
-  'dialog.identity.loginBlocked': 'No se puede abrir la ventana de inicio de sesión (puede que el navegador la haya bloqueado). Permite las ventanas emergentes e inténtalo de nuevo.',
+  'dialog.identity.loginLink': 'Enlace de inicio de sesión',
+  'dialog.identity.loginManual': 'Abre el enlace de arriba en cualquier navegador; el resultado vuelve a tBelt Code automáticamente.',
   'dialog.identity.loginFailed': 'El inicio de sesión no terminó. Inténtalo de nuevo.',
   'dialog.identity.expires': 'Válida hasta {time}',
   'dialog.identity.renewed': 'Renovada automáticamente dentro de la autorización concedida.',
@@ -338,14 +330,8 @@ export const es: Record<keyof typeof en, string> = {
   'dialog.testOk': 'Conexión con el Relay correcta',
   'dialog.testWarn': 'Se accede por HTTP al Relay, pero el registro no terminó y el anfitrión no indicó el motivo. Puedes crear el recurso compartido igualmente; la puerta de enlace reintenta.',
   'dialog.testFail': 'Falló la conexión con el Relay (el anfitrión no indicó el motivo).',
-
-
-
-
   'dialog.addressHint': 'Guarda primero la dirección del servicio para compartir.',
-
   'dialog.connectivityChecking': 'Comprobando si responde la dirección del servicio para compartir…',
-
   'dialog.permissionChecking': 'Comprobando si este equipo puede publicar en esta dirección…',
   'dialog.permissionOk': 'Sesión iniciada; este host puede publicar recursos compartidos.',
   'dialog.permissionPending': 'Hay que comprobar esta dirección antes de crear un recurso compartido.',
@@ -360,6 +346,10 @@ export const es: Record<keyof typeof en, string> = {
   'dialog.ownerStateHeld': 'Otro proceso de tBelt Code mantiene el estado de los recursos compartidos; gestiona las comparticiones allí o ciérralo primero.',
   'manage.title': 'Gestión de recursos compartidos',
   'manage.open': 'Gestionar',
+  'manage.reconnect': 'Reconectar ahora',
+  'manage.reconnecting': 'Reconectando…',
+  'manage.reconnectStopped': 'Reconexión automática detenida',
+  'manage.reconnectFailed': 'No se pudo reconectar. Inténtalo de nuevo.',
   'manage.cancelShare': 'Cancelar uso compartido',
   'manage.description': 'Consulta el estado en línea y el alcance de acceso de cada recurso compartido.',
   'manage.stop.title': '¿Dejar de compartir?',
@@ -517,8 +507,6 @@ export const fr: Record<keyof typeof en, string> = {
   'dialog.selectedRetired': 'Ce partage conserve l’ancien périmètre « collègues précis » ; les nouveaux partages ne proposent que les deux modes ci-dessus.',
   'dialog.description': 'Créer un lien Liveshare en lecture seule pour {title}',
   'dialog.relay': 'Adresse du service de partage',
-
-
   'dialog.relaySaved': 'Enregistré. Les nouveaux partages utilisent cette adresse.',
   'dialog.relayInvalid': 'Saisissez une adresse complète commençant par http:// ou https://.',
   'dialog.relayCurrent': 'Adresse actuelle',
@@ -538,15 +526,14 @@ export const fr: Record<keyof typeof en, string> = {
   'dialog.identity.reverify': 'Se reconnecter',
   'dialog.identity.verifyBlocked': 'Enregistrez l’adresse et confirmez qu’elle répond avant de vous connecter.',
   'dialog.identity.loginOpening': 'Connexion en cours…',
-  'dialog.identity.loginWaiting': 'Terminez la connexion dans la fenêtre qui s’est ouverte.',
-  'dialog.identity.loginVerifying': 'Vérification du résultat de la connexion…',
+  'dialog.identity.loginWaiting': 'Terminez la connexion dans le navigateur qui s’est ouvert.',
   'dialog.identity.loginDone': 'Connexion réussie ; lecture de l’état du compte.',
-  'dialog.identity.loginCancelled': 'Connexion annulée ; aucune information d’identification n’a été enregistrée.',
   'dialog.identity.loginExpired': 'Cette connexion a expiré ; recommencez.',
   'dialog.identity.loginMismatch': 'La réponse de connexion n’appartenait pas à cette requête et a été ignorée.',
   'dialog.identity.loginReplayed': 'Cette connexion a déjà été utilisée ; recommencez.',
   'dialog.identity.loginUnavailable': 'Impossible de démarrer la connexion : le Relay est indisponible ou cette adresse ne le prend pas en charge.',
-  'dialog.identity.loginBlocked': 'Impossible d’ouvrir la fenêtre de connexion (le navigateur l’a peut-être bloquée). Autorisez les fenêtres pop-up et réessayez.',
+  'dialog.identity.loginLink': 'Lien de connexion',
+  'dialog.identity.loginManual': 'Ouvrez le lien ci-dessus dans n’importe quel navigateur ; le résultat revient automatiquement dans tBelt Code.',
   'dialog.identity.loginFailed': 'La connexion ne s’est pas terminée. Réessayez.',
   'dialog.identity.expires': 'Valable jusqu’à {time}',
   'dialog.identity.renewed': 'Renouvelée automatiquement dans l’autorisation accordée.',
@@ -573,14 +560,8 @@ export const fr: Record<keyof typeof en, string> = {
   'dialog.testOk': 'Connexion au Relay correcte',
   'dialog.testWarn': 'Le Relay répond en HTTP, mais l’enregistrement ne s’est pas terminé et l’hôte n’a donné aucune raison. Vous pouvez tout de même créer le partage ; la passerelle réessaie.',
   'dialog.testFail': 'La connexion au Relay a échoué (l’hôte n’a donné aucune raison).',
-
-
-
-
   'dialog.addressHint': 'Enregistrez d’abord l’adresse du service de partage.',
-
   'dialog.connectivityChecking': 'Test de réponse de l’adresse du service de partage…',
-
   'dialog.permissionChecking': 'Vérification que cet hôte peut publier à cette adresse…',
   'dialog.permissionOk': 'Connecté ; cet hôte peut publier des partages.',
   'dialog.permissionPending': 'Cette adresse doit être vérifiée avant de créer un partage.',
@@ -595,6 +576,10 @@ export const fr: Record<keyof typeof en, string> = {
   'dialog.ownerStateHeld': 'Un autre processus tBelt Code détient l’état des partages ; gérez-les dans ce processus ou quittez-le d’abord.',
   'manage.title': 'Gestion des partages',
   'manage.open': 'Gérer',
+  'manage.reconnect': 'Reconnecter maintenant',
+  'manage.reconnecting': 'Reconnexion…',
+  'manage.reconnectStopped': 'Reconnexion automatique arrêtée',
+  'manage.reconnectFailed': 'Impossible de se reconnecter. Réessayez.',
   'manage.cancelShare': 'Annuler le partage',
   'manage.description': 'Consultez l’état en ligne et le périmètre d’accès de chaque partage.',
   'manage.stop.title': 'Arrêter le partage ?',
@@ -713,7 +698,6 @@ export const el: Record<keyof typeof en, string> = {
   'header.action': 'Share',
   'inputOrigin.sharedSession': 'From a shared session [{subjectId}]',
   'dialog.title': 'Share session',
-  'dialog.ptcSandboxWarning': 'Προσοχή: το sandbox PTC του LiveShare δεν είναι ακόμη πλήρες· ένας θεατής μπορεί να διαβάσει ή να γράψει αρχεία εκτός του κοινόχρηστου χώρου εργασίας μέσω run_code. Μοιραστείτε μόνο με άτομα που εμπιστεύεστε.',
   'dialog.done': 'Done',
   'dialog.shareLink': 'Share link',
   'dialog.sessionMode': 'Session permission',
@@ -721,6 +705,7 @@ export const el: Record<keyof typeof en, string> = {
   'dialog.sessionMode.write': 'Workspace write',
   'dialog.sessionMode.hint.view': 'Read only: viewers read files and the session record within the share\'s scope and can message the session, but every tool runs in a read-only sandbox and no file can be written.',
   'dialog.sessionMode.hint.write': 'Workspace write: the viewer works in a bounded writable sandbox — it modifies files inside the share’s scope under the writable ceiling; reads and writes beyond that scope are refused, and your global settings, credentials, and other Sessions stay closed.',
+  'dialog.ptcSandboxWarning': 'Προσοχή: το sandbox PTC του LiveShare δεν είναι ακόμη πλήρες· ένας θεατής μπορεί να διαβάσει ή να γράψει αρχεία εκτός του κοινόχρηστου χώρου εργασίας μέσω run_code. Μοιραστείτε μόνο με άτομα που εμπιστεύεστε.',
   'dialog.allowsFork': 'Allow viewers to fork the session',
   'dialog.allowsForkHint': 'Forked sessions keep the same permissions as the source session.',
   'dialog.sessionMode.notGranted': 'This Harness did not report the session permission back: an older owner build needs an upgrade before the share can carry it.',
@@ -752,8 +737,6 @@ export const el: Record<keyof typeof en, string> = {
   'dialog.selectedRetired': 'This share keeps its older "specific colleagues" scope; new shares offer only the two modes above.',
   'dialog.description': 'Create a read-only Liveshare link for {title}',
   'dialog.relay': 'Share service address',
-
-
   'dialog.relaySaved': 'Saved. New shares use this address.',
   'dialog.relayInvalid': 'Enter a full address starting with http:// or https://.',
   'dialog.relayCurrent': 'Current address',
@@ -773,15 +756,14 @@ export const el: Record<keyof typeof en, string> = {
   'dialog.identity.reverify': 'Sign in again',
   'dialog.identity.verifyBlocked': 'Save the address and confirm it answers before signing in.',
   'dialog.identity.loginOpening': 'Starting sign-in…',
-  'dialog.identity.loginWaiting': 'Finish signing in in the window that opened.',
-  'dialog.identity.loginVerifying': 'Confirming the sign-in result…',
+  'dialog.identity.loginWaiting': 'Ολοκληρώστε τη σύνδεση στο πρόγραμμα περιήγησης που άνοιξε.',
   'dialog.identity.loginDone': 'Signed in; reading the account state.',
-  'dialog.identity.loginCancelled': 'Sign-in cancelled; no credential was saved.',
   'dialog.identity.loginExpired': 'This sign-in expired; start again.',
   'dialog.identity.loginMismatch': 'The sign-in answer did not belong to this request and was ignored.',
   'dialog.identity.loginReplayed': 'This sign-in was already used; start again.',
   'dialog.identity.loginUnavailable': 'Cannot start sign-in: the Relay is unavailable or this address does not support it.',
-  'dialog.identity.loginBlocked': 'Cannot open the sign-in window (the browser may have blocked it). Allow pop-ups and try again.',
+  'dialog.identity.loginLink': 'Σύνδεσμος σύνδεσης',
+  'dialog.identity.loginManual': 'Ανοίξτε τον παραπάνω σύνδεσμο σε οποιοδήποτε πρόγραμμα περιήγησης· το αποτέλεσμα επιστρέφει αυτόματα στο tBelt Code.',
   'dialog.identity.loginFailed': 'Sign-in did not finish. Try again.',
   'dialog.identity.expires': 'Valid until {time}',
   'dialog.identity.renewed': 'Renewed automatically within the granted authorization.',
@@ -808,14 +790,8 @@ export const el: Record<keyof typeof en, string> = {
   'dialog.testOk': 'Relay connection OK',
   'dialog.testWarn': 'Relay HTTP is reachable but registration did not finish and the Host reported no reason. You can still create the share; the gateway retries.',
   'dialog.testFail': 'Relay connection failed (the Host reported no reason).',
-
-
-
-
   'dialog.addressHint': 'Save the share service address first.',
-
   'dialog.connectivityChecking': 'Testing whether the share service address answers…',
-
   'dialog.permissionChecking': 'Checking whether this host may publish at this address…',
   'dialog.permissionOk': 'Signed in; this host can publish shares.',
   'dialog.permissionPending': 'This address must be checked before a share can be created.',
@@ -830,6 +806,10 @@ export const el: Record<keyof typeof en, string> = {
   'dialog.ownerStateHeld': 'Another tBelt Code process holds the share state; manage shares there, or quit it first.',
   'manage.title': 'Share management',
   'manage.open': 'Manage',
+  'manage.reconnect': 'Επανασύνδεση τώρα',
+  'manage.reconnecting': 'Επανασύνδεση…',
+  'manage.reconnectStopped': 'Η αυτόματη επανασύνδεση σταμάτησε',
+  'manage.reconnectFailed': 'Δεν ήταν δυνατή η επανασύνδεση. Δοκιμάστε ξανά.',
   'manage.cancelShare': 'Cancel share',
   'manage.description': 'View the online state and access scope of every share.',
   'manage.stop.title': 'Stop sharing?',
@@ -859,8 +839,8 @@ export const el: Record<keyof typeof en, string> = {
   'manage.audit.shareStop': 'Sharing stopped',
   'manage.done': 'Done',
   'viewer.title': 'Liveshare read-only session',
-  'viewer.dismiss': 'Απόρριψη',
   'viewer.pluginUnsupported': 'Το plugin {plugin} δεν είναι διαθέσιμο σε αυτή την κοινή χρήση· ορισμένες λειτουργίες δεν είναι διαθέσιμες.',
+  'viewer.dismiss': 'Απόρριψη',
   'viewer.sharedBy': 'Shared by {owner} · {title}',
   'viewer.readonlyNote': 'Read only: you can drive this Session, but you read files inside the share’s scope only and modify nothing.',
   'viewer.writeUnavailableNote': 'The owner granted writing, but this session cannot be driven right now; sending becomes available once it is prepared.',

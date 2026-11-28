@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '@deepseek-ai/dsh-client-ui-primitives'
+import { PRODUCT_NAME } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CommonKey } from './en.ts'
 
 /** French dictionary for the common namespace, checked complete against the English key set. */

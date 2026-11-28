@@ -2,7 +2,7 @@
 import { createElement, type ComponentProps } from 'react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { es as commonEs } from '@deepseek-ai/dsh-client-locale/src/locales/es.ts'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReasoningContentInput } from '../src/client/contract/slots.ts'
 import type { AssistantMarkdownProps } from '../src/client/chat/AssistantMarkdown.tsx'
 import { DefaultReasoningBody, ReasoningContent } from '../src/client/chat/ReasoningContent.tsx'

@@ -41,8 +41,8 @@ export async function assertModelInputLayout(page: Page, editor: Locator): Promi
       expect(name.y).toBeGreaterThanOrEqual(id.y + id.height)
       expect(name.width).toBeGreaterThan(id.width)
       expect(context.y).toBeGreaterThanOrEqual(name.y + name.height)
-      expect(geometry.buttons).toHaveLength(3)
-      const available = geometry.rowWidth - geometry.buttons.reduce((sum, width) => sum + width, 0) - 3 * geometry.gap
+      expect(geometry.buttons).toHaveLength(2)
+      const available = geometry.rowWidth - geometry.buttons.reduce((sum, width) => sum + width, 0) - 2 * geometry.gap
       expect(Math.abs(id.width - available)).toBeLessThan(1)
     } else {
       expect(Math.abs(id.y - name.y)).toBeLessThan(1)

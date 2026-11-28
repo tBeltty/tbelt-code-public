@@ -17,10 +17,10 @@ function fixture() {
   const props = { packageName: 'voice-bundle', t: makeTranslate(es), onDismiss, onOpenDetails,
     useSpeechReadiness: bindSnapshotSelector(state) } as VoiceSetupPromptProps
   render(<VoiceSetupPrompt {...props} />)
-  return { onDismiss, onOpenDetails, publish(preparation: SpeechPreparationState, location: 'host-local' | 'cloud' = 'host-local') {
+  return { onDismiss, onOpenDetails, publish(preparation: SpeechPreparationState) {
     act(() => { state.set({ connected: true, error: null, catalog: {
-      selection: { providerId, language: 'auto' }, maxAudioBytes: 1000, maxDurationSeconds: 120,
-      providers: [{ id: providerId, name: 'SenseVoice', location, languages: ['auto'], preparation }],
+      selection: { mode: 'explicit', providerId, language: 'auto' }, maxAudioBytes: 1000, maxDurationSeconds: 120,
+      providers: [{ id: providerId, name: 'SenseVoice', location: 'host-local', languages: ['auto'], preparation }],
     } }) })
   } }
 }
@@ -49,13 +49,6 @@ it('allows postponing installation while leaving the plugin enabled', () => {
 it.each(['standby', 'ready', 'failed'] as const)('does not offer installation for %s resources', (phase) => {
   const b = fixture()
   b.publish(phase === 'failed' ? { phase, message: 'cache unreadable' } : { phase })
-  expect(screen.queryByText(es['setupPrompt.title'])).toBeNull()
-  expect(b.onDismiss).toHaveBeenCalledOnce()
-})
-
-it('does not describe cloud-provider setup as a local model installation', () => {
-  const b = fixture()
-  b.publish({ phase: 'unprepared' }, 'cloud')
   expect(screen.queryByText(es['setupPrompt.title'])).toBeNull()
   expect(b.onDismiss).toHaveBeenCalledOnce()
 })

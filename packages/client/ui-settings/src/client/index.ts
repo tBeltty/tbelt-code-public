@@ -13,8 +13,9 @@ import { ConfigForms } from './config-form.ts'
 import { SettingsDescribeMirror } from './settings-mirror.ts'
 
 export type {
-  SettingsLauncherOwnerProps, SettingsGeneralItemOwnerProps, SettingsHeaderOwnerProps, SettingsOnboardingOwnerProps,
-  SettingsNoticeOwnerProps, SettingsSectionIconOwnerProps, SettingsSectionOwnerProps, SettingsSectionViewProps, SettingsTriggerOwnerProps,
+  SettingsLauncherOwnerProps, SettingsGeneralItemOwnerProps, SettingsGeneralGroupOwnerProps, SettingsGeneralGroupItemSlot,
+  SettingsHeaderOwnerProps, SettingsOnboardingOwnerProps, SettingsNoticeOwnerProps, SettingsSectionIconOwnerProps,
+  SettingsSectionOwnerProps, SettingsSectionViewProps, SettingsTriggerOwnerProps,
 } from './contract/slots.ts'
 export type { SettingsNavigation } from './contract/navigation.ts'
 export type { ConfigForms } from './config-form.ts'

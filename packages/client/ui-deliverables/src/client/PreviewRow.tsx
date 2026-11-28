@@ -1,8 +1,8 @@
 /** Preview call status, a reopen action, and the automatic open of a live result. */
 import { useEffect, useRef } from 'react'
-import { DisclosureRow, IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DisclosureRow, IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from './locales.ts'
 import css from './PresentRow.module.css'
 

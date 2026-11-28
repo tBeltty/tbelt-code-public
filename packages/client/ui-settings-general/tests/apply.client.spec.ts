@@ -11,7 +11,7 @@ import { ok, type RemoteMock } from '@deepseek-ai/dsh-remote-mock'
 import type { SettingsNamespaceView } from '@deepseek-ai/dsh-settings/types'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { graphFromRoster } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/roster.ts'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
@@ -74,7 +74,7 @@ function generalLabel(c: TestClient): string | undefined {
 }
 
 function developerToolsRowOf(c: TestClient): DeveloperToolsRowInjected {
-  const developerRow = c.ctx.slots.entries('settings.general.item').find(row => row.options.id === 'developer-tools')!
+  const developerRow = c.ctx.slots.entries('settings.general.group.display.item').find(row => row.options.id === 'developer-tools')!
   return (developerRow.inject as unknown as () => DeveloperToolsRowInjected)()
 }
 
@@ -109,7 +109,11 @@ describe('ui-settings-general apply', () => {
     expect(generalLabel(c)).toBe('General')
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
     // The shared developer-tool control belongs to General; onboarding remains feature-owned.
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.spec('settings.general.group')).toEqual({ kind: 'list', scope: 'root' })
+    expect(c.ctx.slots.entries('settings.general.group.display.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools'])
+    const updatesRows = c.ctx.slots.entries('settings.general.group.updates.item').filter(row => row.locale === NS)
+    expect(updatesRows.map(row => row.options.id)).toEqual(['current-version'])
+    expect(updatesRows[0]!.inject!().unlock).toBeUndefined()
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developer = developerToolsRowOf(c)
     expect(developer.hooks.developerTools).toBe(c.ctx.configForms.developerTools.enabled)
@@ -315,7 +319,9 @@ describe('ui-settings-general apply', () => {
       else expect(ownEntries(c, name)[0]).not.toBe(before[index])
     })
     expect(c.ctx.slots.spec('settings.general.item')).toEqual({ kind: 'list', scope: 'root' })
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(c.ctx.slots.spec('settings.general.group')).toEqual({ kind: 'list', scope: 'root' })
+    expect(c.ctx.slots.entries('settings.general.group.display.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools'])
+    expect(c.ctx.slots.entries('settings.general.group.updates.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['current-version'])
     // The recovered registrations still ride the locale path.
     const english = localeView('en', 1)
     const chinese = localeView('es', 2)
@@ -333,14 +339,16 @@ describe('ui-settings-general apply', () => {
     })
   })
 
-  it('removes every seat and the item declaration when its row unloads', async ({ mock, start }) => {
+  it('removes every seat, group, and child declaration when its row unloads', async ({ mock, start }) => {
     const { c } = await client(mock, start)
     expect(c.ctx.slots.spec('settings.general.item')).toBeDefined()
     await c.unload(SELF)
     await c.flush()
     for (const [name] of SEATS) expect(ownEntries(c, name)).toHaveLength(0)
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS)).toEqual([])
-    expect(c.ctx.slots.spec('settings.general.item')).toBeUndefined()
+    expect(c.ctx.slots.entries('settings.general.group')).toEqual([])
+    for (const name of ['settings.general.item', 'settings.general.group', 'settings.general.group.display.item', 'settings.general.group.updates.item'] as const) {
+      expect(c.ctx.slots.spec(name)).toBeUndefined()
+    }
   })
 
   it('adds the attention row when the Desktop preload carries the preferences', async ({ mock, start }) => {

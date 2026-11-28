@@ -79,7 +79,7 @@ describe('web e2e: repairs a stored provider after catalog drift', () => {
   it('rejects an invalid edit without persisting and accepts removal of the obsolete model', async () => {
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.getByRole('button', { name: 'Edit openrouter', exact: true }).click()
-    await dialog.getByText('Customized settings', { exact: true }).click()
+    await dialog.getByRole('button', { name: 'Advanced settings', exact: true }).click()
     await dialog.getByLabel('Base URL', { exact: true }).fill('https://gateway.example/v1')
     const before = await readFile(join(home, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()

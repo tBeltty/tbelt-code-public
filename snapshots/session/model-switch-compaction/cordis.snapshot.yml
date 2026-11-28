@@ -1,4 +1,4 @@
-# The second request selects a smaller model before its header is committed.
+# The third request selects a smaller model before its header is committed.
 
 # Repo map and the memory and search_replace tools are outside this scenario's fixed token budget.
 - id: tool-search-replace

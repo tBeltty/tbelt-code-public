@@ -7,7 +7,7 @@ export const en = {
   frameTitle: 'NodeJS inspector',
 } satisfies Record<string, string>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Shared Inspector frontend copy. */
     inspectorPanel: keyof typeof en

@@ -32,7 +32,7 @@ Only create or modify scheduled tasks at the user's explicit request; prior expl
 
 Use the workflow tool ONLY when the user explicitly asks for a workflow or for large multi-agent orchestration: you write a JavaScript script (the tool description documents the exact format) that fans work out across many subagents with phases and structured results. For one or two delegations, prefer plain subagent calls.
 
-Start independent delegations with `subagent` or `subagent_fork` together in one assistant message and continue useful work while they run. When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn. Collect the subagent results required to complete the task before giving the user a final answer.
+Start independent delegations with `subagent` or `subagent_fork` together in one assistant message and continue useful work while they run. The concurrency limit of all the subagents is 8. When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn. Collect the subagent results required to complete the task before giving the user a final answer.
 
 Bash, formatters, code generators, and scripts can overwrite concurrent edits without conflict detection; coordinate their changes explicitly. The agent integrating the work must review the final diff and run relevant tests.
 
@@ -48,6 +48,7 @@ Inside the program:
 - A FAILED tool call rejects with `ToolCallError`, whose `toolName` identifies the failed tool and whose `message` is human-readable — `try/catch` it to handle and continue.
 - Independent read-only calls MAY overlap under `Promise.all` (safe calls run concurrently; mutating calls run alone, in submission order). Sequence dependent work with `await`.
 - Show selected values and images with `inspect(...values)`; every other intermediate result stays out of the conversation, so extract just what you need.
+- Inspecting a tool result directly shows the text that tool call returns; for example, `inspect(await tools.read({ file_path: 'README.md' }))` prints its line-numbered content.
 
 Program-only SDK bindings:
 
@@ -105,6 +106,19 @@ interface ToolArgsMap {
     sandbox_permissions?: "workspace-write" | "danger-full-access";
     /** Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. Use the language of the user’s current request. */
     justification?: string;
+  } & Record<string, JsonValue>;
+  /** Inspect runtime APIs before writing or configuring plugins. Omit query to discover providers, methods, and input schemas; then query an exact entry from that directory. Read-only: cannot invoke business Service methods or modify the runtime. Client queries require a connected page. */
+  cordis_inspect: {
+    query?: {
+      /** Provider platform. */
+      platform: "host" | "client";
+      /** Provider ID from the directory. */
+      provider: string;
+      /** Method name from the directory. */
+      method: string;
+      /** Arguments matching the method's input schema. */
+      input?: JsonValue;
+    };
   } & Record<string, JsonValue>;
   /** Create a persisted goal that keeps this session working across automatic continuation rounds. Use it when the direct human request is a long-running objective, even if the user did not say "goal"; not for single-turn work. */
   create_goal: {
@@ -164,7 +178,7 @@ interface ToolArgsMap {
     /** Max wait in milliseconds with wait: true. Defaults to and is capped by configuration. */
     timeout_ms?: number;
   } & Record<string, JsonValue>;
-  /** List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation. */
+  /** List your entire subagent tree: the root agent and all reachable continuable descendants, including yourself. Shared capacity reports running/limit; do not spawn more agents when capacity is limited. Rows carry names, descriptions, and status. A descendant's name is its path from the root, such as reviewer/checker. You can message any other agent in the subagent tree. running means it is working; inactive means no turn is executing; it does not indicate task completion, success, or failure. corrupt, unsupported, or unavailable means this row's own descendants could not be read; the row itself is still a member you can message. While you remain active, you will be notified when a direct child finishes; there is no need to keep checking its status. Use send_message to continue the conversation. */
   list_agents: Record<string, JsonValue>;
   /** List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one. */
   plugin_manager: {
@@ -197,11 +211,6 @@ interface ToolArgsMap {
       description?: string;
     }[];
   } & Record<string, JsonValue>;
-  /** Show a file or a local web server to the user in the preview panel beside the conversation. The panel renders the page first and keeps its source one toggle away. Use it whenever the user should see a result: an HTML page, an image, a PDF, Markdown, or a dev server you started. For a dev server, start it in the background first, then call preview with its http://localhost URL. Never use open, xdg-open, start, or a browser command to show results; they leave the app. */
-  preview: {
-    /** Path of an existing file (relative paths use the Session working directory), or an http(s) URL on localhost, 127.0.0.1, or [::1]. */
-    target: string;
-  } & Record<string, JsonValue>;
   /** Read a UTF-8 text file and return line-numbered content. */
   read: {
     /** Path to read, resolved by the filesystem backend. */
@@ -215,28 +224,6 @@ interface ToolArgsMap {
   read_image: {
     /** Path to the image file, resolved by the filesystem backend. */
     file_path: string;
-  } & Record<string, JsonValue>;
-  /** Search durably remembered memory entries (written by /remember or remember_fact) for a literal keyword or phrase. Matches entry names, descriptions, and full content by case-insensitive substring — this is not a semantic or fuzzy search. Use it to pull a matching entry's full stored content into context; the always-visible memory index only carries short descriptions. */
-  recall_memory: {
-    /** Literal keyword or phrase to search for (case-insensitive substring match; no semantic search). */
-    query: string;
-    /** Restrict to one memory category. */
-    type?: "user" | "feedback" | "project" | "reference";
-    /** project | global | both (default: both). */
-    scope?: "project" | "global" | "both";
-  } & Record<string, JsonValue>;
-  /** Durably remember something worth recalling in a later, unrelated session: a fact or preference about the user, a correction about how to work, ongoing project state, or a pointer to an external system. Use this when the user states something durably useful — not for information only relevant to the current task. Content is screened for secrets before it is stored; a value that looks like a credential is withheld. */
-  remember_fact: {
-    /** A short, stable, lowercase, hyphen-separated slug identifying this entry (e.g. "ci-commit-policy"). */
-    name: string;
-    /** user (about the person) | feedback (how to work) | project (ongoing work) | reference (external pointers). */
-    type: "user" | "feedback" | "project" | "reference";
-    /** One-sentence summary shown in the always-visible memory index. */
-    description: string;
-    /** The full text to remember. Screened for secrets before it is stored. */
-    content: string;
-    /** project (scoped to the current project only) | global (available in every project). */
-    projectScope: "project" | "global";
   } & Record<string, JsonValue>;
   /** Create a scheduled task. At each occurrence of rrule, prompt is delivered to the target session as a scheduled message from the user. The result includes the task id and the next occurrence as scheduledAt in UTC and scheduledAtLocal in the zone of rrule. After downtime, only the latest missed occurrence is delivered. Delivery can repeat after a crash. */
   schedule_create: {
@@ -281,13 +268,6 @@ interface ToolArgsMap {
   schedule_view: {
     /** Task id. */
     id: string;
-  } & Record<string, JsonValue>;
-  /** Edit a file by applying one or more SEARCH/REPLACE blocks. Each block has the form: <<<<<<< SEARCH exact text to find ======= replacement text >>>>>>> REPLACE Multiple blocks may be concatenated in one `diff` string; they are applied in order, each against the result of the previous one. Each block's SEARCH text must match exactly one place in the file, verbatim, including whitespace. */
-  search_replace: {
-    /** Absolute path to the file to edit, e.g. `/repo/file.py`. */
-    path: string;
-    /** One or more concatenated SEARCH/REPLACE blocks to apply, in order. */
-    diff: string;
   } & Record<string, JsonValue>;
   /** Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation. */
   send_message: {
@@ -466,6 +446,7 @@ interface ToolOutputMap {
       runnerFailed?: boolean;
     };
   };
+  cordis_inspect: JsonValue;
   create_goal: {
     goal: null;
   } | {
@@ -550,11 +531,15 @@ interface ToolOutputMap {
       finishedAt?: number;
     };
   };
-  list_agents: ({
-    name: string;
-    status: "running" | "inactive" | "corrupt" | "unsupported" | "unavailable";
-    description?: string;
-  })[];
+  list_agents: {
+    running: number;
+    limit: number;
+    agents: ({
+      name: string;
+      status: "running" | "inactive" | "corrupt" | "unsupported" | "unavailable";
+      description?: string;
+    })[];
+  };
   plugin_manager: string;
   present: {
     turn: number;
@@ -562,10 +547,6 @@ interface ToolOutputMap {
       path: string;
       description?: string;
     }[];
-  };
-  preview: {
-    path?: string;
-    url?: string;
   };
   read: {
     /** Canonical absolute path in the filesystem execution world. */
@@ -578,23 +559,6 @@ interface ToolOutputMap {
     totalLines: number;
   };
   read_image: Image;
-  recall_memory: {
-    query: string;
-    results: ({
-      name: string;
-      type: "user" | "feedback" | "project" | "reference";
-      projectScope: "project" | "global";
-      modified: string;
-      description: string;
-      excerpt: string;
-    })[];
-  };
-  remember_fact: {
-    name: string;
-    type: "user" | "feedback" | "project" | "reference";
-    projectScope: "project" | "global";
-    redacted: boolean;
-  };
   schedule_create: {
     id: string;
     title: string;
@@ -1537,7 +1501,6 @@ interface ToolOutputMap {
     code: "subagent_session" | "internal_error";
     message: string;
   };
-  search_replace: string;
   send_message: {
     messageId: string;
   };
@@ -1649,4 +1612,4 @@ declare const tools: {
 }
 ```
 
-Prefer showing the primary results within your final response alongside a brief explanation. Use ![Description](<path/to/image.png>) when an image supports an explanation or comparison. Use [Description](<path/to/image.png>) when referring to an image or listing files. Enclose Markdown file destinations in angle brackets, especially paths containing spaces. Do not call present just to list edited source files, or run commands to check whether a diff view will appear. Use present to publish complete deliverables, including images, Office documents, spreadsheets, and slide decks, when separate access helps the user. Hosts that support file cards can show the presented file with preview and open actions. Avoid repeating results already shown inline unless the separate card adds useful access. To show the user a web page, an HTML file, an image, a PDF, or a running dev server, call preview: the page renders beside the conversation, with its source one toggle away. For a dev server, start it in the background first, then call preview with its http://localhost URL. Never run open, xdg-open, or start to show results; they leave the app. Outside commands, configuration expressions, and code blocks, link every mention of an existing file, including repeats and tables, to its full path relative to the working directory or absolute; append #L24 or #L24-L30 to the target for known lines. Use the filename or a clear alias as the label, adding only enough parent directories to distinguish files; keep full paths out of labels. Default to the name alone; when precise locations matter, append :24 or :24–30, with no # or L in the line suffix.
+Prefer showing the primary results within your final response alongside a brief explanation. Use ![Description](</absolute/path/to/image.png>) when an image supports an explanation or comparison. Use [Description](</absolute/path/to/image.png>) when referring to an image or listing files. Enclose Markdown file destinations in angle brackets, especially paths containing spaces. Do not call present just to list edited source files, or run commands to check whether a diff view will appear. Use present to publish complete deliverables, including images, Office documents, spreadsheets, and slide decks, when separate access helps the user. Hosts that support file cards can show the presented file with preview and open actions. Avoid repeating results already shown inline unless the separate card adds useful access. Outside commands, configuration expressions, and code blocks, link every mention of an existing file, including repeats and tables, to its absolute path; append #L24 or #L24-L30 to the target for known lines. Use the filename or a clear alias as the label, adding only enough parent directories to distinguish files; keep full paths out of labels. Default to the name alone; when precise locations matter, append :24 or :24–30, with no # or L in the line suffix.

@@ -103,7 +103,7 @@ function tabProps(turns: readonly ArtifactTurn[], locale: typeof en = en) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const summaries = new ChangesSummaryStore()
   summaries.state.set({ [changesSummaryUrl(SessionId('session'), 7)]: {
-    turn: 2, files: [{ path: 'src/a.ts', display: 'src/a.ts', added: 3, deleted: 1 }], total: 1, added: 3, deleted: 1,
+    turn: 2, cwd: '/workspace', files: [{ path: 'src/a.ts', display: 'src/a.ts', added: 3, deleted: 1 }], total: 1, added: 3, deleted: 1,
   } })
   const diffs = new ChangesDiffStore()
   const sessions: SessionListState = {

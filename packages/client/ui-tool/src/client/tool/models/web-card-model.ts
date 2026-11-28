@@ -1,5 +1,5 @@
 /** Pure web-card derivation from raw web result metadata. @module */
-import type { WebBlockProps } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { WebBlockProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { parsedToolCall, type ToolCallBlock } from '@deepseek-ai/dsh-presentation-tool-call'
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never

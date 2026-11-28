@@ -1,6 +1,6 @@
 /** Inline comment box that opens beside a selection when the user chooses Quote. */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconSendOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconSendOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { QuoteGlyph } from './QuoteChip.tsx'
 import css from './Quote.module.css'

@@ -1,8 +1,8 @@
 /** General Settings controls for native agent notifications and sleep prevention in the Desktop application. */
 import { useState } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DesktopAttentionSettings } from '../types.ts'
 import css from './DesktopAttentionRow.module.css'
 
@@ -18,7 +18,7 @@ export interface DesktopAttentionRowInjected {
  * @returns the General Settings rows, or nothing until the shell reports the preferences.
  */
 export function DesktopAttentionRow({ useAttention, update, t }:
-  PropsRuntime<'settings.general.item'> & PropsLocale<'settings'> & InjectFace<DesktopAttentionRowInjected>) {
+  PropsRuntime<'settings.general.group.notifications.item'> & PropsLocale<'settings'> & InjectFace<DesktopAttentionRowInjected>) {
   const settings = useAttention(value => value)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)

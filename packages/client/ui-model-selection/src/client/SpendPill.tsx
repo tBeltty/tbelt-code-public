@@ -8,8 +8,8 @@
  */
 import { useEffect, useState } from 'react'
 import type { SpendScopeSummary, SpendSummaryReading } from '@deepseek-ai/dsh-api-remotes/client'
-import { formatNumber, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { formatNumber, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SpendPillInjected } from './slots.ts'
 import css from './SpendPill.module.css'
 

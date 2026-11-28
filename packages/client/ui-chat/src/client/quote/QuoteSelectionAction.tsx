@@ -7,7 +7,7 @@
  * with the typed comment.
  */
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react'
-import { ShortcutKeys } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ShortcutKeys } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatViewSlotProps, QuoteShortcut } from '../contract/slots.ts'
 import { QuoteGlyph } from './QuoteChip.tsx'
 import { COMMENT_BOX_WIDTH, QuoteCommentBox } from './QuoteCommentBox.tsx'

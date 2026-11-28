@@ -17,9 +17,9 @@
 import { useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelsSettingsState, ModelsSettingsStore } from './store.ts'
-import { onboardingReadiness, protocolChoices, reasoningLevelChoices } from './store.ts'
+import { onboardingReadiness, PI_AI_PROFILE_PATH, protocolChoices, reasoningLevelChoices } from './store.ts'
 import type { ModelsOperations } from './operations.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
@@ -141,8 +141,8 @@ export function ProviderOnboardingDialog(props: ProviderOnboardingDialogProps): 
       return assertNever(readiness)
   }
 
-  const protocols = protocolChoices(state.namespaces.get('llm-pi-ai'), schema)
-  const reasoningLevels = reasoningLevelChoices(state.namespaces.get('llm-pi-ai'), schema)
+  const protocols = protocolChoices(state.namespaces.get('llm-pi-ai'), PI_AI_PROFILE_PATH, schema)
+  const reasoningLevels = reasoningLevelChoices(state.namespaces.get('llm-pi-ai'), PI_AI_PROFILE_PATH, schema)
   const namespace = state.namespaces.get('llm-pi-ai')
 
   if (customOpen && namespace !== undefined) {

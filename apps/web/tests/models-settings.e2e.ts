@@ -5,9 +5,10 @@
 // stores it write-only under the derived reference (`MINIMAX_CN_API_KEY`)
 // while the settings document records only that reference. Each saved row
 // appears after route topology invalidation without presenting liveness as
-// provider status. The customized-settings fold writes its curated fields —
-// the endpoint, the retry policy, a declared route's own name and protocol, and
-// the reasoning levels of its models — as merge patches against the stored profile. Zero
+// provider status. The advanced-settings fold writes its curated fields —
+// the endpoint, the retry policy, and a declared route's own name and protocol —
+// and the model list writes the reasoning levels of its models, as merge patches
+// against the stored profile. Zero
 // model calls: configuration is pure settings/credentials/llm-domain traffic,
 // so there is no fixture and a stray stream would fail loud because the
 // adapter registry is empty. The provider under test is
@@ -148,8 +149,8 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     await dialog.getByText('This API key is not in a valid format. Please check it.').waitFor({ timeout: 10_000 })
     await expect.poll(async () => save.isEnabled(), { timeout: 10_000 }).toBe(false)
 
-    // Clearing it restores submit: an empty field means "keep what is stored",
-    // never a refusal, or editing any other setting would demand the key.
+    // Clearing it lifts the refusal: an empty field means "keep what is stored",
+    // or editing any other setting would demand the key.
     await key.fill('')
     await expect.poll(async () => save.isEnabled(), { timeout: 10_000 }).toBe(true)
     expect(await dialog.getByText('This API key is not in a valid format. Please check it.').count()).toBe(0)
@@ -211,7 +212,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await page.content()).not.toContain('sk-e2e-minimax')
   }, 60_000)
 
-  it('applies a customized-settings field as a merge patch', async () => {
+  it('applies an advanced-settings field as a merge patch', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-customized'))
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.getByRole('button', { name: 'Edit minimax-cn' }).click()
@@ -523,11 +524,53 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
+  it('replaces an installed catalog model\'s reasoning levels and returns to them when switched off', async () => {
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-models-catalog-reasoning'))
+    await scaffold.ctx.settings.mutate('llm-pi-ai', [{
+      op: 'set', path: ['providers', 'openai'], value: { models: [{ id: 'gpt-6-astra', name: 'GPT-6 Astra' }] },
+    }])
+    const dialog = page.getByRole('dialog', { name: '设置' })
+    const edit = dialog.getByRole('button', { name: '编辑 openai', exact: true })
+    const toggle = dialog.getByRole('switch', { name: '推理等级 1' })
+    const efforts = async (): Promise<string[]> =>
+      (await scaffold.ctx.llm.resolveModelInfo('openai', 'gpt-6-astra')).reasoning?.efforts.map(effort => String(effort.id)) ?? []
+    const openModelOptions = async (): Promise<void> => {
+      await edit.click()
+      await dialog.getByRole('button', { name: '模型选项 1' }).click()
+    }
+    try {
+      const inherited = await efforts()
+      expect(inherited).toContain('max')
+      await openModelOptions()
+      expect(await toggle.getAttribute('aria-checked')).toBe('false')
+      await toggle.click()
+      await dialog.getByRole('button', { name: '保存', exact: true }).click()
+      await toggle.waitFor({ state: 'detached' })
+      expect(await efforts()).toEqual(['off', 'low', 'medium', 'high'])
+      // The saved notice confirms the browser directory refresh, so the reopened draft holds the stored levels.
+      await dialog.getByText('已保存 openai。', { exact: true }).waitFor({ timeout: 10_000 })
+
+      await openModelOptions()
+      await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
+      await toggle.click()
+      await dialog.getByRole('button', { name: '保存', exact: true }).click()
+      await toggle.waitFor({ state: 'detached' })
+      expect(await efforts()).toEqual(inherited)
+    } finally {
+      await scaffold.ctx.settings.mutate('llm-pi-ai', [{ op: 'unset', path: ['providers', 'openai'] }])
+      await edit.waitFor({ state: 'detached' })
+    }
+    expect(tripwire.pageErrors).toEqual([])
+  }, 60_000)
+
   it('saves model drag order, discards canceled moves, and preserves the other provider', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-models-order'))
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     const edit = dialog.getByRole('button', { name: 'Edit Acme 网关 (acme-gateway)' })
     const settings = () => scaffold.ctx.settings.describe({ redactSecrets: true }).find(row => row.ns === 'llm-pi-ai')?.value
+    const rows = dialog.locator('[data-row-key]')
+    // A folded row shows its model ID, then its display name when it has one.
+    const rowTexts = () => rows.evaluateAll(rows => rows.map(row => row.textContent))
     await edit.click()
     await dialog.getByText('Customized settings').click()
     for (const [position, id] of [[2, 'order-second'], [3, 'order-third']] as const) {
@@ -550,7 +593,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       const target = dialog.getByRole('button', { name: `Reorder model ${save ? '3' : '2'}`, exact: true })
       await source.hover()
       const from = await source.boundingBox()
-      if (from === null) throw new Error('Model drag handle is not visible')
+      if (from === null) throw new Error('Folded model row is not visible')
       await page.mouse.down()
       await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 10, { steps: 3 })
       // Native dragging needs an initial motion; the second hover follows any scroll at the dialog edge.
@@ -558,8 +601,8 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       const targetBox = await target.boundingBox()
       if (targetBox === null) throw new Error('Model drop target is not visible')
       await target.hover({ position: { x: targetBox.width / 2, y: targetBox.height * 0.75 } })
-      const insertion = await target.evaluate((button) => {
-        const rect = button.closest('[data-row-key]')!.getBoundingClientRect()
+      const insertion = await target.evaluate((row) => {
+        const rect = row.getBoundingClientRect()
         return { x: rect.left + 20, y: rect.bottom + 4 }
       })
       await page.mouse.move(insertion.x, insertion.y, { steps: 3 })
@@ -613,14 +656,14 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
         expect(box.x).toBeGreaterThanOrEqual(0)
         expect(box.x + box.width).toBeLessThanOrEqual(390)
       }
-      const compactId = await id.boundingBox()
-      if (compactId === null) throw new Error('Narrow model ID is not visible')
       await toggle.click()
       await name.waitFor({ state: 'visible' })
       await name.fill('Full display name on mobile')
       await toggle.click()
       await name.waitFor({ state: 'hidden' })
-      expect(await id.inputValue()).toBe('order-second')
+      // The folded row keeps the drafted name; a narrow row shows only the ID.
+      expect((await rowTexts())[0]).toBe('order-second 手机上的完整显示名称')
+      expect(await rows.first().getByText('手机上的完整显示名称', { exact: true }).isVisible()).toBe(false)
       await toggle.click()
       expect(await name.inputValue()).toBe('Full display name on mobile')
       const expandedName = await name.boundingBox()

@@ -1,6 +1,6 @@
 /** Workspace rename, removal, and new-worktree dialogs, keyed by their captured request. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceActionRequest, WorkspaceBrowserProps, WorktreeInspection } from '../contract/slots.ts'
 import css from './WorkspaceBrowser.module.css'

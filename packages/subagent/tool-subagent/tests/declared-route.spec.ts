@@ -9,6 +9,7 @@ import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-test
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
 import type { PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
+import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import type { SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -69,6 +70,10 @@ async function setup(
 
 const args = { description: 'review task', prompt: 'Review this change.' }
 
+function toolSchemas(ctx: Context) {
+  return ctx.tools.getAll().map(definition => projectToolSchema(definition, true))
+}
+
 describe('declared preset route', () => {
   it('runs the child on the route its preset declares when the call names none', async () => {
     const { ctx, onStart } = await setup({ agentPreset: 'fast-reviewer' })
@@ -83,11 +88,11 @@ describe('declared preset route', () => {
     const declared = presetRouteOptions(undefined, fastReviewer.agentRoute!)
     const policy = { routes: [{ provider: 'alpha', model: 'unlisted-model' }, { provider: 'alpha', model: 'fast-model' }] }
     const parent = { provider: 'alpha', model: 'fast-model' }
-    expect(requestedAgentOptions(declared, { provider: 'alpha', model: 'unlisted-model' }, true, policy, parent, false))
+    expect(requestedAgentOptions(declared, { provider: 'alpha', model: 'unlisted-model' }, true, policy, parent))
       .toEqual({ provider: 'alpha', model: 'unlisted-model', reasoningEffort: undefined })
-    expect(requestedAgentOptions(declared, { provider: 'alpha', model: 'fast-model', reasoning_effort: 'high' }, true, policy, parent, false))
+    expect(requestedAgentOptions(declared, { provider: 'alpha', model: 'fast-model', reasoning_effort: 'high' }, true, policy, parent))
       .toEqual({ provider: 'alpha', model: 'fast-model', reasoningEffort: 'high' })
-    expect(() => requestedAgentOptions(declared, { reasoning_effort: 'high' }, true, policy, parent, false))
+    expect(() => requestedAgentOptions(declared, { reasoning_effort: 'high' }, true, policy, parent))
       .toThrow('requires both `provider` and `model`')
   })
 
@@ -139,7 +144,7 @@ describe('agent-file presets', () => {
   }
 
   function agentChoices(ctx: Context): string[] {
-    const schema = ctx.tools.schemas().find(entry => entry.name === 'subagent')
+    const schema = toolSchemas(ctx).find(entry => entry.name === 'subagent')
     const props = (schema?.parameters as { properties?: Record<string, { enum?: string[] }> } | undefined)?.properties
     return props?.agent_preset?.enum ?? []
   }
@@ -147,7 +152,7 @@ describe('agent-file presets', () => {
   it('offers agent-file presets without any allowlist and runs them as one-task children', async () => {
     const { ctx, onStart } = await setup({}, {}, agentFile)
     expect(agentChoices(ctx)).toEqual(['fast-reviewer'])
-    expect(JSON.stringify(ctx.tools.schemas())).toContain('fast-reviewer: Reviews on a cheap route Runs one task and accepts no follow-up messages.')
+    expect(JSON.stringify(toolSchemas(ctx))).toContain('fast-reviewer: Reviews on a cheap route Runs one task and accepts no follow-up messages.')
     const result = await callSubagent(ctx, { ...args, agent_preset: 'fast-reviewer' })
     expect(result.isError).not.toBe(true)
     expect(onStart.mock.calls[0]?.[0]).toMatchObject({
@@ -186,7 +191,7 @@ describe('one-shot preset children', () => {
 
   it('tells the model which presets run one task', async () => {
     const { ctx } = await setup({ allowedAgentPresets: ['writer', 'fast-reviewer'] }, {}, { ...fastReviewer, origin: 'agent-file', oneShot: true })
-    expect(JSON.stringify(ctx.tools.schemas())).toContain('fast-reviewer: Reviews on a cheap route Runs one task and accepts no follow-up messages.')
+    expect(JSON.stringify(toolSchemas(ctx))).toContain('fast-reviewer: Reviews on a cheap route Runs one task and accepts no follow-up messages.')
   })
 })
 

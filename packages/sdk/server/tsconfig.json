@@ -58,6 +58,18 @@
     },
     {
       "path": "../../interaction/permission-presets"
+    },
+    {
+      "path": "../../account/deepseek-auth"
+    },
+    {
+      "path": "../../util/time"
+    },
+    {
+      "path": "../../mcp/mcp-manager"
+    },
+    {
+      "path": "../../util/timeout"
     }
   ]
 }

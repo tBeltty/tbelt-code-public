@@ -4,8 +4,8 @@
  * changed so far.
  */
 import type { ReactNode } from 'react'
-import { Button, IconDeliverDocRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconDeliverDocRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { useSessionArtifacts, type ArtifactsInjected } from './ArtifactsTab.tsx'
 import type { NS } from './locales.ts'

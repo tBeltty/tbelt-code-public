@@ -4,6 +4,16 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.2.3-alpha.3.20261128] - 2026-11-28
+
+### Added
+
+- In Settings, the Subagent page under Plugins lets you choose the model that subagents use by default.
+
+### Changed
+
+- In Settings, the General page sorts its options into Preferences, Chat experience, Interaction and shortcuts, Notifications, Data management, and Version and updates.
+
 ## [0.2.2-rc.4.20261118] - 2026-11-18
 
 ### Added
@@ -458,7 +468,8 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 - Downloads no longer return an older installer.
 - A key that ran out of credit or hit its spending limit is reported as a quota problem instead of an invalid API key.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.2.2-rc.4.20261118...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.2.3-alpha.3.20261128...HEAD
+[0.2.3-alpha.3.20261128]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.3-alpha.3.20261128
 [0.2.2-rc.4.20261118]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-rc.4.20261118
 [0.2.2-alpha.2.20261117.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-alpha.2.20261117.2
 [0.2.2-alpha.2.20261117]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-alpha.2.20261117

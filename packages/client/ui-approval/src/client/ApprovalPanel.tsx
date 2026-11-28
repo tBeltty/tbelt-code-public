@@ -1,6 +1,6 @@
 /** Composer takeover for one pending approval waterfall. */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Menu, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Menu, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { approvalModel } from '@deepseek-ai/dsh-presentation-approval'
 import type { ApprovalComposerProps, ApprovalDecision, PendingApproval } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'

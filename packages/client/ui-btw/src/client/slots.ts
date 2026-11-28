@@ -7,7 +7,7 @@
  * @module @deepseek-ai/dsh-client-ui-btw/client/slots
  */
 
-import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls this package's LocaleNamespaceMap merge (the 'btw' seat).
 import type {} from './locales.ts'

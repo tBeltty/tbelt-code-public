@@ -5,7 +5,7 @@ export const NS = 'cordis'
 /** Translation keys owned by the Cordis UI namespace. */
 export type CordisKey = keyof typeof en
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Dynamic Cordis UI copy. */
     cordis: CordisKey

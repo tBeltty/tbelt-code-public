@@ -1,4 +1,4 @@
-import { formatNumber } from '@deepseek-ai/dsh-client-ui-primitives'
+import { formatNumber } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 
 /**

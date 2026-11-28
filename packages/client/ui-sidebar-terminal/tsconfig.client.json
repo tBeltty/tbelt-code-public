@@ -38,6 +38,9 @@
       "path": "../ui-sidebar-right"
     },
     {
+      "path": "../ui-responsive"
+    },
+    {
       "path": "../ui-slots"
     },
     {

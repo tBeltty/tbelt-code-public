@@ -9,7 +9,7 @@ export { parsedToolCall, singleResultText } from './raw-tool-call.ts'
 export { recordedAbsolutePath } from './recorded-path.ts'
 export type { ParsedToolCall } from './raw-tool-call.ts'
 export {
-  FILE_TARGET_MOVE, FILE_TARGET_SEPARATOR, VARIANT_TITLE_KEYS, classifyTool, formatToolBody, resultText,
+  FILE_TARGET_MOVE, FILE_TARGET_SEPARATOR, VARIANT_TITLE_KEYS, classifyTool, formatResultImage, formatToolBody, resultText,
   toolRowModel, toolTitleKey,
 } from './tool-row.ts'
 export type {

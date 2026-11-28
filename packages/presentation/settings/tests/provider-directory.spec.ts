@@ -22,11 +22,14 @@ describe('joinProviderDirectory', () => {
     const env = ['OPENAI_API_KEY']
     const [row] = joinProviderDirectory([], [{
       provider: 'openai', displayName: 'OpenAI', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'],
-      defaultBaseURL: 'https://api.openai.com/v1', nativeAuth: { env, oauth: false },
+      defaultBaseURL: 'https://api.openai.com/v1', baseURLEnv: ['OPENAI_BASE_URL'], nativeAuth: { env, oauth: false },
     }])
     env.push('mutated')
-    expect(row).toMatchObject({ defaultBaseURL: 'https://api.openai.com/v1', nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false } })
+    expect(row).toMatchObject({
+      defaultBaseURL: 'https://api.openai.com/v1', baseURLEnv: ['OPENAI_BASE_URL'], nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false },
+    })
     expect(joinProviderDirectory([], directory)[0]).not.toHaveProperty('nativeAuth')
+    expect(joinProviderDirectory([], directory)[0]).not.toHaveProperty('baseURLEnv')
   })
 
   it('adds a live route that no adapter declares as configurable, without a settings address', () => {

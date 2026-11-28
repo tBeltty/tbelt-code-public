@@ -14,7 +14,7 @@ import type {
   AuthorizationFlowView, LlmDiscoveredModel, SettingsNamespaceView,
 } from '@deepseek-ai/dsh-api-remotes/client'
 import { setupOps } from '@deepseek-ai/dsh-presentation-settings'
-import { Button, SecretKeyInput } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, SecretKeyInput } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { apiKeyFailure } from './apiKey.ts'
 import { keyLabels } from './key-labels.ts'
 import { ProviderSignIn } from './ProviderSignIn.tsx'

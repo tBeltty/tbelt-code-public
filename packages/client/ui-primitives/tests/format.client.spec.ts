@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decimalMark, formatNumber, localeTag, pluralSuffix } from '../src/format.ts'
+import { decimalMark, formatNumber, localeTag, pluralSuffix } from '../src/client/format.ts'
 
 describe('localeTag', () => {
   it('keeps a well-formed tag and falls back to US English for anything else', () => {

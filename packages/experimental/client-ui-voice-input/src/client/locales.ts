@@ -1,5 +1,5 @@
 /** Locale-owned copy for experimental voice input. */
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 /** Dictionary namespace for every voice control. */
 export const NS = 'voice-input'
 
@@ -81,7 +81,6 @@ export const en = {
   'preparation.cancelled': 'Preparation cancelled. Completed downloads are retained.',
   'preparation.cancelling': 'Cancelling preparation…',
 
-  cloudReady: 'Cloud speech recognition is ready.',
   discard: 'Discard transcript',
   transcribingShort: 'Transcribing…', wakingShort: 'Waking…',
   provider: 'Recognition service', language: 'Recognition language',
@@ -98,7 +97,6 @@ export const en = {
   loading: 'Loading recognition services…', requesting: 'Allow microphone access to continue…', recording: 'Recording…',
   interrupted: 'Recording was interrupted. Please try again.',
   local: 'Audio is recognized on the machine running tBelt Code. If models need downloading, that machine must be able to reach the selected source and its file services. Configure a proxy on that machine if needed.',
-  cloud: 'Audio will be sent to the selected cloud service.',
   empty: 'No speech recognized', cancelled: 'Voice input cancelled.',
   conflict: 'Your draft changed. The transcript is preserved and can be inserted at the current cursor.',
   failed: 'Speech recognition failed: {message}',
@@ -107,7 +105,7 @@ export const en = {
   tooLarge: 'The recording exceeds the service limit. Try a shorter recording.',
 } satisfies Record<string, string>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Experimental microphone and transcription controls. */
     'voice-input': VoiceKey
@@ -189,7 +187,6 @@ export const es = {
   'preparation.cancelled': 'Preparación cancelada. Las descargas completadas se conservan.',
   'preparation.cancelling': 'Cancelando preparación…',
 
-  cloudReady: 'El reconocimiento de voz en la nube está listo.',
   discard: 'Descartar transcripción',
   transcribingShort: 'Transcribiendo…', wakingShort: 'Despertando…',
   provider: 'Servicio de reconocimiento', language: 'Idioma de reconocimiento',
@@ -206,7 +203,6 @@ export const es = {
   loading: 'Cargando servicios de reconocimiento…', requesting: 'Permitir el acceso al micrófono para continuar...', recording: 'Grabando…',
   interrupted: 'La grabación fue interrumpida. Por favor inténtalo de nuevo.',
   local: 'El audio se reconoce en la máquina que ejecuta tBelt Code. Si es necesario descargar modelos, esa máquina debe poder acceder a la fuente seleccionada y sus servicios de archivos. Configure un proxy en esa máquina si es necesario.',
-  cloud: 'El audio se enviará al servicio en la nube seleccionado.',
   empty: 'No se reconoce ningún discurso', cancelled: 'Entrada de voz cancelada.',
   conflict: 'Tu borrador cambió. La transcripción se conserva y se puede insertar en el cursor actual.',
   failed: 'Error en el reconocimiento de voz: {message}',
@@ -289,7 +285,6 @@ export const el = {
   'preparation.standby': 'Οι τοπικοί πόροι είναι έτοιμοι. Η εγγραφή αφυπνίζει τον αναγνωριστή.',
   'preparation.cancelled': 'Η προετοιμασία ακυρώθηκε. Οι ολοκληρωμένες λήψεις διατηρούνται.',
   'preparation.cancelling': 'Ακύρωση προετοιμασίας…',
-  cloudReady: 'Η αναγνώριση ομιλίας μέσω cloud είναι έτοιμη.',
   discard: 'Απόρριψη απομαγνητοφώνησης',
   transcribingShort: 'Απομαγνητοφώνηση…',
   wakingShort: 'Αφύπνιση…',
@@ -323,7 +318,6 @@ export const el = {
   recording: 'Εγγραφή…',
   interrupted: 'Η εγγραφή διακόπηκε. Δοκιμάστε ξανά.',
   local: 'Ο ήχος αναγνωρίζεται στο μηχάνημα όπου εκτελείται το tBelt Code. Αν πρέπει να ληφθούν μοντέλα, το μηχάνημα πρέπει να έχει πρόσβαση στην επιλεγμένη πηγή και στις υπηρεσίες αρχείων της. Ρυθμίστε διαμεσολαβητή σε εκείνο το μηχάνημα αν χρειάζεται.',
-  cloud: 'Ο ήχος θα σταλεί στην επιλεγμένη υπηρεσία cloud.',
   empty: 'Δεν αναγνωρίστηκε ομιλία',
   cancelled: 'Η φωνητική είσοδος ακυρώθηκε.',
   conflict: 'Το πρόχειρό σας άλλαξε. Η απομαγνητοφώνηση διατηρείται και μπορεί να εισαχθεί στη θέση του δρομέα.',
@@ -408,7 +402,6 @@ export const fr = {
   'preparation.cancelled': 'Préparation annulée. Les téléchargements terminés sont conservés.',
   'preparation.cancelling': 'Annulation de la préparation…',
 
-  cloudReady: 'La reconnaissance vocale dans le cloud est prête.',
   discard: 'Supprimer la transcription',
   transcribingShort: 'Transcription…', wakingShort: 'Le réveil…',
   provider: 'Service de reconnaissance', language: 'Langue de reconnaissance',
@@ -425,7 +418,6 @@ export const fr = {
   loading: 'Chargement des services de reconnaissance…', requesting: 'Autoriser l’accès au microphone pour continuer…', recording: 'Enregistrement…',
   interrupted: "L'enregistrement a été interrompu. Veuillez réessayer.",
   local: "L'audio est reconnu sur la machine exécutant tBelt Code. Si les modèles doivent être téléchargés, cette machine doit pouvoir accéder à la source sélectionnée et à ses services de fichiers. Configurez un proxy sur cette machine si nécessaire.",
-  cloud: "L'audio sera envoyé au service cloud sélectionné.",
   empty: 'Aucun discours reconnu', cancelled: 'Saisie vocale annulée.',
   conflict: 'Votre brouillon a changé. La transcription est conservée et peut être insérée au niveau du curseur actuel.',
   failed: 'Échec de la reconnaissance vocale : {message}',

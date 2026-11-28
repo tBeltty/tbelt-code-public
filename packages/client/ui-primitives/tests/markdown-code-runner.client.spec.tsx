@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CodeToolbarAction, MarkdownDelegateProvider, type MarkdownCodeRunner, type MarkdownCodeRunnerProps } from '../src/index.ts'
+import { CodeToolbarAction, MarkdownDelegateProvider, type MarkdownCodeRunner, type MarkdownCodeRunnerProps } from '../src/client/index.ts'
 import { MarkdownText } from './markdown-test-components.tsx'
 
 afterEach(cleanup)

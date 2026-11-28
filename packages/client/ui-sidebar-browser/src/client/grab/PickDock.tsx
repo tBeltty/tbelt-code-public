@@ -1,7 +1,7 @@
 /** Chips above the composer for the page elements the next message carries. */
 import type { ReactNode } from 'react'
-import { IconCloseOutlineRegular, IconInspectOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconCloseOutlineRegular, IconInspectOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { NO_PICKS, type PickState } from './picks.ts'
 import css from './PickDock.module.css'

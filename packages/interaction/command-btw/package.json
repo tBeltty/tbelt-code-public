@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-command-btw",
   "description": "Side conversation for a running Session: the /btw command and the btw Host Remote that answer a question without interrupting the agent and deliver the exchange to it as context",
-  "version": "0.2.2-rc.4",
+  "version": "0.2.3-alpha.3",
   "publishConfig": {
     "access": "public"
   },

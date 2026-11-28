@@ -7,5 +7,6 @@ platform: posix
 header:
   class: compaction-summary-headroom
   pin: true
+  promptChanges: 1
   systemPromptSource: compaction-recovery
   changes: 1

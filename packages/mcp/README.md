@@ -26,7 +26,7 @@ The client owns each configured connection, the manager runs a settings-driven f
 |---|---|
 | [`mcp-account/`](mcp-account/README.md) | Show each MCP connector's OAuth server account on the Plugins page through the connector account registry |
 | [`mcp-client/`](mcp-client/README.md) | Connect one MCP server, expose its tools and instructions, and provide its resource operations |
-| [`mcp-manager/`](mcp-manager/README.md) | Manage a settings-driven fleet of mcp-client instances: live add/edit/enable/disable/delete, status, restart, probe |
+| [`mcp-manager/`](mcp-manager/README.md) | Manage a settings-driven fleet of mcp-client instances: live add/edit/enable/disable/delete, status, restart, probe; a composition can also declare a server as its own row |
 | [`mcp-resources/`](mcp-resources/README.md) | Discover and read resources through shared tools with explicit server selection |
 
 -----
@@ -38,6 +38,7 @@ Try the worked example configurations to see the plugin in action, then read the
 
 - historical MCP client plugin Decision Record — the bridge's design: server-qualified naming, discovery, execution, and environment scrubbing.
 - MCP manager Decision Record — the settings-driven fleet: reconcile semantics, templates, status surface, and rejected alternatives.
+- Server rows Decision Record — one row per server beside the manager's `servers` dictionary.
 - [Resources and instructions reference](mcp-resources/README.md) — on-demand resource access and scoped server guidance.
 - Third-party memory MCP guide — runnable overlay rows and setup instructions.
 - Tools subsystem reference — the `ToolRuntime` that receives the registered tools.

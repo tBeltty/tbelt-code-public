@@ -25,7 +25,7 @@ it('drops a model directly into the middle of an inactive row gap', async () => 
   }
   const source = dialog.getByRole('button', { name: 'Reorder model 1', exact: true })
   await source.scrollIntoViewIfNeeded()
-  const point = await dialog.locator('[data-row-key]').evaluateAll((rows) => {
+  const point = await rows.evaluateAll((rows) => {
     const a = rows[1]!.getBoundingClientRect()
     const b = rows[2]!.getBoundingClientRect()
     const x = a.left + 20
@@ -37,7 +37,7 @@ it('drops a model directly into the middle of an inactive row gap', async () => 
   expect(point.hitsRow).toBe(true)
   await source.hover()
   const from = await source.boundingBox()
-  if (from === null) throw new Error('Model drag handle is not visible')
+  if (from === null) throw new Error('Folded model row is not visible')
   await page.mouse.down()
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 10, { steps: 3 })
   await page.mouse.move(point.outside, point.y)

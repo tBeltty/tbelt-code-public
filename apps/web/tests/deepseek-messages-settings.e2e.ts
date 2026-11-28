@@ -120,12 +120,16 @@ it.skipIf(webSnapshotMode() === 'record').each(['deepseek-official', 'google', '
   },
 )
 
-it.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine: webkit }])(
-  'protects saved keys and reveals only unsaved replacements in $name', async ({ engine }) => {
+it.skipIf(webSnapshotMode() === 'record').each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine: webkit }])(
+  'shows a saved Anthropic key read-only and replaces it from the replace action in $name', async ({ engine }) => {
     const scaffold = await launchWebScaffold({ deepSeekMissingCredential: true })
+    const ref = credentialRef('ANTHROPIC_API_KEY')
     let browser: Browser | undefined
     try {
-      await scaffold.ctx.credentials.set(credentialRef('DEEPSEEK_API_KEY'), 'fixture-protected-old-key')
+      await scaffold.ctx.settings.mutate('llm-pi-ai', [
+        { op: 'set', path: ['providers', 'anthropic'], value: { apiKeyEnv: ref } },
+      ])
+      await scaffold.ctx.credentials.set(ref, 'fixture-protected-old-key')
       browser = await engine.launch()
       const page = await browser.newPage({ locale: EN_BROWSER_LOCALE })
       await page.goto(scaffold.authenticatedUrl)
@@ -150,9 +154,10 @@ it.each([{ name: 'Chromium', engine: chromium }, { name: 'WebKit', engine: webki
       await dialog.getByRole('button', { name: 'Show secret', exact: true }).click()
       expect(await key.getAttribute('type')).toBe('text')
       expect(await key.inputValue()).toBe('fixture-new-key')
-      await key.press('ControlOrMeta+A')
-      await key.press('ControlOrMeta+X')
-      await expect.poll(() => key.inputValue()).toBe('')
+      await key.fill('"fixture-new-key"')
+      await elsewhere.click()
+      await card.getByText('该 API 密钥格式错误，请检查。', { exact: true }).waitFor()
+      expect(await key.inputValue()).toBe('"fixture-new-key"')
       await key.fill('fixture-new-key')
       await dialog.getByRole('button', { name: 'Save', exact: true }).click()
       await expect.poll(() => key.count()).toBe(0)
@@ -232,7 +237,7 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: DeepSeek Messages sett
 
   it('offers one DeepSeek card and saves Messages settings using the existing credential reference', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-deepseek-messages-settings'))
-    expect(scaffold.ctx.llm.listProviders()).toContainEqual({ id: 'deepseek-official', name: 'DeepSeek' })
+    expect(scaffold.ctx.llm.listProviders()).toContainEqual({ id: 'deepseek-official', name: 'DeepSeek API' })
     expect(scaffold.ctx.llm.listProviders().filter(provider => provider.id === 'deepseek-official')).toHaveLength(1)
     // The shipped composition names no default model until the user picks one.
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual({ provider: 'unconfigured', model: 'none' })

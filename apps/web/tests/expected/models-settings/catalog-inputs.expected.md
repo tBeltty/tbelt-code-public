@@ -6,6 +6,7 @@
     - button "花费"
     - button "内置插件"
     - button "Agent 预设"
+    - button "远程连接"
   - button "打开配置文件"
   - button "关闭"
   - heading "模型" [level=2]
@@ -18,9 +19,8 @@
       - button "删除 minimax-cn": 删除
     - listitem:
       - text: openai
-      - button "编辑 openai": 编辑
       - button "删除 openai": 删除
-      - text: openai API 密钥
+      - text: API 密钥
       - button "认证说明": "?"
       - textbox "API 密钥":
         - /placeholder: 留空使用环境认证（OPENAI_API_KEY）

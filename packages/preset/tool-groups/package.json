@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-groups",
   "description": "Named tool groups that stay out of the request until the model enables them with one small tool",
-  "version": "0.2.2-rc.4",
+  "version": "0.2.3-alpha.3",
   "publishConfig": {
     "access": "public"
   },

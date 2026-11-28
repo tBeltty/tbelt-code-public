@@ -11,7 +11,7 @@ export const en = {
   failed: 'This HTML document could not be previewed.',
 } satisfies Record<string, string>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** HTML preview selection and status text. */
     documentHtml: HtmlPreviewKey

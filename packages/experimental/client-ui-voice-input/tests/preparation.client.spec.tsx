@@ -112,9 +112,9 @@ it('explains download failures on the Host machine and retains an actionable ret
 })
 it('persists settings and reports disconnection in the detail card', async () => {
   const store = createSnapshotStore<SpeechReadiness>({ connected: true, error: null, catalog: {
-    selection: { providerId: id, language: 'auto' }, maxAudioBytes: 100, maxDurationSeconds: 120,
+    selection: { mode: 'explicit', providerId: id, language: 'auto' }, maxAudioBytes: 100, maxDurationSeconds: 120,
     providers: [{ id, name: 'SenseVoiceSmall', location: 'host-local', languages: ['auto', 'zh', 'en', 'ja'], preparation: { phase: 'ready' } },
-      { id: 'cloud' as SpeechProviderId, name: 'Cloud', location: 'cloud', languages: ['auto', 'en', 'zh', 'ja', 'fr', 'it'], preparation: { phase: 'ready' } }],
+      { id: 'other' as SpeechProviderId, name: 'Other', location: 'host-local', languages: ['auto', 'en', 'zh', 'ja', 'fr', 'it'], preparation: { phase: 'ready' } }],
   } })
   const configure = vi.fn<VoiceInputProps['configure']>(async () => {})
   const props = { useSpeechReadiness: bindSnapshotSelector(store), configure, t,
@@ -122,11 +122,11 @@ it('persists settings and reports disconnection in the detail card', async () =>
     selectMicrophone: vi.fn(), createRecording: () => new Recording(() => {}),
     prepare: vi.fn(async () => {}), cancelPreparation: vi.fn(async () => {}) }
   const view = render(<VoicePreparation {...props} />)
-  fireEvent.change(screen.getByLabelText(es.provider), { target: { value: 'cloud' } })
-  await waitFor(() => { expect(configure).toHaveBeenCalledWith({ providerId: 'cloud' }) })
+  fireEvent.change(screen.getByLabelText(es.provider), { target: { value: 'other' } })
+  await waitFor(() => { expect(configure).toHaveBeenCalledWith({ providerId: 'other' }) })
   const current = store.getSnapshot()
-  act(() => { store.set({ ...current, catalog: { ...current.catalog!, selection: { providerId: 'cloud' as SpeechProviderId, language: 'en' } } }) })
-  expect(screen.getByText(es.cloud)).toBeTruthy()
+  act(() => { store.set({ ...current, catalog: { ...current.catalog!, selection: { mode: 'explicit', providerId: 'other' as SpeechProviderId, language: 'en' } } }) })
+  expect(screen.getByText(es.local)).toBeTruthy()
   expect(within(screen.getByLabelText(es.language)).getAllByRole<HTMLOptionElement>('option').map(item => item.value))
     .toEqual(['auto', 'en', 'zh', 'ja', 'fr', 'it'])
   expect(within(screen.getByLabelText(es.language)).getByRole('option', { name: es.fr })).toBeTruthy()

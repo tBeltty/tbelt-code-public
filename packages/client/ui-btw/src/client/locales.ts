@@ -3,7 +3,7 @@
 /** The btw namespace key union. */
 export type BtwKey = keyof typeof en
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The side-conversation dialog's copy: its heading, thread, actions, and failures. */
     btw: BtwKey

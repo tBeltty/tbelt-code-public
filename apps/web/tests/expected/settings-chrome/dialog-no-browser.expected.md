@@ -6,6 +6,7 @@
     - button "Spending"
     - button "System inspector"
     - button "Agent presets"
+    - button "Remote connection"
   - button "Open configuration file"
   - button "Close"
   - text: Permission Edits files inside the workspace and asks before going outside it.

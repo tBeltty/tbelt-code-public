@@ -1,6 +1,6 @@
 /** Locale bundles for the Subagent settings page. */
 
-import type { SettingsFormLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SettingsFormLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Locale keys the page renders. */
 export type SubagentSettingsLocaleKey =
@@ -20,6 +20,7 @@ export type SubagentSettingsLocaleKey =
   | 'subagentModelSelectionPartial' | 'subagentModelSelectionUnavailable'
   | 'subagentModelSelectionUnavailableGroup' | 'subagentModelSelectionEmpty'
   | 'subagentModelSelectionRequired' | 'subagentModelSelectionConflict' | 'subagentModelSelectionOff'
+  | 'subagentDefaultModel' | 'subagentDefaultModelInherit' | 'subagentDefaultModelHint'
 
 /** English copy. */
 export const en = {
@@ -45,6 +46,9 @@ export const en = {
   subagentDepthInvalid: 'Enter a whole number of 0 or more.',
   subagentCapacityInvalid: 'Enter a whole number of 1 or more.',
   subagentModelSelectionTitle: 'Model selection',
+  subagentDefaultModel: 'Default Subagent model',
+  subagentDefaultModelInherit: 'Same as parent agent',
+  subagentDefaultModelHint: 'Used when an agent starts a Subagent without choosing a model. A delegation tool with its own configured model keeps that model.',
   subagentModelSelectionToggle: 'Allow agents to choose models for Subagents',
   subagentModelSelectionChoose: 'When enabled, agents can choose a provider, model, and reasoning effort for each Subagent from the authorized models below. Changes apply immediately to every session.',
   subagentModelSelectionAllowed: 'Models agents may choose',
@@ -93,6 +97,9 @@ export const es = {
   subagentDepthInvalid: 'Introduce un número entero igual o mayor que 0.',
   subagentCapacityInvalid: 'Introduce un número entero igual o mayor que 1.',
   subagentModelSelectionTitle: 'Selección de modelo',
+  subagentDefaultModel: 'Modelo predeterminado de Subagente',
+  subagentDefaultModelInherit: 'Igual que el agente principal',
+  subagentDefaultModelHint: 'Se usa cuando un agente inicia un Subagente sin elegir un modelo. Una herramienta de delegación con su propio modelo configurado conserva ese modelo.',
   subagentModelSelectionToggle: 'Permitir que los agentes elijan modelos para los subagentes',
   subagentModelSelectionChoose: 'Cuando está habilitado, los agentes pueden elegir un proveedor, modelo y esfuerzo de razonamiento para cada subagente entre los modelos autorizados a continuación. Los cambios se aplican de inmediato a todas las sesiones.',
   subagentModelSelectionAllowed: 'Modelos que los agentes pueden elegir',
@@ -132,6 +139,9 @@ export const el = {
   subagentDepthInvalid: 'Εισαγάγετε ακέραιο αριθμό 0 ή μεγαλύτερο.',
   subagentCapacityInvalid: 'Εισαγάγετε ακέραιο αριθμό 1 ή μεγαλύτερο.',
   subagentModelSelectionTitle: 'Επιλογή μοντέλου',
+  subagentDefaultModel: 'Προεπιλεγμένο μοντέλο υποπράκτορα',
+  subagentDefaultModelInherit: 'Ίδιο με τον γονικό πράκτορα',
+  subagentDefaultModelHint: 'Χρησιμοποιείται όταν ένας πράκτορας ξεκινά έναν υποπράκτορα χωρίς να επιλέξει μοντέλο. Ένα εργαλείο ανάθεσης με δικό του ρυθμισμένο μοντέλο διατηρεί αυτό το μοντέλο.',
   subagentModelSelectionToggle: 'Να επιτρέπεται στους πράκτορες να επιλέγουν μοντέλα για τους υποπράκτορες',
   subagentModelSelectionChoose: 'Όταν είναι ενεργό, οι πράκτορες μπορούν να επιλέγουν πάροχο, μοντέλο και επίπεδο συλλογισμού για κάθε υπο-πράκτορα από τα εξουσιοδοτημένα μοντέλα παρακάτω. Οι αλλαγές ισχύουν αμέσως για κάθε συνεδρία.',
   subagentModelSelectionAllowed: 'Μοντέλα που μπορούν να επιλέξουν οι πράκτορες',
@@ -171,6 +181,9 @@ export const fr = {
   subagentDepthInvalid: 'Saisissez un nombre entier supérieur ou égal à 0.',
   subagentCapacityInvalid: 'Saisissez un nombre entier supérieur ou égal à 1.',
   subagentModelSelectionTitle: 'Choix du modèle',
+  subagentDefaultModel: 'Modèle par défaut des sous-agents',
+  subagentDefaultModelInherit: "Identique à l'agent parent",
+  subagentDefaultModelHint: "Utilisé lorsqu'un agent démarre un sous-agent sans choisir de modèle. Un outil de délégation doté de son propre modèle configuré conserve ce modèle.",
   subagentModelSelectionToggle: 'Autoriser les agents à choisir les modèles des sous-agents',
   subagentModelSelectionChoose: "Lorsque cette option est activée, les agents peuvent choisir un fournisseur, un modèle et un effort de raisonnement pour chaque sous-agent parmi les modèles autorisés ci-dessous. Les modifications s'appliquent immédiatement à toutes les sessions.",
   subagentModelSelectionAllowed: 'Modèles que les agents peuvent choisir',

@@ -2,7 +2,7 @@
  * Copy for the shared API-key control on every Models card.
  * @module @deepseek-ai/dsh-client-ui-settings-models/key-labels
  */
-import type { SecretKeyInputLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { SecretKeyInputLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { en } from './locales.ts'
 
 /**

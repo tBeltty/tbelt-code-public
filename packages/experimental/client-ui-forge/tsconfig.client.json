@@ -11,6 +11,7 @@
     "src/commit-range.ts",
     "src/css-modules.d.ts",
     "src/lens-version.ts",
+    "src/restore.ts",
     "src/types.ts"
   ],
   "references": [
@@ -18,10 +19,16 @@
       "path": "../../../vendor/cordis"
     },
     {
+      "path": "../../api/remote-access/tsconfig.client.json"
+    },
+    {
       "path": "../../api/remotes/tsconfig.client.json"
     },
     {
       "path": "../../api/session-controller/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/workspace-controller/tsconfig.client.json"
     },
     {
       "path": "../../client/locale/tsconfig.client.json"
@@ -48,6 +55,9 @@
       "path": "../../client/ui-renderer"
     },
     {
+      "path": "../../client/ui-responsive"
+    },
+    {
       "path": "../../client/ui-session"
     },
     {
@@ -55,6 +65,9 @@
     },
     {
       "path": "../../client/ui-settings/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-sidebar"
     },
     {
       "path": "../../client/ui-sidebar-right"
@@ -79,6 +92,9 @@
     },
     {
       "path": "../../util/values"
+    },
+    {
+      "path": "../../util/text-search"
     },
     {
       "path": "../../util/workspace-path"

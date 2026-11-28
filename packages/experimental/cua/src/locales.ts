@@ -2,29 +2,33 @@
 
 /** English application-access messages. */
 export const en = {
-  question: 'Allow computer use to launch, read, capture and control this application?',
-  detail: 'Session access lasts until tBelt Code restarts or computer use is disabled.',
+  question: 'Allow agent to control this application via computer use?',
+  detail: 'Once allowed, the agent can view and operate this app. You can manage app permissions anytime in plugin settings.',
+  sessionDetail: 'Once allowed, the agent can view and operate this app for this session.',
   approve: 'Allow for this session',
 } satisfies Record<string, string>
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  question: '¿Permitir que Computer Use inicie, lea, capture y controle esta aplicación?',
-  detail: 'El acceso de esta sesión dura hasta que se reinicie tBelt Code o se desactive Computer Use.',
+  question: '¿Permitir que el agente controle esta aplicación mediante Computer Use?',
+  detail: 'Si lo permites, el agente podrá ver y controlar esta aplicación. Puedes gestionar los permisos de las aplicaciones en cualquier momento en la configuración del complemento.',
+  sessionDetail: 'Si lo permites, el agente podrá ver y controlar esta aplicación durante esta sesión.',
   approve: 'Permitir durante esta sesión',
 } satisfies Record<keyof typeof en, string>
 
 /** Greek dictionary, checked against the English keys. */
 export const el = {
-  question: 'Να επιτραπεί στη χρήση υπολογιστή να εκκινήσει, να διαβάσει, να καταγράψει και να ελέγξει αυτήν την εφαρμογή;',
-  detail: 'Η πρόσβαση συνεδρίας διαρκεί έως ότου γίνει επανεκκίνηση του tBelt Code ή απενεργοποιηθεί η χρήση υπολογιστή.',
+  question: 'Να επιτραπεί στον πράκτορα να ελέγχει αυτήν την εφαρμογή μέσω της χρήσης υπολογιστή;',
+  detail: 'Μόλις επιτραπεί, ο πράκτορας μπορεί να βλέπει και να χειρίζεται αυτήν την εφαρμογή. Μπορείτε να διαχειρίζεστε τα δικαιώματα των εφαρμογών ανά πάσα στιγμή στις ρυθμίσεις του πρόσθετου.',
+  sessionDetail: 'Μόλις επιτραπεί, ο πράκτορας μπορεί να βλέπει και να χειρίζεται αυτήν την εφαρμογή για αυτή τη συνεδρία.',
   approve: 'Να επιτρέπεται για αυτήν τη συνεδρία',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  question: 'Autoriser Computer Use à lancer, lire, capturer et contrôler cette application ?',
-  detail: 'L’autorisation de cette session reste valable jusqu’au redémarrage de tBelt Code ou à la désactivation de Computer Use.',
+  question: 'Autoriser l’agent à contrôler cette application via Computer Use ?',
+  detail: 'Une fois autorisé, l’agent peut consulter et utiliser cette application. Vous pouvez gérer les autorisations des applications à tout moment dans les paramètres du plugin.',
+  sessionDetail: 'Une fois autorisé, l’agent peut consulter et utiliser cette application pendant cette session.',
   approve: 'Autoriser pour cette session',
 } satisfies Record<keyof typeof en, string>
 
@@ -34,26 +38,25 @@ export const applicationAccessDisplay = {
   detail: { en: en.detail, es: es.detail, el: el.detail, fr: fr.detail },
   approve: { en: en.approve, es: es.approve, el: el.approve, fr: fr.approve },
 }
+/** Session-only application-access display translations when persistent grants are unavailable. */
+export const sessionApplicationAccessDisplay = {
+  ...applicationAccessDisplay,
+  detail: {
+    en: en.sessionDetail, es: es.sessionDetail, el: el.sessionDetail, fr: fr.sessionDetail,
+  },
+}
 
 /** Window consent never grants access to sibling windows or application launch. */
 export const windowAccessQuestion = {
   en: 'Allow computer use to read, capture and control this window?',
-  zh: '允许电脑操作读取、截图并控制这个窗口吗？',
-  ja: 'このウィンドウの読み取り、撮影、操作を許可しますか？',
   es: '¿Permitir leer, capturar y controlar esta ventana?',
+  el: 'Να επιτραπεί η ανάγνωση, η καταγραφή και ο έλεγχος αυτού του παραθύρου;',
   fr: 'Autoriser la lecture, la capture et le contrôle de cette fenêtre ?',
-  de: 'Lesen, Aufnehmen und Steuern dieses Fensters erlauben?',
-  ru: 'Разрешить чтение, снимки и управление этим окном?',
-  pt: 'Permitir ler, capturar e controlar esta janela?',
 }
 /** Launch consent does not grant access to resulting windows. */
 export const launchAccessQuestion = {
   en: 'Allow computer use to launch this entry? Window access is requested separately.',
-  zh: '允许电脑操作启动这个入口吗？窗口访问将单独请求授权。',
-  ja: 'この項目の起動を許可しますか？ウィンドウへのアクセスは別途確認します。',
   es: '¿Permitir iniciar esta entrada? El acceso a ventanas se solicita por separado.',
+  el: 'Να επιτραπεί η εκκίνηση αυτής της καταχώρισης; Η πρόσβαση στα παράθυρα ζητείται ξεχωριστά.',
   fr: 'Autoriser le lancement de cette entrée ? L’accès aux fenêtres sera demandé séparément.',
-  de: 'Diesen Eintrag starten? Fensterzugriff wird separat angefragt.',
-  ru: 'Разрешить запуск? Доступ к окнам запрашивается отдельно.',
-  pt: 'Permitir iniciar esta entrada? O acesso às janelas é solicitado separadamente.',
 }

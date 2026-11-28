@@ -39,7 +39,7 @@ Choose an Agent’s tools, prompt sections and skills through declarative preset
 
 | Field | Default | Meaning |
 |---|---|---|
-| `default` | required | Preset ID used when none is requested |
+| `default` | none | Preset ID used when none is requested. The registry can serve recorded selections without a default. Omitting the preset then returns `agent-preset/no-default` with the available IDs |
 
 The Web definitions come from the `dsh-web-app` bundle. Definitions are ordinary plugin rows; the registry neither scans directories nor accepts preset paths; the [Markdown loader](../agent-preset/README.md#agent-definition-files) is a separate plugin that registers definitions read from files. The `selectedDefault` volatile field of the `agent-preset-registry` entry retains the user default, which new sessions resolve over the deployment `default`. A profile patch may still carry the retired `modeSelectionEnabled` field; the registry declares no such field and neither reads nor rewrites it.
 

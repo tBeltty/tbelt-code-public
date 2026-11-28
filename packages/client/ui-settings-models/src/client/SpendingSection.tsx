@@ -6,8 +6,8 @@
 
 import { useEffect, useId, useState } from 'react'
 import type { SpendMonthReading } from '@deepseek-ai/dsh-api-remotes/client'
-import { formatNumber, SettingsForm, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { CommonKeyOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import { formatNumber, SettingsForm, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { CommonKeyOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SpendingLimitFace } from './spending-controller.ts'
 import type { ModelsKey } from './locales.ts'
 import styles from './ModelsSection.module.css'

@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import type {
   AuthorizationAttemptView, AuthorizationFlowView, AuthorizationMethodView,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModelsOperations } from './operations.ts'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'

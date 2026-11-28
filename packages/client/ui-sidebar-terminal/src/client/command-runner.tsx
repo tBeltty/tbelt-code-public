@@ -7,7 +7,7 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import {
   CodeToolbarAction, IconPlayOutlineRegular, type MarkdownCodeRunner, type MarkdownCodeRunnerProps,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SidebarTerminalKey } from './locales.ts'
 import css from './command-runner.module.css'
 

@@ -1,7 +1,7 @@
 /** Composer chip for unsent plan comments and the comment-aware review decision. */
 import { useId, useMemo, useState } from 'react'
-import { Button, IconEditOutlineRegular, IconListPenOutlineRegular, IconSendOutlineRegular, IconTrashOutlineRegular, pluralSuffix } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconEditOutlineRegular, IconListPenOutlineRegular, IconSendOutlineRegular, IconTrashOutlineRegular, pluralSuffix } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import {

@@ -1,7 +1,7 @@
 /** Provider-owned preparation steps and persisted recognition preferences. */
 import { useEffect, useState } from 'react'
 import { Button, DisclosureRow, IconChevronDownOutlineRegular, StateDot, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SpeechPreparationState, SpeechProviderId, SpeechProviderView, SpeechSelectionPatch } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
 import type { VoiceInputInjected } from './VoiceInput.tsx'
 import { MicrophonePicker } from './MicrophonePicker.tsx'
@@ -15,7 +15,7 @@ export type PreparationCardProps = Pick<InjectFace<VoiceInputInjected>, 'prepare
 function preparationTone(state: SpeechPreparationState): StateDotState {
   if (state.phase === 'ready' || state.phase === 'standby') return 'done'
   if (state.phase === 'failed') return 'error'
-  if (state.phase === 'unprepared' || state.phase === 'cancelled') return 'idle'
+  if (state.phase === 'unprepared' || state.phase === 'cancelled' || state.phase === 'unavailable') return 'idle'
   return 'ongoing'
 }
 
@@ -68,7 +68,7 @@ export function PreparationCard({ provider, connected, prepare, cancelPreparatio
   const summary = !connected ? t('reconnecting') : preparing && current ? t(`step.${current.kind}`, { name: provider.name })
     : state.phase === 'downloading' ? t('short.downloading')
       : state.phase === 'failed' ? t('short.failed')
-        : state.phase === 'ready' && provider.location === 'cloud' ? t('cloudReady')
+        : state.phase === 'unavailable' ? t('setupPrompt.unavailableTitle')
           : t(`preparation.${state.phase}`, { name: provider.name })
   return <section className={css.preparation} data-speech-provider={provider.id}>
     <strong>{provider.name}</strong>
@@ -154,7 +154,7 @@ export function VoicePreparation({ useSpeechReadiness, ...props }: Pick<InjectFa
         {selected?.languages.map(language =>
           <option key={language} value={language}>{languageNames[language] ?? language}</option>)}
       </select></label>
-      <p>{props.t(selected?.location === 'cloud' ? 'cloud' : 'local')}</p>
+      <p>{props.t('local')}</p>
       {error && <p role="alert">{props.t('failed', { message: error })}</p>}
     </div>}
     {catalog?.providers.map(provider =>

@@ -8,7 +8,7 @@ export type PermissionSettingsKey = keyof typeof en
 
 /** English dictionary and key-set source of truth. */
 export const en = {
-  'title': 'Permission',
+  'title': 'Default session permission',
   'description': 'Choose the default permission mode for new sessions',
   'loading': 'Loading',
   'unavailable': 'Unavailable',
@@ -54,7 +54,7 @@ export const accessEn = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  'title': 'Permisos',
+  'title': 'Permiso predeterminado de sesión',
   'description': 'Elige el modo de permisos predeterminado para las sesiones nuevas',
   'loading': 'Cargando',
   'unavailable': 'No disponible',
@@ -73,7 +73,7 @@ export const es = {
 
 /** Greek dictionary, checked complete against the English key set. */
 export const el = {
-  'title': 'Άδεια',
+  'title': 'Προεπιλεγμένη άδεια συνεδρίας',
   'description': 'Επιλέξτε την προεπιλεγμένη λειτουργία αδειών για νέες συνεδρίες',
   'loading': 'Φόρτωση',
   'unavailable': 'Μη διαθέσιμο',
@@ -92,7 +92,7 @@ export const el = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  'title': 'Autorisation',
+  'title': 'Autorisation par défaut des sessions',
   'description': 'Choisissez le mode d’autorisation par défaut des nouvelles sessions',
   'loading': 'Chargement',
   'unavailable': 'Indisponible',

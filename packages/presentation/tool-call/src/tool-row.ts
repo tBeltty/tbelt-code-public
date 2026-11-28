@@ -106,6 +106,7 @@ const TOOL_OWNED_TITLE_KEYS = {
   subagent_fork: 'tool.title.subagentFork',
   list_agents: 'tool.title.listAgents',
   send_message: 'tool.title.sendMessage',
+  session_send_message: 'tool.title.sendMessage',
   interrupt_agent: 'tool.title.interruptAgent',
   job_list: 'tool.title.listJobs',
   job_output: 'tool.title.readJob',
@@ -228,6 +229,21 @@ export function resultText(node: ToolResultNode, formatImage?: (image: unknown) 
     parts.push(`${node.error.name}: ${node.error.code}`)
   }
   return parts.reduce((text, part, index) => text + (index === 0 || text.endsWith('\n') ? '' : '\n') + part, '')
+}
+
+/**
+ * Label one image attachment of a result's flattened text as its name, or its id, and size.
+ * @param image - Unvalidated attachment of a recorded image block.
+ * @param t - Conversation locale.
+ * @returns The label; undefined for a malformed attachment, whose block {@link resultText} keeps as JSON.
+ */
+export function formatResultImage(image: unknown, t: (key: 'row.imageSize', params: Record<string, unknown>) => string): string | undefined {
+  if (typeof image !== 'object' || image === null || Array.isArray(image)) return undefined
+  const { attachmentId, name, width, height, bytes } = image as Record<string, unknown>
+  if (typeof attachmentId !== 'string' || attachmentId === ''
+    || name !== undefined && typeof name !== 'string'
+    || ![width, height, bytes].every(value => typeof value === 'number' && Number.isInteger(value) && value > 0)) return undefined
+  return `${name ?? attachmentId} (${t('row.imageSize', { width, height, bytes })})`
 }
 
 function parseArgs(argsRaw: string): unknown {

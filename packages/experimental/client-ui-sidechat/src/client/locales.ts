@@ -97,6 +97,18 @@ export const pt: Record<keyof typeof zh, string> = {
   'subagentSource': 'Uma conversa de subagente não pode iniciar uma conversa lateral.',
 }
 
+/** Greek side conversation copy. */
+export const el: Record<keyof typeof zh, string> = {
+  'command': 'Πλευρική συνομιλία',
+  'command.description': 'Διακλάδωση από το τρέχον σημείο και συνέχεια στη δεξιά πλευρική στήλη',
+  'title': 'Πλευρική συνομιλία',
+  'loading': 'Άνοιγμα συνομιλίας…',
+  'openFailed': 'Δεν ήταν δυνατό το άνοιγμα της συνομιλίας',
+  'createFailed': 'Δεν ήταν δυνατή η δημιουργία της πλευρικής συνομιλίας. Δοκιμάστε ξανά αργότερα.',
+  'noTurn': 'Αυτή η συνεδρία δεν έχει ολοκληρωμένο γύρο',
+  'subagentSource': 'Μια συνομιλία υποπράκτορα δεν μπορεί να ξεκινήσει πλευρική συνομιλία.',
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     [NS]: keyof typeof zh

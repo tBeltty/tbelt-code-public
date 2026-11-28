@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { IconCompareSplitOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
 import { SidechatControl } from './control.ts'
-import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { de, el, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
 import { parseSidechatAddress, SIDECHAT_ADDRESS, sidechatResourceProvider } from './resource.ts'
 import { SidechatConversation, SidechatTab, SidechatTitle, SidechatToast, type SidechatNoticeInjected } from './views.tsx'
 
@@ -26,7 +26,7 @@ export const inject = ['slots', 'locale', 'sessions', 'resources', 'sidebarRight
  */
 export function apply(ctx: Context): void {
   const id = '@deepseek-ai/dsh-client-ui-sidechat'
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'sidechat: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt, el }), 'sidechat: dictionaries')
   const control = new SidechatControl(ctx)
   ctx.effect(() => () => { control.dispose() }, 'sidechat: in-flight forks')
   const t = ctx.locale.bind(NS)

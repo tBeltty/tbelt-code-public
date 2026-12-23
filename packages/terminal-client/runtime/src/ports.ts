@@ -88,8 +88,16 @@ export interface SessionFacePort extends ObservablePort<SessionSnapshotPort> {
   command(line: string): Promise<RemoteResultPort<{ readonly matched: boolean }>>
   /** Apply one edit, removal or steer to a message still waiting in the queue. */
   updateQueue(itemId: string, action: QueueActionPort): Promise<RemoteResultPort<{ readonly accepted: true }>>
+  /** Claim a refused message before returning it to the composer; false when another client of this session has it. */
+  claimRefused(message: RefusedMessagePort, found: boolean): Promise<boolean>
   /** Values the Host computes from the session log, by projection key. */
   readonly projections: { faceOf(key: string): ObservablePort<unknown> }
+}
+
+/** A refused message as the `inbox` projection lists it. */
+export interface RefusedMessagePort {
+  readonly id: string
+  readonly source: { readonly kind: string }
 }
 
 /** What can be done to a queued message. */
@@ -203,28 +211,41 @@ export interface ModelCatalogPort {
   }[]
 }
 
-/** The `session` Remote namespace calls the terminal makes. */
-export interface SessionRemotePort {
-  modelCatalog(): Promise<RemoteResultPort<ModelCatalogPort>>
-  selectModel(request: {
-    readonly sessionId: string
-    readonly provider: string
-    readonly model: string
-  }): Promise<RemoteResultPort<{ readonly selected: { readonly provider: string; readonly model: string } }>>
-  setDefaultModel(request: {
-    readonly provider: string
-    readonly model: string
-  }): Promise<RemoteResultPort<unknown>>
-  /** Copy the session up to an event into a new session. */
-  fork(request: { readonly sessionId: string; readonly atSeq?: number }): Promise<RemoteResultPort<{ readonly sessionId: string }>>
+/** The `models` Remote namespace calls the terminal makes. */
+export interface ModelsRemotePort {
+  /** The Host-generation model catalog and the deployment default. */
+  readonly catalog: () => Promise<RemoteResultPort<ModelCatalogPort>>
+}
+
+/** The `desktopFiles` Remote namespace calls the terminal makes. */
+export interface DesktopFilesRemotePort {
   /** Whether this installation can hand a path to the desktop's opener. */
-  canOpenWorkspacePath(): Promise<RemoteResultPort<boolean>>
-  openWorkspacePath(request: {
+  readonly canOpen: () => Promise<RemoteResultPort<boolean>>
+  /** Open one Host path in an application, or reveal it in the file manager. */
+  readonly open: (request: {
     readonly path: string
     readonly action?: 'reveal'
     readonly application?: string
-  }): Promise<RemoteResultPort<{ readonly opened: true }>>
-  workspacePathApplications(request: { readonly path: string }): Promise<RemoteResultPort<readonly PathApplicationPort[]>>
+  }) => Promise<RemoteResultPort<{ readonly opened: true }>>
+  /** The registered applications that can open one Host path. */
+  readonly applications: (request: { readonly path: string }) => Promise<RemoteResultPort<readonly PathApplicationPort[]>>
+}
+
+/** The `session` Remote namespace calls the terminal makes. */
+export interface SessionRemotePort {
+  readonly selectModel: (request: {
+    readonly sessionId: string
+    readonly provider: string
+    readonly model: string
+  }) => Promise<RemoteResultPort<{ readonly selected: { readonly provider: string; readonly model: string } }>>
+  readonly setDefaultModel: (request: {
+    readonly provider: string
+    readonly model: string
+  }) => Promise<RemoteResultPort<unknown>>
+  /** Copy the session up to an event into a new session. */
+  readonly fork: (
+    request: { readonly sessionId: string; readonly atSeq?: number },
+  ) => Promise<RemoteResultPort<{ readonly sessionId: string }>>
 }
 
 /** A model a provider disclosed when asked. */
@@ -244,8 +265,8 @@ export interface DiscoveredModelPort {
 
 /** The `llm` Remote namespace calls the terminal makes. */
 export interface LlmRemotePort {
-  listProviders(): Promise<RemoteResultPort<readonly { readonly id: string; readonly name: string }[]>>
-  listConfigurableProviders(): Promise<RemoteResultPort<readonly {
+  readonly listProviders: () => Promise<RemoteResultPort<readonly { readonly id: string; readonly name: string }[]>>
+  readonly listConfigurableProviders: () => Promise<RemoteResultPort<readonly {
     readonly provider: string
     readonly displayName: string
     readonly settingsNs: string
@@ -253,13 +274,13 @@ export interface LlmRemotePort {
     readonly declared?: boolean | undefined
     readonly error?: string | undefined
   }[]>>
-  discoverModels(settingsNs: string, request: {
+  readonly discoverModels: (settingsNs: string, request: {
     readonly provider?: string
     readonly baseURL?: string
     readonly api?: string
     readonly apiKey?: string
     readonly live?: boolean
-  }): Promise<RemoteResultPort<readonly DiscoveredModelPort[]>>
+  }) => Promise<RemoteResultPort<readonly DiscoveredModelPort[]>>
 }
 
 /** What the Host knows about one credential reference; never the value. */
@@ -270,9 +291,9 @@ export interface CredentialInfoPort {
 
 /** The `credentials` Remote namespace. */
 export interface CredentialsRemotePort {
-  describe(refs: readonly string[]): Promise<RemoteResultPort<Readonly<Record<string, CredentialInfoPort>>>>
-  set(ref: string, value: string): Promise<RemoteResultPort<unknown>>
-  unset(ref: string): Promise<RemoteResultPort<unknown>>
+  readonly describe: (refs: readonly string[]) => Promise<RemoteResultPort<Readonly<Record<string, CredentialInfoPort>>>>
+  readonly set: (ref: string, value: string) => Promise<RemoteResultPort<unknown>>
+  readonly unset: (ref: string) => Promise<RemoteResultPort<unknown>>
 }
 
 /** A sign-in flow the Host offers. */
@@ -306,11 +327,11 @@ export interface SignInAttemptPort {
 
 /** The `authorization` Remote namespace. */
 export interface AuthorizationRemotePort {
-  flows(): Promise<RemoteResultPort<readonly SignInFlowPort[]>>
-  begin(key: string, method?: string): Promise<RemoteResultPort<SignInAttemptPort>>
-  read(key: string, id: string): Promise<RemoteResultPort<SignInAttemptPort | undefined>>
-  answer(key: string, id: string, promptId: string, answer: string | null): Promise<RemoteResultPort<boolean>>
-  cancel(key: string): Promise<RemoteResultPort<unknown>>
+  readonly flows: () => Promise<RemoteResultPort<readonly SignInFlowPort[]>>
+  readonly begin: (key: string, method?: string) => Promise<RemoteResultPort<SignInAttemptPort>>
+  readonly read: (key: string, id: string) => Promise<RemoteResultPort<SignInAttemptPort | undefined>>
+  readonly answer: (key: string, id: string, promptId: string, answer: string | null) => Promise<RemoteResultPort<boolean>>
+  readonly cancel: (key: string) => Promise<RemoteResultPort<unknown>>
 }
 
 /** One settings namespace as the Host describes it, without secret values. */
@@ -335,24 +356,24 @@ export type SettingsOpPort =
 
 /** The `settings` Remote namespace. */
 export interface SettingsRemotePort {
-  describe(): Promise<RemoteResultPort<{ readonly writable: boolean; readonly namespaces: readonly SettingsNamespacePort[] }>>
-  update(
+  readonly describe: () => Promise<RemoteResultPort<{ readonly writable: boolean; readonly namespaces: readonly SettingsNamespacePort[] }>>
+  readonly update: (
     ns: string,
     patch: Readonly<Record<string, unknown>>,
     expectedRevision: number | undefined,
-  ): Promise<RemoteResultPort<SettingsNamespacePort>>
-  mutate(
+  ) => Promise<RemoteResultPort<SettingsNamespacePort>>
+  readonly mutate: (
     ns: string,
     ops: readonly SettingsOpPort[],
     expectedRevision: number | undefined,
-  ): Promise<RemoteResultPort<SettingsNamespacePort>>
-  openSettingsDocument(): Promise<RemoteResultPort<{ readonly opened: true }>>
+  ) => Promise<RemoteResultPort<SettingsNamespacePort>>
+  readonly openSettingsDocument: () => Promise<RemoteResultPort<{ readonly opened: true }>>
 }
 
 /** The `web` Remote namespace. */
 export interface WebRemotePort {
-  searchProviders(): Promise<RemoteResultPort<readonly { readonly id: string; readonly credentialRef: string }[]>>
-  checkSearchKey(providerId: string, apiKey: string): Promise<RemoteResultPort<
+  readonly searchProviders: () => Promise<RemoteResultPort<readonly { readonly id: string; readonly credentialRef: string }[]>>
+  readonly checkSearchKey: (providerId: string, apiKey: string) => Promise<RemoteResultPort<
     | { readonly ok: true }
     | { readonly ok: false; readonly reason: 'auth' | 'quota' | 'error'; readonly message: string }
   >>
@@ -403,13 +424,13 @@ export type SpecInspectionPort =
 
 /** The `pluginManager` Remote namespace. */
 export interface PluginManagerRemotePort {
-  listBundles(): Promise<RemoteResultPort<readonly BundlePort[]>>
-  listPlugins(): Promise<RemoteResultPort<readonly PluginPort[]>>
-  inspect(spec: string): Promise<RemoteResultPort<SpecInspectionPort>>
-  setBundleEnabled(name: string, enabled: boolean): Promise<RemoteResultPort<ChangeResultPort>>
-  setPluginEnabled(id: string, enabled: boolean): Promise<RemoteResultPort<ChangeResultPort>>
-  installBundle(spec: string, options?: { readonly enabled?: boolean }): Promise<RemoteResultPort<ChangeResultPort>>
-  removeBundle(name: string): Promise<RemoteResultPort<ChangeResultPort>>
+  readonly listBundles: () => Promise<RemoteResultPort<readonly BundlePort[]>>
+  readonly listPlugins: () => Promise<RemoteResultPort<readonly PluginPort[]>>
+  readonly inspect: (spec: string) => Promise<RemoteResultPort<SpecInspectionPort>>
+  readonly setBundleEnabled: (name: string, enabled: boolean) => Promise<RemoteResultPort<ChangeResultPort>>
+  readonly setPluginEnabled: (id: string, enabled: boolean) => Promise<RemoteResultPort<ChangeResultPort>>
+  readonly installBundle: (spec: string, options?: { readonly enabled?: boolean }) => Promise<RemoteResultPort<ChangeResultPort>>
+  readonly removeBundle: (name: string) => Promise<RemoteResultPort<ChangeResultPort>>
 }
 
 /** One agent preset, including the ones defined as Markdown files. */
@@ -429,13 +450,13 @@ export interface AgentFilePort {
 
 /** The `agentPresets` Remote namespace. */
 export interface AgentPresetsRemotePort {
-  list(): Promise<RemoteResultPort<{ readonly presets: readonly AgentPresetPort[] }>>
-  read(agentPreset: string): Promise<RemoteResultPort<{ readonly content: string }>>
-  select(sessionId: string, agentPreset: string): Promise<RemoteResultPort<unknown>>
-  listFiles(): Promise<RemoteResultPort<{ readonly files: readonly AgentFilePort[] }>>
-  readFile(agentPreset: string): Promise<RemoteResultPort<{ readonly id: string; readonly text: string }>>
-  writeFile(agentPreset: string, text: string): Promise<RemoteResultPort<AgentFilePort>>
-  deleteFile(agentPreset: string): Promise<RemoteResultPort<unknown>>
+  readonly list: () => Promise<RemoteResultPort<{ readonly presets: readonly AgentPresetPort[] }>>
+  readonly read: (agentPreset: string) => Promise<RemoteResultPort<{ readonly content: string }>>
+  readonly select: (sessionId: string, agentPreset: string) => Promise<RemoteResultPort<unknown>>
+  readonly listFiles: () => Promise<RemoteResultPort<{ readonly files: readonly AgentFilePort[] }>>
+  readonly readFile: (agentPreset: string) => Promise<RemoteResultPort<{ readonly id: string; readonly text: string }>>
+  readonly writeFile: (agentPreset: string, text: string) => Promise<RemoteResultPort<AgentFilePort>>
+  readonly deleteFile: (agentPreset: string) => Promise<RemoteResultPort<unknown>>
 }
 
 /** One permission preset a session can run under. */
@@ -447,7 +468,7 @@ export interface PermissionOptionPort {
 
 /** The `permissionPresets` Remote namespace. */
 export interface PermissionPresetsRemotePort {
-  catalog(): Promise<RemoteResultPort<{
+  readonly catalog: () => Promise<RemoteResultPort<{
     readonly options: readonly PermissionOptionPort[]
     readonly defaultOptions: readonly PermissionOptionPort[]
     readonly defaultPreset: string
@@ -457,6 +478,8 @@ export interface PermissionPresetsRemotePort {
 /** Forwarded Host events and Remote calls. */
 export interface RemotePort {
   readonly session: SessionRemotePort
+  readonly models: ModelsRemotePort
+  readonly desktopFiles: DesktopFilesRemotePort
   readonly llm: LlmRemotePort
   readonly authorization: AuthorizationRemotePort
   readonly credentials: CredentialsRemotePort

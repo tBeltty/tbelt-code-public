@@ -5,15 +5,16 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
-import { unsupportedInbox, unsupportedModel, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel, provideWorkingDirectoryFixture, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as Present from '../src/index.ts'
 
@@ -27,8 +28,8 @@ afterEach(async () => {
 async function agent(ctx: Context, cwd: string | undefined): Promise<Agent> {
   const id = SessionId(`preview-owner-${++callNumber}`)
   let scope: Scope
-  const session = Session.create(id, [], {
-    version: SESSION_FORMAT_VERSION, id, createdAt: 0, ...cwd === undefined ? {} : { cwd }, isSeeded: false,
+  const session = await createUnpublishedSession(ctx, {
+    id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0, ...cwd === undefined ? {} : { cwd }, isSeeded: false },
   })
   const value: Agent = {
     id,
@@ -47,7 +48,7 @@ async function agent(ctx: Context, cwd: string | undefined): Promise<Agent> {
     whenIdle: () => Promise.resolve(),
   }
   await ctx.plugin(Object.assign((inner: Context) => { scope = createScope(inner, value) }, { inject: ['tools'] }))
-  await ctx.agents.register(value)
+  await registerTestAgent(ctx, value)
   return value
 }
 
@@ -59,12 +60,15 @@ async function setup(preview = true) {
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: root })
   const fiber = ctx.plugin(Present, { maxFiles: 2, preview })
   await fiber
   const owner = await agent(ctx, root)
+  owner.session.append('turn/start', { turn: 1 })
   const execute = (target: string, caller: Agent | null = owner) => executeToolFixture(ctx, {
     signal: new AbortController().signal, callId: ToolCallId(`call-${++callNumber}`),
     name: 'preview', arguments: { target }, ...caller === null ? {} : { agent: caller },
@@ -100,23 +104,25 @@ it.each([
 })
 
 it.each([
-  ['', 'requires a file path or a localhost URL'],
-  ['http://', 'not a valid URL'],
-  ['http://user:secret@localhost:3000/', 'credentials'],
-  ['https://example.com/', 'only local servers'],
-  ['missing.html', 'file not found'],
-  ['site', 'not a regular file'],
-])('rejects %j', async (target, message) => {
+  ['', 'INVALID_ARGS', 'requires a file path or a localhost URL'],
+  ['http://', 'INVALID_ARGS', 'not a valid URL'],
+  ['http://user:secret@localhost:3000/', 'INVALID_ARGS', 'credentials'],
+  ['https://example.com/', 'INVALID_ARGS', 'only local servers'],
+  ['missing.html', 'FS_NOT_FOUND', 'file not found'],
+  ['site', 'FS_NOT_REGULAR_FILE', 'not a regular file'],
+])('rejects %j with %s', async (target, code, message) => {
   const { root, execute } = await setup()
   await mkdir(join(root, 'site'))
   const result = await execute(target)
   expect(result.isError).toBe(true)
+  expect(result.error).toMatchObject({ info: { code } })
   expect(text(result)).toContain(message)
 })
 
 it('requires a workspace for file paths but not for URLs', async () => {
   const { ctx, execute } = await setup()
   const noWorkspace = await agent(ctx, undefined)
+  noWorkspace.session.append('turn/start', { turn: 1 })
   expect(text(await execute('index.html', noWorkspace))).toContain('requires a workspace')
   expect(text(await execute('index.html', null))).toContain('requires a workspace')
   expect((await execute('http://localhost:1/', noWorkspace)).isError).toBe(false)

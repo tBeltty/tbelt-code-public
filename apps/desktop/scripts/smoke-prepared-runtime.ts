@@ -35,7 +35,7 @@ export async function smokePreparedRuntime(
         env: desktopNodeEnvironment(node, join(resourcesRuntime, 'bin'), environment) })
       process.stdout.write(stdout)
     } catch (error) {
-      const failure = error as { code?: unknown, signal?: unknown, killed?: unknown, stdout?: unknown, stderr?: unknown }
+      const failure = error as { code?: unknown; signal?: unknown; killed?: unknown; stdout?: unknown; stderr?: unknown }
       console.error(`runtime payload smoke exited with code ${String(failure.code)}, signal ${String(failure.signal)}, killed ${String(failure.killed)}`)
       console.error(`--- stdout ---\n${String(failure.stdout ?? '')}\n--- stderr ---\n${String(failure.stderr ?? '')}`)
       throw error

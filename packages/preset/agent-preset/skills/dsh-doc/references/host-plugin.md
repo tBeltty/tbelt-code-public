@@ -26,7 +26,7 @@ A Host-only bundle needs no dependencies, install scripts, or build tool:
       config: {}
 ```
 
-To declare the DSH versions the bundle supports in `engines.dsh`, read `references/dsh-version.md` first.
+To declare the tBelt Code versions the bundle supports in `engines.dsh`, read `references/dsh-version.md` first.
 
 ## Display metadata, detail document, and icon
 

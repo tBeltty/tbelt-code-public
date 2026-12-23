@@ -9,6 +9,7 @@
 
 import { cp, lstat, mkdir, realpath, stat, symlink, unlink } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import {
   ApfsCloneUnavailableError,
   LinkedPathTargetExistsError,
@@ -18,6 +19,7 @@ import {
 import type { ApfsCloneDeps, DarwinFilesystemCache } from './apfs-clone.ts'
 import { createCopyBudgetTracker } from './copy-budget.ts'
 import type { CopyBudget, SkippedCopyPath } from './copy-budget.ts'
+import { WorktreeServiceError } from './errors.ts'
 import { safeRelativePath } from './safe-path.ts'
 
 /**
@@ -81,12 +83,12 @@ async function copyPath(source: string, target: string): Promise<void> {
 }
 
 /** A clone was expected, so its bytes were never charged, but it failed and the real copy would escape the budget. */
-class CopyBudgetFallbackError extends Error {
+class CopyBudgetFallbackError extends WorktreeServiceError {
   /**
    * @param target - the path the fallback copy would have written.
    */
   constructor(target: string) {
-    super(`APFS clone failed and a real copy of "${target}" would exceed the copy budget`)
+    super(`APFS clone failed and a real copy of "${target}" would exceed the copy budget`, 'WORKTREE_COPY_BUDGET_EXCEEDED')
     this.name = 'CopyBudgetFallbackError'
   }
 }
@@ -138,7 +140,7 @@ async function createPath(
       // Clone-copy fails across volumes or on non-APFS disks; fall back to a real copy without
       // touching a target that appeared after the preflight.
       if (!(error instanceof ApfsCloneUnavailableError)) {
-        options.warn(`APFS clone-copy unavailable for "${target}": ${String(error)}`)
+        options.warn(`APFS clone-copy unavailable for "${target}": ${errorMessage(error)}`)
         // The fallback is a byte-for-byte copy. An entry admitted as a free clone was never charged,
         // so bill it now and refuse if it no longer fits.
         if (!realCopyFallbackAllowed()) throw new CopyBudgetFallbackError(target)

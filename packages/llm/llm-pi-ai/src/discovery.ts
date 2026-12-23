@@ -1,28 +1,10 @@
 /**
- * Answering "which models can this provider serve?" for the configuration
- * surface's "fetch available models" action.
- *
- * A route the installed pi-ai catalog ships is answered **from that catalog**,
- * with no network call at all: pi-ai's registry is the authoritative list for
- * its own providers, and it carries the capacities a listing endpoint would
- * not disclose. Only a route the catalog does not describe — a gateway, a
- * self-hosted server — is interrogated over the wire, unless the request asks
- * for a `live` answer: then a catalog route is interrogated too, which checks
- * the key, and catalog metadata replaces the listing's row for every id the
- * catalog knows.
- *
- * Neither path is a catalog refresh. Nothing here is stored: the request
- * carries a draft the user is still editing, and the reply is candidate
- * metadata the surface offers for adoption. `cordis.patch.yml` remains the only
- * thing that decides what a route serves.
- *
- * OpenAI-compatible, Anthropic Messages, and Gemini protocols are interrogated
- * through their native model-listing endpoints. The OpenAI and Anthropic parser
- * accepts the standard `data` array and the enriched `models` map some
- * compatible gateways expose; Gemini replies with its own `models` array.
- * Every other protocol reports that it cannot be interrogated so the surface
- * falls back to hand-entry rather than guessing its response fields.
- *
+ * Lists model candidates for an unsaved provider draft. Use the installed catalog offline for known
+ * routes. Query only supported protocols for unknown routes and leave other models to manual entry.
+ * A `live` request also queries a catalog route, which checks the key; catalog metadata then replaces
+ * the listed row for every id the catalog knows.
+ * Discovery never updates configuration.
+ * @see [Discover models from endpoints](../README.md#discover-models-from-endpoints)
  * @module dsh-llm-pi-ai/discovery
  */
 
@@ -158,11 +140,22 @@ function capacity(...candidates: readonly unknown[]): number | undefined {
   return undefined
 }
 
+/** The list price of an installed catalog entry, or `undefined` when the entry records none. */
+function catalogPricing(cost: Model<Api>['cost']): LlmModelPricing | undefined {
+  if (cost.input === 0 && cost.output === 0) return undefined
+  return {
+    input: cost.input,
+    output: cost.output,
+    ...cost.cacheRead > 0 ? { cacheRead: cost.cacheRead } : {},
+    ...cost.cacheWrite > 0 ? { cacheWrite: cost.cacheWrite } : {},
+  }
+}
+
 /** One per-token price field as US dollars per million tokens, or `undefined` when absent or unusable. */
 function perMillion(candidate: unknown): number | undefined {
-  const perToken = typeof candidate === 'string' && candidate.trim().length > 0 ? Number(candidate)
-    : typeof candidate === 'number' ? candidate
-      : Number.NaN
+  let perToken = Number.NaN
+  if (typeof candidate === 'number') perToken = candidate
+  else if (typeof candidate === 'string' && candidate.trim().length > 0) perToken = Number(candidate)
   if (!Number.isFinite(perToken) || perToken < 0) return undefined
   // Rounded to 1e-6 dollars per million so float noise from the decimal
   // string (`0.0000003` → 0.30000000000000004) does not reach the form.
@@ -427,14 +420,7 @@ export async function discoverModels(
     if (installed.size > 0) {
       const described = (model: Model<Api>): LlmDiscoveredModel => {
         const refreshed = metadata?.lookup(provider, model.id)
-        const pricing = metadataPricing(refreshed) ?? (model.cost.input === 0 && model.cost.output === 0
-          ? undefined
-          : {
-            input: model.cost.input,
-            output: model.cost.output,
-            ...model.cost.cacheRead > 0 ? { cacheRead: model.cost.cacheRead } : {},
-            ...model.cost.cacheWrite > 0 ? { cacheWrite: model.cost.cacheWrite } : {},
-          })
+        const pricing = metadataPricing(refreshed) ?? catalogPricing(model.cost)
         return {
           id: model.id,
           name: model.name,
@@ -582,7 +568,8 @@ async function interrogate(
     throw error
   }
   try {
-    return JSON.parse(text) as unknown
+    const body: unknown = JSON.parse(text)
+    return body
   } catch (error: unknown) {
     throw new LlmError(`${url} did not answer with JSON`, 'DISCOVERY_FAILED', { cause: error })
   }

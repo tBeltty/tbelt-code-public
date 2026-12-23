@@ -41,19 +41,21 @@ export interface HostTitleFacts {
   readonly marker: boolean
 }
 
+function titlePrefix({ activity, frame }: HostTitleFacts): string {
+  if (activity === 'working') return WORKING_FRAMES[frame % WORKING_FRAMES.length] as string
+  return activity === 'waiting' ? WAITING_PREFIX : IDLE_PREFIX
+}
+
 /**
  * Compose the title text.
  * @param facts - the agent's activity and the session label.
  * @returns `<prefix> [marker ]<label>`, with control characters removed and the label cut to a tab-sized length.
  */
 export function hostTitle(facts: HostTitleFacts): string {
-  const prefix = facts.activity === 'working'
-    ? WORKING_FRAMES[facts.frame % WORKING_FRAMES.length] as string
-    : facts.activity === 'waiting' ? WAITING_PREFIX : IDLE_PREFIX
   const label = Array.from(SEGMENTER.segment(facts.label.replace(CONTROL_PATTERN, ' ').replace(/\s+/gu, ' ').trim()), part => part.segment)
     .slice(0, MAX_TITLE_LENGTH)
     .join('')
-  return [prefix, ...facts.marker ? [ORCA_TITLE_MARKER] : [], ...label === '' ? [] : [label]].join(' ')
+  return [titlePrefix(facts), ...facts.marker ? [ORCA_TITLE_MARKER] : [], ...label === '' ? [] : [label]].join(' ')
 }
 
 /**

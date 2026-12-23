@@ -816,6 +816,9 @@ class FaceAnalyzer {
       const sourcePath = sourcePathForExport(registration.root, target)
       const sourceFile = this.sourceFiles.get(realPath(sourcePath))
       if (sourceFile === undefined) {
+        // A shared package with separate Host and Client projects exposes only
+        // the exports whose source belongs to the selected face's project.
+        if (existsSync(sourcePath) && hasSplitFaceConfigs(registration.root)) continue
         throw new TypertAnalysisError(
           `typert(${this.face}): ${registration.name} export ${subpath} resolves to missing source ${sourcePath}`,
         )
@@ -2740,8 +2743,12 @@ class FaceAnalyzer {
     const target = packageExportTargets(registration.manifest)
       .find(([subpath]) => subpath === module.subpath)?.[1]
     if (target === undefined) return undefined
-    const sourceFile = this.sourceFiles.get(realPath(sourcePathForExport(registration.root, target))) as ts.SourceFile
-    const moduleSymbol = this.checker.getSymbolAtLocation(sourceFile) as ts.Symbol
+    const sourcePath = sourcePathForExport(registration.root, target)
+    const sourceFile = this.sourceFiles.get(realPath(sourcePath))
+    const moduleSymbol = sourceFile === undefined ? undefined : this.checker.getSymbolAtLocation(sourceFile)
+    if (moduleSymbol === undefined) {
+      throw new TypertAnalysisError(`typert: ${module.package} export ${module.subpath} (${target}) maps to ${sourcePath}, which is not a module of the ${face} program`)
+    }
     const exported = this.checker.getExportsOfModule(moduleSymbol)
       .find(candidate => candidate.name === requestedName && this.resolveSymbol(candidate) === symbol)
     return exported?.name
@@ -3410,6 +3417,10 @@ function isWithin(path: string, root: string): boolean {
   const absolute = realPath(path)
   const parent = realPath(root)
   return absolute === parent || absolute.startsWith(parent + sep)
+}
+
+function hasSplitFaceConfigs(root: string): boolean {
+  return existsSync(join(root, 'tsconfig.host.json')) && existsSync(join(root, 'tsconfig.client.json'))
 }
 
 function slash(value: string): string {

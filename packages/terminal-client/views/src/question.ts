@@ -139,9 +139,10 @@ export function reduceQuestions(flow: QuestionFlow, key: Key): QuestionStepResul
         ? { flow, effect: { type: 'cancel' } }
         : { flow: { ...flow, step: stepFor(question) } }
     }
-    return effect.text === '' && step.selected.length === 0
-      ? { flow: { ...flow, step: { ...step, state: result.state } } }
-      : advance(flow, { id: question.id, selected: step.selected, custom: effect.text === '' ? undefined : effect.text })
+    if (effect.text === '' && step.selected.length === 0) {
+      return { flow: { ...flow, step: { ...step, state: result.state } } }
+    }
+    return advance(flow, { id: question.id, selected: step.selected, custom: effect.text === '' ? undefined : effect.text })
   }
   const result = reducePicker(step.state, key)
   const { effect } = result

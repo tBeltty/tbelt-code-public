@@ -4,6 +4,71 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.3.0-rc.4.20261223] - 2026-12-23
+
+### Added
+
+- Chat mode joins the agent presets: a plain conversation that searches the web and reads links, and never reads or changes files or runs commands.
+- With the Connectors plugin switched on, the Connectors tab can import the MCP servers you already set up in Codex or Claude Code.
+- In Settings, Remote connection lists the devices signed in to this app, and you can sign any of them out.
+- Dropping a conversation on the message box adds a reference to it.
+- While computer use works, the app outlines the window it controls, shows a pointer moving across it, and lists the apps in use in the session panel.
+- The first time computer use starts, a notice explains that you approve each app before the agent uses it and that Stop ends every action.
+- Claude Opus 5.6 and Claude Sonnet 5.6 join the model lists for Anthropic, Amazon Bedrock, OpenCode, OpenRouter and Vercel AI Gateway. Your default model stays the same.
+
+### Changed
+
+- Computer use on macOS and Windows moves from the experimental plugins to the basic ones.
+- The sidebar and the right panel keep the width you dragged them to after a reload.
+- Every plugin on the Plugins page has a name in English, Spanish, French and Greek, and tBelt Code's own plugins now say what they do.
+- Installing `dsh terminal` with npm or running it from a source checkout needs Node.js 24.24.0 or a newer 24.x release, or Node.js 26.15.1 or newer.
+- On macOS, System Settings lists the computer use helper as tBelt Code, and on Windows its processes show the same name.
+- The agent checks shell commands more closely before it runs them, and on Windows it asks for your approval more often.
+- A command the agent runs without a description now shows in a terminal card with its exit status, like any other command.
+- When an MCP server redirects to a different address, the connection fails with an error that names the address to set in its configuration.
+- The agent receives the map of your code once, and again when the code changes or the conversation is condensed. Before, every step added a copy that used up the model's context.
+- The Mac download is about a quarter smaller.
+
+### Fixed
+
+- A folder the app cannot read, or a file search that does not start, no longer makes every message fail. The agent works with the rest of the code map, or without it.
+- The agent's instructions, built-in skills and tool descriptions call the app tBelt Code everywhere, so its answers no longer name it DSH.
+- Fast mode and the two audit modes start again. They failed because they loaded a plugin path that no longer exists.
+- When tBelt Code fails to start and the system refuses the clipboard, the error window no longer says that the report was copied.
+- When a plugin change waits for a restart, the agent tells you to restart tBelt Code, instead of calling the app DSH.
+- The agent can hand tasks to the Inspector role, which used to refuse every one.
+- In Creator mode, the agent calls the app tBelt Code.
+- In a large project, a message no longer fails before it reaches the model.
+- In Spanish, French and Greek, the plugin notice that asks for a restart now says why.
+- A quote looks the same in the message box and in the sent message. A second quote used to appear as loose blue text.
+- In a narrow Mac or Windows window, the font fields in Settings fill their row again.
+- The message box no longer jumps when you connect your first folder.
+- Typing the full name of a command and pressing Enter runs that command. With the Side conversations plugin on, `/side` used to open the side question dialog.
+- The sidebar shows the whole Workspaces title in Spanish and French, and shortens it with an ellipsis when it does not fit.
+- Fast mode no longer offers the tool that waits for subagents until the agent turns subagents on.
+- On touch screens, every changed line in a diff shows the button that adds a comment.
+- Installing the web version from a phone or desktop browser gives it the tBelt Code icon and keeps the status bar visible.
+- On Linux, the first start creates the default workspace in your home folder when your account has no Documents folder. It used to ask you to choose a folder.
+- When the command pattern of a permission rule is not valid, the error names the rule and no longer repeats the pattern, which can hold a key.
+- When the model metadata address is not valid, the startup error no longer repeats the address, which can hold a key.
+- When DeepSeek web search cannot read its API key, the error gives the reason without an internal error name.
+- When macOS cannot make a fast copy of a file into a new worktree, the warning gives the reason without an internal error name.
+- On Windows, computer use ships a JSON library release that fixes GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89, where crafted input could slow down or stop its helper.
+- When the Python SDK unpacks the runtime it downloads, it refuses an archive that would write outside the runtime folder.
+- When a script the agent runs ends itself with an exit code, the agent sees that code. In the sandbox it sometimes saw a termination signal instead.
+- A message a spending limit stops returns with its attachments to the text box of the page that sent it, and goes out only if you send it again.
+- When you move a new conversation to a folder that is itself a Git worktree, the option to start in another worktree no longer stays disabled with the wrong reason.
+- When a spending limit stops a message, the notice says so in Spanish, French or Greek if the app uses that language, instead of always in English.
+- On Windows, when another program holds a file during an update, the installer waits and tries again instead of stopping at once.
+- When the Windows installer cannot replace the installed app, the error names the folder and the cause and lets you copy the details.
+- The Windows installer rejects a drive root written with extra trailing separators.
+- When you open tBelt Code with a provider key already saved, it no longer asks for a key again, and Models in Settings lists that provider as ready instead of opening its setup form.
+
+### Removed
+
+- The workflow engine and the Ralph loop are gone, along with their tools and the workflow run panel. Conversations recorded with them still open.
+- In Settings, Models no longer shows a guide link under a provider error until the tBelt Code site has its own guide page.
+
 ## [0.2.3-alpha.3.20261128] - 2026-11-28
 
 ### Added
@@ -468,7 +533,8 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 - Downloads no longer return an older installer.
 - A key that ran out of credit or hit its spending limit is reported as a quota problem instead of an invalid API key.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.2.3-alpha.3.20261128...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223...HEAD
+[0.3.0-rc.4.20261223]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223
 [0.2.3-alpha.3.20261128]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.3-alpha.3.20261128
 [0.2.2-rc.4.20261118]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-rc.4.20261118
 [0.2.2-alpha.2.20261117.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-alpha.2.20261117.2

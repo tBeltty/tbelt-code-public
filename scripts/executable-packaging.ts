@@ -4,6 +4,14 @@ import { cp, mkdir, readFile } from 'node:fs/promises'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 
 /**
+ * Why no executable is built for Intel Macs. Restore the target when a Node 24 release fixes the header room
+ * and a packaged executable starts on an Intel Mac.
+ */
+export const MACOS_X64_UNSUPPORTED = 'macOS x64 executables are not supported: the Node 24.24.0 binary for Intel Macs has no room '
+  + 'in its Mach-O header for the packaged application, and macOS refuses to start the result '
+  + '(https://github.com/nodejs/node/issues/68460, https://github.com/nodejs/postject/issues/111).'
+
+/**
  * Resolve pnpm without invoking a command shell, including Windows shims.
  * @param args - pnpm arguments.
  * @returns the executable and its argument vector.

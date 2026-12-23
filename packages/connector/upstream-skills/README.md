@@ -43,7 +43,7 @@ The [base bundle](../../bundle/base/cordis.patch.yml) loads the Service in every
 | `skillsUrls` | `['https://codeload.github.com']` | HTTPS archive download prefixes, without a query, fragment, or credentials, tried in order; they apply to every registered plugin |
 | `skillsTimeoutMs` | `120000` | Whole milliseconds one prefix may take to deliver the whole archive before the next is tried; it applies to every registered plugin |
 
-The generated configuration catalog is the exhaustive source for every accepted field. An empty `skillsUrls`, a prefix that does not parse as such a URL, or a `skillsTimeoutMs` below 1 or above 2147483647 fails at load.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-upstream-skills) is the exhaustive source for every accepted field. An empty `skillsUrls`, a prefix that does not parse as such a URL, or a `skillsTimeoutMs` below 1 or above 2147483647 fails at load.
 
 ### Register an entry skill
 
@@ -124,9 +124,8 @@ Each profile that `dsh` launches has a directory of its own for a plugin's files
 ## Further Exploration
 
 - [Connector packages](../README.md) — the group this package and the CLI app plugins belong to.
-- Runtime download of upstream skills — why the plugins download the files instead of carrying a copy.
 - [Skill registry](../../skill/skill/README.md) — the provider and catalog API the Service registers each entry skill with.
-- Skill subsystem reference — how skills reach the model.
+- [Skill subsystem reference](../../../docs/subsystems/skills.md) — how skills reach the model.
 - [Base bundle](../../bundle/base/README.md) — the bundle that loads the Service, and how a profile overrides one of its rows.
 
 -----

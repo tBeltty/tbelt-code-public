@@ -26,7 +26,7 @@ The authoring environment is independently optional through `deepseek_harness_ru
 
 ## Start a runtime
 
-The Python SDK has no separate application entrypoint. It launches the bundled `dsh` CLI with `--profile sdk`; the selected profile owns the JSON-RPC server, agent composition, credentials, persistence, tools, and shutdown behavior.
+The Python SDK has no separate application entrypoint. It launches the bundled `dsh` CLI with `--profile sdk`; the selected profile owns the JSON-RPC server, agent composition, credentials, persistence, tools, and shutdown behavior. Pass `profile="sdk-preset"` to run Agents composed from the Web app's agent presets; the [SDK preset bundle](../../packages/bundle/sdk-preset/README.md) describes preset selection and patches.
 
 Every launch requires an explicit Harness home. Pass `dsh_home` or provide a non-empty `DSH_HOME` in the child environment. The SDK deliberately never discovers `~/.dsh`.
 
@@ -151,6 +151,6 @@ For ordinary prompts, `Session.run()` owns an activity interval from its prompt'
 
 The selected home stores profiles, plugins, and every profile-owned durable resource. The full `sdk` profile uses its credentials, settings, and session stores; `sdk-minimal` uses JSONL session storage and stores images under `$DSH_HOME/attachments/v1`, with request-image cache under `$DSH_HOME/cache/attachments`. Use a fresh home when those resources must be isolated, and a fresh session id for independent work. Reusing both a harness and session id continues the durable conversation and session-owned resources.
 
-See the Python tutorial, [runnable example](examples/README.md), and [runtime wheel reference](../sdk-runtime/README.md).
+See the [Python tutorial](../../docs/user/guide/python-sdk.md), [runnable example](examples/README.md), and [runtime wheel reference](../sdk-runtime/README.md).
 
 `Session.get_working_directory()` reads the effective working directory; `set_working_directory(path)` changes it and returns the validated absolute path. Both create an unknown Session without running a model turn. Relative paths use that Session's current directory. Origin metadata and existing processes remain unchanged; the `workspace-write` boundary moves to the new directory. The low-level client provides the same methods with a leading `session_id` argument.

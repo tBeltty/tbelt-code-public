@@ -146,6 +146,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** What a registered mark of the workspace control renders; absent while no mark is registered. */
+    workspaceMark?: ReactNode
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -154,6 +156,8 @@ function mount(
     entryActions?: boolean
     /** Isolate header capability checks from the composer's required layout observers. */
     headerOnly?: boolean
+    /** Render the content as an embedded occurrence instead of the main one. */
+    embedded?: boolean
   } = {},
 ) {
   const sessionId = 'sessionId' in options ? options.sessionId : SID
@@ -222,6 +226,7 @@ function mount(
       frameOwners.push(owner as HeroFrameOwnerProps)
       return <div data-testid="hero-frame">{opts?.children}</div>
     }
+    if (key === 'conversation.hero.headline') return <span data-testid="hero-headline">{opts?.children}</span>
     if (key === 'conversation.session.header.views.actions') {
       actionsOwner = owner as ConversationViewActionsOwnerProps
       return <button type="button" role="menuitem" onClick={actionsOwner.onDismiss}>Header view action</button>
@@ -345,6 +350,8 @@ function mount(
         />
       )
     }
+    // The mark list sits inside a button, so its outlet is an inline element.
+    if (key === 'conversation.hero.workspace.mark') return <span data-testid={`view-${key}`}>{options.workspaceMark}</span>
     return <div data-testid={`view-${opts?.only ?? key}`} />
   }) as ConversationContentProps['renderSlot']
   const renderSlotChain = ((_key, _owner, opts) => (
@@ -383,6 +390,7 @@ function mount(
       ...allowAllAccess,
       useProjection: (() => undefined),
       useComposerBlock: select => select(options.composerBlock),
+      useWorkspaceMark: select => select('workspaceMark' in options),
       useInput,
       inputActions,
       renderSlot,
@@ -396,7 +404,9 @@ function mount(
     )) as ConversationContentProps['useFactorySlot']
     return (
       <FactoryViewsTestContext.Provider value={common}>
-        <ConversationContent {...({ ...common, ...runtimeProps, ...input, useFactorySlot })} />
+        <ConversationContent
+          {...({ ...common, ...runtimeProps, ...input, ...options.embedded === true && { variant: 'embedded' as const }, useFactorySlot })}
+        />
       </FactoryViewsTestContext.Provider>
     )
   }) as ConversationSlotProps['renderFactorySlot']
@@ -463,8 +473,25 @@ describe('Hero chrome', () => {
   it('shows an owner headline instead of the default headline and preview badge', () => {
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
-    expect(view.queryByText('Into the Unknown')).toBeNull()
+    expect(view.queryByText('Welcome to tBelt Code')).toBeNull()
     expect(view.queryByText('Preview')).toBeNull()
+  })
+
+  it('renders what a headline layer returns in place of the default headline, without a preview badge', () => {
+    const renderSlot = (key: string) => key === 'conversation.hero.headline' ? <span>Good morning</span> : null
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} standalone />)
+    expect(view.queryByText('Welcome to tBelt Code')).toBeNull()
+    expect(view.getByText('Good morning')).toBeTruthy()
+    expect(view.queryByText('Preview')).toBeNull()
+  })
+
+  it('keeps an owner headline out of the headline slot', () => {
+    const renderSlot = vi.fn<(key: string) => ReactNode>(() => null)
+    const view = render(
+      <HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} headline="Review demo #42" standalone />,
+    )
+    expect(view.getByText('Review demo #42')).toBeTruthy()
+    expect(renderSlot.mock.calls.map(([key]) => key)).not.toContain('conversation.hero.headline')
   })
 })
 
@@ -732,6 +759,20 @@ describe('ConversationRoot resident composer', () => {
     expect(scroll?.parentElement).toBe(b.view.getByTestId('hero-frame'))
   })
 
+  it('passes the main home headline text to headline layers without a preview badge', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }))
+    const headline = b.view.getByTestId('hero-headline')
+    expect(headline.textContent).toBe(es['hero.headline'])
+    expect(b.view.queryByText(es['hero.preview'])).toBeNull()
+  })
+
+  it('keeps an embedded home headline out of the headline slot', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { embedded: true })
+    expect(b.view.getByText(es['hero.headline'])).toBeTruthy()
+    expect(b.view.queryByTestId('hero-headline')).toBeNull()
+    expect(b.slotCalls).not.toContain('conversation.hero.headline')
+  })
+
   it('keeps the Chat fallback selected by id when a view is inserted before it', () => {
     const viewTabs: ViewTab[] = [
       { id: 'chat', label: 'Chat' },
@@ -965,6 +1006,68 @@ describe('ConversationRoot resident composer', () => {
     expect(b.slotCalls).toContain('conversation.hero.options')
   })
 
+  it('keeps the workspace control the element it is today while no mark is registered', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }))
+    const chip = b.view.getByRole('button', { name: 'Elegir espacio de trabajo' })
+    expect(b.slotCalls).not.toContain('conversation.hero.workspace.mark')
+    // The button's own attributes and its three children: nothing names or holds a mark.
+    expect(chip.getAttributeNames().sort()).toEqual(['aria-expanded', 'aria-haspopup', 'aria-label', 'class', 'type'])
+    expect([...chip.children].map(child => child.tagName.toLowerCase())).toEqual(['svg', 'span', 'svg'])
+    expect(chip.textContent).toBe('one')
+    expect(chip.tabIndex).toBe(0)
+  })
+
+  it('seats registered marks inside the workspace control before its folder, and starts its name with their text', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { workspaceMark: <span>Build machine</span> })
+    const chip = b.view.getByRole('button', { name: 'Build machine Elegir espacio de trabajo' })
+    const marks = within(chip).getByTestId('view-conversation.hero.workspace.mark')
+    // One control: the marks are content of the button, in a seat without a box, before the folder icon.
+    expect([...chip.children].map(child => child.tagName.toLowerCase())).toEqual(['span', 'svg', 'span', 'svg'])
+    expect(chip.firstElementChild).toBe(marks.parentElement)
+    expect(chip.getAttribute('aria-labelledby')).toBe(`${marks.parentElement!.id} ${chip.id}`)
+    expect(chip.getAttribute('aria-label')).toBe('Elegir espacio de trabajo')
+    expect(chip.querySelectorAll('button, [tabindex]')).toHaveLength(0)
+    // A click anywhere in it, also on a mark, is the control's one action.
+    fireEvent.click(within(chip).getByText('Build machine'))
+    expect(chip.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('keeps the workspace control\'s own name when the registered marks render nothing for this Session', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { workspaceMark: null })
+    const chip = b.view.getByRole('button', { name: 'Elegir espacio de trabajo' })
+    expect(b.slotCalls).toContain('conversation.hero.workspace.mark')
+    expect(chip.textContent).toBe('one')
+  })
+
+  it('shows no mark on the placeholder control, and none while a picked workspace waits for its Session', async () => {
+    const mark = <span>Build machine</span>
+    // No Session yet: the control is the placeholder, which names no workspace to mark.
+    const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined, workspaceMark: mark })
+    expect(cold.slotCalls).not.toContain('conversation.hero.workspace.mark')
+    cold.view.unmount()
+    // A blank Session whose workspace is gone from the list shows the placeholder as well.
+    const orphan = mount(sessionSnapshotOf({ blank: true }), [], undefined, { workspaceMark: mark })
+    expect(orphan.slotCalls).not.toContain('conversation.hero.workspace.mark')
+    orphan.view.unmount()
+
+    // A picked workspace is named at once, before the Session moves into it: the mark describes the Session it
+    // would leave, so it goes until the move settles.
+    const pending = new Promise<void>(() => {})
+    const b = mount(
+      sessionSnapshotOf({ blank: true }),
+      [{ ...workspace('one'), sessionIds: [SID] }, workspace('second')],
+      vi.fn<WorkspaceSelectedHandler>(async () => { await pending }),
+      { workspaceMark: mark },
+    )
+    expect(b.view.getByRole('button', { name: 'Build machine Elegir espacio de trabajo' })).toBeTruthy()
+    fireEvent.click(b.view.getByRole('button', { name: 'Build machine Elegir espacio de trabajo' }))
+    const owner = b.pickerOwner() as { onPick(id: WorkspaceId): void }
+    await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
+    const chip = b.view.getByRole('button', { name: 'Elegir espacio de trabajo' })
+    expect(chip.textContent).toBe('second')
+    expect(within(chip).queryByText('Build machine')).toBeNull()
+  })
+
   it('seats the New Session options after the agent-preset chip, and only for a Session', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const preset = within(b.view.container).getByTestId('view-conversation.hero.agentPreset')
@@ -982,6 +1085,12 @@ describe('ConversationRoot resident composer', () => {
     }))
     expect(b.view.getByRole('alert').textContent).toContain('Message send failed (offline)')
     expect(b.view.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('marks the body with its occurrence variant for stylesheets scoped to the main Conversation', () => {
+    const b = mount(sessionSnapshotOf())
+    const content = b.view.container.querySelector('[data-conversation-content]') as HTMLElement
+    expect(content.getAttribute('data-conversation-variant')).toBe('main')
   })
 
   it('publishes the column width as a px variable on the body for the shared width axis', () => {
@@ -1099,12 +1208,25 @@ describe('ConversationRoot resident composer', () => {
     expect(scrollport.style.getPropertyValue('--dsh-conversation-viewport-height')).toBe('480px')
     expect(body.style.getPropertyValue('--dsh-conversation-viewport-width')).toBe('1153px')
     expect(scrollport.style.getPropertyValue('--dsh-conversation-viewport-width')).toBe('')
-    // A report at the same width, as when only the composer grows, leaves the body's property alone.
+    // A report of the same boxes, which the observer delivers whenever either is laid out again, publishes nothing:
+    // a repeated registered length would restyle every inheritor of it.
+    const publish = vi.spyOn(scrollport.style, 'setProperty')
     const write = vi.spyOn(body.style, 'setProperty')
     fireResize(seat)
+    expect(publish).not.toHaveBeenCalled()
     expect(write).not.toHaveBeenCalled()
+    // Each measurement is republished on its own change only; a report at the same width, as when only the
+    // composer grows, leaves the body's property alone.
+    Object.defineProperty(seat, 'offsetHeight', { value: 180, configurable: true })
+    fireResize(seat)
+    expect(publish.mock.calls).toEqual([['--dsh-composer-height', '180px']])
+    expect(write).not.toHaveBeenCalled()
+    Object.defineProperty(scrollport, 'clientHeight', { value: 452, configurable: true })
     Object.defineProperty(scrollport, 'clientWidth', { value: 993, configurable: true })
     fireResize(seat)
+    expect(publish.mock.calls).toEqual([
+      ['--dsh-composer-height', '180px'], ['--dsh-conversation-viewport-height', '452px'],
+    ])
     expect(write.mock.calls).toEqual([['--dsh-conversation-viewport-width', '993px']])
   })
 

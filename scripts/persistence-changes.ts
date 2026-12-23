@@ -245,7 +245,7 @@ export function parsePersistenceSnapshot(text: string): PersistenceSchemaInvento
   return parseSnapshot(text, false)
 }
 
-/** Parse a historical inventory with path-only source references and optional surface operations.
+/** Parse a historical inventory with optional surface operations.
  * @param text - JSON text captured from a historical source tree.
  * @returns the validated inventory; current acknowledgements use the strict parser.
  */
@@ -325,8 +325,8 @@ function parseSnapshot(text: string, historical: boolean): PersistenceSchemaInve
     const typeNames = array(type.names, 'type names').map(name => textValue(name, 'type name'))
     const sources = array(type.sources, 'type sources').map((source) => {
       const location = textValue(source, 'type source')
-      if (historical && /:\d+(?::\d+)?$|#L\d+(?:-L\d+)?$/u.test(location)) {
-        throw new Error('historical schema sources must omit line numbers')
+      if (/:\d+(?::\d+)?$|#L\d+(?:-L\d+)?$/u.test(location)) {
+        throw new Error('schema sources must omit line numbers')
       }
       return location
     })
@@ -754,13 +754,14 @@ function scaffold(change: PersistenceChangeRecord, prose?: PersistenceChangePros
 export function parsePersistenceProse(value: unknown): PersistenceChangeProse {
   const sections = record(value, 'persistence prose')
   keys(sections, ['summary', 'compatibility', 'verification'], 'persistence prose')
-  for (const [name, value] of Object.entries(sections)) {
-    const text = textValue(value, name)
+  const authored = (name: keyof PersistenceChangeProse): string => {
+    const text = textValue(sections[name], name)
     if (text.trim().length === 0 || text.includes(EXPLANATION_PLACEHOLDER) || text.includes(EVIDENCE_PLACEHOLDER)) {
       throw new Error(`${name} requires authored prose without scaffold placeholders`)
     }
+    return text
   }
-  return sections as unknown as PersistenceChangeProse
+  return { summary: authored('summary'), compatibility: authored('compatibility'), verification: authored('verification') }
 }
 
 function updateDocument(source: string, change: PersistenceChangeRecord, prose?: PersistenceChangeProse): string {

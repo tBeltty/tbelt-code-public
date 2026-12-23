@@ -11,7 +11,7 @@ import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@d
 import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
-import { Deliverables, type DeliverablesInjected } from './Deliverables.tsx'
+import { Deliverables, type DeliverablesInjected, type RenderFileActions } from './Deliverables.tsx'
 import type { ArtifactTurn } from './session-artifacts.ts'
 import type { NS } from './locales.ts'
 import css from './ArtifactsTab.module.css'
@@ -65,7 +65,13 @@ export function ArtifactsTab(props: ArtifactsTabProps): ReactNode {
   const cwd = useSessions(state => state.byId[sessionId]?.cwd)
   const turns = useSessionArtifacts(artifacts, sessionId)
     .filter(turn => turn.presented.length > 0)
-  const openFile = (path: string): void => { tab.actions.openResource(fileAddressFor(sessionId, cwd, path)) }
+  const { actions } = tab
+  const openFile = useCallback((path: string): void => {
+    actions.openResource(fileAddressFor(sessionId, cwd, path))
+  }, [actions, sessionId, cwd])
+  const renderFileActions = useCallback<RenderFileActions>(
+    owner => renderSlot('deliverables.artifacts.file.actions', owner), [renderSlot],
+  )
   if (turns.length === 0) {
     return (
       <div className={css.root} data-artifacts-empty>
@@ -84,7 +90,7 @@ export function ArtifactsTab(props: ArtifactsTabProps): ReactNode {
           <li key={turn.turn} className={css.turn} data-artifacts-turn={turn.turn}>
             <h3 className={css.turnTitle}>{t('artifacts.turn', { turn: String(turn.turn) })}</h3>
             <Deliverables {...props} useShowCodeDiff={hideCodeDiff} matched={turn} openFile={openFile}
-              renderFileActions={owner => renderSlot('deliverables.artifacts.file.actions', owner)} />
+              renderFileActions={renderFileActions} />
           </li>
         ))}
       </ol>

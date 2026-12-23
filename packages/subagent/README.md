@@ -37,9 +37,7 @@ The subagent package family lets an agent delegate a task to a child, continue t
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Subagent subsystem — the service contract, provider contract, and terminal result semantics.
-- historical Subagent capability seam — the design record for the delegation capability family.
-- Continuable subagents — durable children that accept follow-up turns.
+- [Subagent subsystem](../../docs/subsystems/subagent.md) — the service contract, provider contract, and terminal result semantics.
 - [tool-subagent-control README](tool-subagent-control/README.md) — the follow-up, interrupt, and listing surface.
 
 <a id="dev-note"></a>

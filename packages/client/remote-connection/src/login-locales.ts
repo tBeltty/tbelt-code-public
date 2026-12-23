@@ -1,6 +1,7 @@
 /** Copy for Remote's anonymous pages, before Client plugins load. */
 export const loginLocales = {
   en: {
+    productName: 'tBelt Code',
     pending: 'Signing in…',
     invalid: 'This QR code is invalid, expired, or already used. Generate a new code on a signed-in device, or use another sign-in method.',
     forbidden: 'QR sign-in is blocked for this address. Use another sign-in method, or ask the Host operator to check access settings.',
@@ -22,6 +23,7 @@ export const loginLocales = {
     tokenPending: 'Signing in…',
   },
   es: {
+    productName: 'tBelt Code',
     pending: 'Iniciando sesión…',
     invalid: 'Este código QR no es válido, ha caducado o ya se ha usado. Genera un código nuevo en un dispositivo con la sesión iniciada o usa otro método de inicio de sesión.',
     forbidden: 'El inicio de sesión con QR está bloqueado para esta dirección. Usa otro método de inicio de sesión o pide al operador del Host que revise los ajustes de acceso.',
@@ -43,6 +45,7 @@ export const loginLocales = {
     tokenPending: 'Iniciando sesión…',
   },
   el: {
+    productName: 'tBelt Code',
     pending: 'Γίνεται σύνδεση…',
     invalid: 'Αυτός ο κωδικός QR δεν είναι έγκυρος, έχει λήξει ή έχει ήδη χρησιμοποιηθεί. Δημιουργήστε νέο κωδικό σε μια συσκευή όπου έχετε συνδεθεί ή χρησιμοποιήστε άλλη μέθοδο σύνδεσης.',
     forbidden: 'Η σύνδεση με QR είναι αποκλεισμένη για αυτή τη διεύθυνση. Χρησιμοποιήστε άλλη μέθοδο σύνδεσης ή ζητήστε από τον διαχειριστή του Host να ελέγξει τις ρυθμίσεις πρόσβασης.',
@@ -64,6 +67,7 @@ export const loginLocales = {
     tokenPending: 'Γίνεται σύνδεση…',
   },
   fr: {
+    productName: 'tBelt Code',
     pending: 'Connexion en cours…',
     invalid: 'Ce code QR est invalide, expiré ou déjà utilisé. Générez un nouveau code sur un appareil connecté ou utilisez une autre méthode de connexion.',
     forbidden: 'La connexion par code QR est bloquée pour cette adresse. Utilisez une autre méthode de connexion ou demandez à l’opérateur du Host de vérifier les paramètres d’accès.',

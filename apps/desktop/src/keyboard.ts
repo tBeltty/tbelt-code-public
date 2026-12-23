@@ -6,6 +6,13 @@ import type { DesktopBrowserLeaseId } from '@deepseek-ai/dsh-client-ui-sidebar-b
 import { desktopKeybindings } from './keybindings.ts'
 import { DESKTOP_IPC, assertDesktopSender } from './ipc.ts'
 
+/** A letter binding matches the typed character; any other binding matches the physical key or an empty character. */
+function matchesMenuKey(input: Input, code: string): boolean {
+  const character = input.key.toUpperCase()
+  if (code.startsWith('Key')) return character === code.slice(3)
+  return input.code === code || character === ''
+}
+
 /**
  * Install application-owned configuration handlers and attach each product window's input lifecycle.
  * @param getWindow - current product window.
@@ -147,7 +154,7 @@ export function installDesktopShortcuts(
       const key = bindingKey({ code: input.code, modifiers })
       const match = keys.has(key)
       const menuMatch = closeBinding !== null && closeBinding.secondCode === undefined && modifiers.join('+') === closeBinding.modifiers.join('+')
-        && input.key.toUpperCase() === (closeBinding.code.startsWith('Key') ? closeBinding.code.slice(3) : input.code === closeBinding.code ? input.key.toUpperCase() : '')
+        && matchesMenuKey(input, closeBinding.code)
       contents.setIgnoreMenuShortcuts(recording || match || menuMatch)
       const frame = contents.focusedFrame
       const composing = input.isComposing || input.key === 'Dead' || deadKey || input.modifiers.includes('altgr')

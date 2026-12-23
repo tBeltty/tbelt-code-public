@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import { setCopyLocale } from '../src/copy.ts'
 import { TranscriptRenderer } from '../src/transcript.ts'
 import {
   assistantEvent, callEvent, liveEvent, options, resultEvent, text, turnEnd, userEvent, wireEvent,
@@ -195,6 +196,22 @@ describe('TranscriptRenderer turn ends', () => {
     expect(end({ kind: 'max-tokens' })).toBe('The reply reached the output limit\n')
     expect(end({ kind: 'error', error: { message: 'boom\u001B[0m' } })).toBe('Error: boom\n')
     expect(end({ kind: 'other' })).toBe('')
+  })
+
+  it.each([
+    ['en', 'Error: This session reached its spend limit: $5.02 spent of $5.00. Raise it with /budget <usd> or remove it with /budget off. '
+      + 'This month reached its spend limit: $20.00 spent of $20.00 (UTC calendar month). Raise it with /budget month <usd> or remove it with /budget month off.'],
+    ['es', 'Error: Esta sesión llegó a su límite de gasto: $5.02 de $5.00. Súbelo con /budget <monto> o quítalo con /budget off. '
+      + 'Este mes llegó a su límite de gasto: $20.00 de $20.00 (mes calendario en UTC). Súbelo con /budget month <monto> o quítalo con /budget month off.'],
+    ['fr', 'Erreur\u00a0: Cette session a atteint sa limite de dépenses\u00a0: $5.02 sur $5.00. Augmentez-la avec /budget <montant> ou supprimez-la avec /budget off. '
+      + 'Ce mois-ci a atteint sa limite de dépenses\u00a0: $20.00 sur $20.00 (mois calendaire UTC). Augmentez-la avec /budget month <montant> ou supprimez-la avec /budget month off.'],
+    ['el', 'Σφάλμα: Αυτή η συνεδρία έφτασε το όριο δαπανών της: $5.02 από $5.00. Αυξήστε το με /budget <ποσό> ή καταργήστε το με /budget off. '
+      + 'Αυτός ο μήνας έφτασε το όριο δαπανών του: $20.00 από $20.00 (ημερολογιακός μήνας UTC). Αυξήστε το με /budget month <ποσό> ή καταργήστε το με /budget month off.'],
+  ] as const)('states a reached spending limit in the language of the terminal (%s)', (locale, text) => {
+    onTestFinished(() => { setCopyLocale('en') })
+    setCopyLocale(locale)
+    const spendLimits = [{ scope: 'session', spentUsd: 5.02, limitUsd: 5 }, { scope: 'month', spentUsd: 20, limitUsd: 20 }]
+    expect(end({ kind: 'error', error: { code: 'SPEND_LIMIT', message: 'limit reached', spendLimits } })).toBe(`${text}\n`)
   })
 
   it('closes an open streamed line first', () => {

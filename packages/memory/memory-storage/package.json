@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-memory-storage",
   "description": "Durable, schema-validated storage domain for typed cross-session memory entries (ctx.memoryStorage) for tBelt Code",
-  "version": "0.2.3-alpha.3",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -18,17 +18,32 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./scope": {
+      "types": "./lib/types/scope.d.ts",
+      "default": "./lib/types/scope.js"
+    },
+    "./spec": {
+      "types": "./lib/types/spec.d.ts",
+      "default": "./lib/types/spec.js"
+    },
     "./src/*": "./src/*",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
+    "locale/*.json",
     "lib/index.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.js",
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:^",
+    "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-fs": "workspace:*",
     "@deepseek-ai/dsh-home-paths": "workspace:*",
     "@deepseek-ai/dsh-storage": "workspace:*",
@@ -42,8 +57,9 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:^",
+    "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-fs": "workspace:*",
     "@deepseek-ai/dsh-home-paths": "workspace:*",
     "@deepseek-ai/dsh-storage": "workspace:*",

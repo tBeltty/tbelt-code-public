@@ -12,7 +12,7 @@ import type { CatalogRefusal, DeepSeekCatalogModel, DeepSeekRequestAuth, Listing
 import { Config, plainOptions, resolveAdapterOptions } from './config.ts'
 import type { ResolvedDeepSeekOptions } from './config.ts'
 
-export { Config, plainOptions, resolveAdapterOptions } from './config.ts'
+export { Config } from './config.ts'
 export type { Options, ResolvedDeepSeekOptions } from './config.ts'
 export const name = 'llm-deepseek-api-key'
 export const inject = ['llm']

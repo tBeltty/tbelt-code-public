@@ -32,7 +32,7 @@ Choose it when you want full-text recall over prior sessions with ranking and pa
 ### Minimal configuration
 
 ```yaml
-- name: '@deepseek-ai/dsh-session'
+- name: '@deepseek-ai/dsh-session-store'
 - name: '@deepseek-ai/dsh-session-query-sqlite'
   config:
     path: /absolute/path/to/session-search.db
@@ -50,7 +50,7 @@ Choose it when you want full-text recall over prior sessions with ranking and pa
 | `persistedReadConcurrency` | `4` | Concurrent persisted-log reads for inherited batch reads |
 | `preparedSessionCacheSize` | `5` | Cold prepared-Session observations the inherited `observeSession` reader retains for reuse |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-session-query-sqlite) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Search behavior
 
@@ -114,7 +114,7 @@ The database carries an application id and schema version 8. Opening refuses a f
 
 Read these pages when the package-level contract is not enough. They move from the shared query service to the type-level contract and the design evidence.
 
-- Session Query subsystem reference — the full type-level contract this backend implements.
+- [Session Query subsystem reference](../../../docs/subsystems/session-query.md) — the full type-level contract this backend implements.
 - [dsh-session-query](../session-query/README.md) — the service definition: exact reads, filters, and traces this backend inherits.
 - [dsh-tool-session-query](../../experimental/tool-session-query/README.md) — the model-facing consumer that calls these search methods.
 - SQLite FTS5 session search — search semantics, reconciliation, and the tokenizer decision.

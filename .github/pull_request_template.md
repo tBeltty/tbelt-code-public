@@ -17,13 +17,9 @@
 
 ## Testing
 
-<!-- One entry per testing method. Keep the method visible and put the evidence in its Proof block. -->
+<!-- Link the Actions run for this change's current commit and state its result. A local run is not evidence. -->
 
-- <!-- The command or steps, and the behavior they cover. -->
+- Actions run: <!-- https://github.com/<owner>/<repository>/actions/runs/<id> -->
+- Result: <!-- Passed, failed or pending, and the failures the base branch already has. -->
 
-  <details>
-  <summary>Proof</summary>
-
-  <!-- Test output, screenshots, recordings, logs or other evidence. -->
-
-  </details>
+<!-- For a visible change, add screenshots or a recording. -->

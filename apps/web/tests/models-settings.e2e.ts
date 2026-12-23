@@ -312,6 +312,14 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await custom.getByLabel('Max output tokens 1').getAttribute('placeholder')).toBe('128K')
     expect(await custom.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).isChecked()).toBe(false)
     await custom.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).check()
+    // The switch seeds low, medium, and high rows; this route serves no medium.
+    const reasoning = custom.getByRole('group', { name: 'Effort 1' })
+    await reasoning.getByRole('switch', { name: 'Effort 1' }).click()
+    await reasoning.getByRole('button', { name: 'Delete level medium', exact: true }).click()
+    // Off carries the value this gateway takes to turn reasoning off.
+    await reasoning.getByRole('button', { name: 'Add level', exact: true }).click()
+    await reasoning.getByRole('combobox', { name: 'Level 3' }).selectOption('off')
+    await reasoning.getByLabel('off API value').fill('none')
     await custom.getByRole('button', { name: 'Create provider', exact: true }).click()
 
     const row = dialog.getByText('Acme Gateway', { exact: true }).first()
@@ -319,6 +327,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     const document = await readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8')
     expect(document).toContain('acme-gateway:')
     expect(document).toContain('reasoningEfforts:')
+    expect(document).toContain('off: none')
     await expect(scaffold.ctx.llm.resolveModelInfo('acme-gateway', 'acme-large')).resolves.toMatchObject({
       context: { contextWindow: 1_000_000 },
       inputModalities: ['text', 'image'],
@@ -351,6 +360,12 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     expect(await name.inputValue()).toBe('Acme Gateway')
     await dialog.getByRole('button', { name: 'Model options 1' }).click()
     expect(await dialog.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).isChecked()).toBe(true)
+    // The stored levels come back as rows beside the values they send.
+    const reasoning = dialog.getByRole('group', { name: 'Reasoning levels 1' })
+    expect(await reasoning.getByRole('combobox').evaluateAll(selects => selects.map(select => (select as HTMLSelectElement).value)))
+      .toEqual(['low', 'high', 'off'])
+    expect(await reasoning.getByLabel('high API value').inputValue()).toBe('high')
+    expect(await reasoning.getByLabel('off API value').inputValue()).toBe('none')
     await assertModelInputLayout(page, dialog)
     const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(DECLARED_EDIT_EXPECTED, snapshot, MODE)
@@ -531,7 +546,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     }])
     const dialog = page.getByRole('dialog', { name: '设置' })
     const edit = dialog.getByRole('button', { name: '编辑 openai', exact: true })
-    const toggle = dialog.getByRole('switch', { name: '推理等级 1' })
+    const toggle = dialog.getByRole('switch', { name: 'Effort 1' })
     const efforts = async (): Promise<string[]> =>
       (await scaffold.ctx.llm.resolveModelInfo('openai', 'gpt-6-astra')).reasoning?.efforts.map(effort => String(effort.id)) ?? []
     const openModelOptions = async (): Promise<void> => {
@@ -546,7 +561,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       await toggle.click()
       await dialog.getByRole('button', { name: '保存', exact: true }).click()
       await toggle.waitFor({ state: 'detached' })
-      expect(await efforts()).toEqual(['off', 'low', 'medium', 'high'])
+      expect(await efforts()).toEqual(['low', 'medium', 'high'])
       // The saved notice confirms the browser directory refresh, so the reopened draft holds the stored levels.
       await dialog.getByText('已保存 openai。', { exact: true }).waitFor({ timeout: 10_000 })
 
@@ -622,7 +637,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       'acme-gateway': { models: [
         { id: 'order-second', name: 'order-second' },
         { id: 'order-third', name: 'order-third' },
-        { id: 'acme-large', input: ['image'], reasoningEfforts: { off: null, low: 'low', high: 'deep' } },
+        { id: 'acme-large', input: ['image'], reasoningEfforts: { low: 'low', high: 'deep', off: 'none' } },
       ] },
       'minimax-cn': { apiKeyEnv: 'MINIMAX_CN_API_KEY', baseURL: 'https://gateway.minimax.example/v1' },
     } })
@@ -671,7 +686,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
       const expandedId = await id.boundingBox()
       if (expandedName === null || expandedId === null) throw new Error('Expanded model fields are not visible')
       expect(expandedName.y).toBeGreaterThanOrEqual(expandedId.y + expandedId.height)
-      expect(expandedName.width).toBeGreaterThan(compactId.width)
+      expect(expandedName.width).toBeGreaterThan(expandedId.width)
       expect(await dialog.getByRole('region', { name: 'Models', exact: true })
         .evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
       await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'mobile-expanded.expected.md'),

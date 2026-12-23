@@ -18,6 +18,15 @@ export const COVERAGE_PARTITIONS_ENV = 'DSH_COVERAGE_PARTITIONS'
 /** Internal marker that suppresses reports and thresholds inside a partition process. */
 export const COVERAGE_PARTITION_MODE_ENV = 'DSH_COVERAGE_PARTITION_MODE'
 
+/**
+ * Internal marker set to `1` only on the globally designated partition whose
+ * blob reporter keeps every istanbul file entry, including maps with all-zero
+ * counters. Other partitions drop those maps to shrink blobs; the designated
+ * blob preserves files that no partition's tests covered so per-file
+ * thresholds still see the complete source inventory.
+ */
+export const COVERAGE_FULL_MAP_ENV = 'DSH_COVERAGE_FULL_MAP'
+
 /** Environment variable carrying a lane's per-test, hook, and `expect.poll` budget in milliseconds. */
 export const COVERAGE_TEST_TIMEOUT_ENV = 'DSH_COVERAGE_TEST_TIMEOUT_MS'
 
@@ -27,6 +36,14 @@ export const COVERAGE_TEST_TIMEOUT_ENV = 'DSH_COVERAGE_TEST_TIMEOUT_MS'
  * and leaves merging and thresholds to {@link mergeCoverageShards}.
  */
 export const COVERAGE_SHARD_ENV = 'DSH_COVERAGE_SHARD'
+
+/**
+ * Environment variable naming a JSON list of `{ file, duration }` records, the
+ * format of a shard's `times.json`. When set, shards split the inventory by
+ * those durations; every shard of one run must read the same records, and
+ * {@link mergeCoverageShards} rejects shards that disagree.
+ */
+export const COVERAGE_SHARD_TIMES_ENV = 'DSH_COVERAGE_SHARD_TIMES'
 
 /** Root-relative directory where a shard run writes its manifest, blobs, and durations. */
 export const COVERAGE_SHARD_DIRECTORY = 'coverage/shard'
@@ -53,33 +70,46 @@ export function parseCoverageShard(raw: string | undefined): CoverageShard | und
 }
 
 /**
- * Select one shard's files by byte size: files are taken largest first (ties by
+ * Select one shard's files by cost: files are taken largest first (ties by
  * repository-relative path) and each goes to the shard with the smallest total
- * size so far (ties to the lower index). Byte size stands in for test cost; the
- * split reads only the checkout, so every shard computes the same assignment.
+ * cost so far (ties to the lower index). Shards that read the same costs
+ * compute the same assignment.
  * @param files - the instrumented inventory.
  * @param shard - the shard to keep.
- * @param sizeOf - byte size of one repository-relative file.
+ * @param costOf - cost of one repository-relative file: its byte size, or its recorded duration.
  * @returns the shard's files in path order.
  */
 export function selectCoverageShardFiles(
   files: readonly string[],
   shard: CoverageShard,
-  sizeOf: (file: string) => number,
+  costOf: (file: string) => number,
 ): string[] {
   const loads = Array.from({ length: shard.count }, () => 0)
   const selected: string[] = []
-  const ordered = [...files].map(file => ({ file, size: sizeOf(file) }))
-    .sort((left, right) => right.size - left.size || (left.file < right.file ? -1 : left.file > right.file ? 1 : 0))
-  for (const { file, size } of ordered) {
+  const ordered = [...files].map(file => ({ file, cost: costOf(file) }))
+    .sort((left, right) => right.cost - left.cost || (left.file < right.file ? -1 : left.file > right.file ? 1 : 0))
+  for (const { file, cost } of ordered) {
     let owner = 0
     for (let index = 1; index < loads.length; index++) {
       if ((loads[index] ?? 0) < (loads[owner] ?? 0)) owner = index
     }
-    loads[owner] = (loads[owner] ?? 0) + size
+    loads[owner] = (loads[owner] ?? 0) + cost
     if (owner === shard.index - 1) selected.push(file)
   }
   return selected.sort()
+}
+
+/**
+ * Read the durations that split the inventory between shards.
+ * @param timesPath - the `DSH_COVERAGE_SHARD_TIMES` value; a relative path resolves from the working directory.
+ * @returns milliseconds per repository-relative file, or undefined when the variable is unset or empty.
+ * @throws when the file holds no duration record.
+ */
+export function readShardTimes(timesPath: string | undefined): ReadonlyMap<string, number> | undefined {
+  if (timesPath === undefined || timesPath === '') return undefined
+  const durations = collectPartitionDurations([timesPath])
+  if (durations.size === 0) throw new Error(`${COVERAGE_SHARD_TIMES_ENV}: ${timesPath} has no readable duration record.`)
+  return durations
 }
 
 /** Manifest a shard run writes beside its blobs, read back by {@link mergeCoverageShards}. */
@@ -102,6 +132,7 @@ export interface CoverageShardManifest {
  */
 const CANONICAL_LOCATIONS_REPORTER = './scripts/coverage-canonical-locations.ts'
 const FILE_TIMES_REPORTER = './scripts/coverage-file-times.ts'
+const SHARD_BLOB_REPORTER = './scripts/coverage-shard-blob-reporter.ts'
 
 /** One child command owned by the coverage coordinator. */
 export interface CoverageCommand {
@@ -156,6 +187,8 @@ export interface CoveragePartitionCoordinatorOptions {
   projectOf?: ReadonlyMap<string, string>
   /** File shard to run; its manifest, blobs, and durations replace the merge and thresholds. */
   shard?: CoverageShard
+  /** Durations that split the inventory between shards; byte sizes split it when absent. */
+  shardTimes?: ReadonlyMap<string, number>
 }
 
 /** Parse an optional coverage partition count. */
@@ -551,6 +584,7 @@ export class CoveragePartitionCoordinator {
   private readonly weights: ReadonlyMap<string, number> | undefined
   private projectOf = new Map<string, string>()
   private readonly shard: CoverageShard | undefined
+  private readonly shardTimes: ReadonlyMap<string, number> | undefined
   private readonly temporaryRoot: string
   private readonly blobsRoot: string
   private readonly blobPrefix: string
@@ -569,6 +603,7 @@ export class CoveragePartitionCoordinator {
     this.weights = options.weights
     this.projectOf = new Map(options.projectOf ?? [])
     this.shard = options.shard
+    this.shardTimes = options.shardTimes
     this.temporaryRoot = join(this.root, 'coverage', '.partitioned')
     // Shard blobs carry the shard index so the report job can merge every
     // shard's blobs from one directory.
@@ -697,7 +732,13 @@ export class CoveragePartitionCoordinator {
       weights = readFileDurations(this.root)
     }
     if (this.shard !== undefined) {
-      files = selectCoverageShardFiles(files, this.shard, file => statSync(join(this.root, file)).size)
+      const times = this.shardTimes
+      if (times !== undefined) weights = times
+      // A file without a record is new since the measurement; it costs the mean.
+      const mean = times === undefined ? 0 : [...times.values()].reduce((sum, duration) => sum + duration, 0) / times.size
+      files = selectCoverageShardFiles(files, this.shard, times === undefined
+        ? file => statSync(join(this.root, file)).size
+        : file => times.get(file) ?? mean)
     }
     const buckets = assignWeightedPartitions(files, weights, this.partitions)
     buckets.sort((left, right) => partitionWeight(right, weights) - partitionWeight(left, weights))
@@ -723,6 +764,9 @@ export class CoveragePartitionCoordinator {
     const blobPath = join(this.blobsRoot, `${this.blobPrefix}partition-${index}.json`)
     const reportsDirectory = join(this.temporaryRoot, `coverage-${index}`)
     const timingReportPath = join(this.temporaryRoot, `partition-${index}.times.json`)
+    // Exactly one blob across all shards keeps the complete coverage map:
+    // shard 1's first partition, or the first partition of an unsharded run.
+    const preservesFullMap = index === 1 && (this.shard === undefined || this.shard.index === 1)
     const invocation = pnpmInvocation([
       'exec',
       'vitest',
@@ -732,7 +776,7 @@ export class CoveragePartitionCoordinator {
       '--maxWorkers=1',
       `--config=${this.relativePath(configPath)}`,
       '--reporter=default',
-      '--reporter=blob',
+      `--reporter=${SHARD_BLOB_REPORTER}`,
       `--reporter=${FILE_TIMES_REPORTER}`,
       `--reporter=${CANONICAL_LOCATIONS_REPORTER}`,
       `--outputFile.blob=${this.relativePath(blobPath)}`,
@@ -746,6 +790,7 @@ export class CoveragePartitionCoordinator {
       env: {
         [COVERAGE_PARTITIONS_ENV]: undefined,
         [COVERAGE_PARTITION_MODE_ENV]: '1',
+        [COVERAGE_FULL_MAP_ENV]: preservesFullMap ? '1' : undefined,
       },
       cwd: this.root,
       blobPath,
@@ -949,6 +994,7 @@ function mergeReportsCommand(root: string, pnpmEntrypoint: string, blobsRoot: st
     env: {
       [COVERAGE_PARTITIONS_ENV]: undefined,
       [COVERAGE_PARTITION_MODE_ENV]: undefined,
+      [COVERAGE_FULL_MAP_ENV]: undefined,
     },
     cwd: root,
   }

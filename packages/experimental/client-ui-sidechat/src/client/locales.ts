@@ -1,116 +1,192 @@
-/** Localized `/side` command, tab text and operation feedback. */
+/** Localized `/side` command, tab text, Session panel section, row actions and operation feedback. */
 export const NS = 'sidechat'
 
-/** Chinese side conversation copy. */
-export const zh = {
-  'command': '侧栏对话',
-  'command.description': '从当前位置分支，在右侧栏继续',
-  'title': '侧栏对话',
-  'loading': '正在打开对话…',
-  'openFailed': '无法打开对话',
-  'createFailed': '无法创建侧栏对话，请稍后再试',
-  'noTurn': '当前会话没有已结束的轮次',
-  'subagentSource': '子智能体会话不能创建侧栏对话',
-}
-
-/** English side conversation copy. */
-export const en: Record<keyof typeof zh, string> = {
+/** English side conversation copy and key-set source of truth. */
+export const en = {
   'command': 'Side conversation',
   'command.description': 'Branch from the current point and continue in the right sidebar',
+  'guide.description': 'Start a conversation from the current context',
+  'shortcut.noSession': 'Open a session first',
   'title': 'Side conversation',
   'loading': 'Opening conversation…',
   'openFailed': 'Could not open conversation',
   'createFailed': 'Could not create the side conversation. Try again later.',
-  'noTurn': 'This session has no completed turn',
+  'noTurn': 'This session has no started turn',
   'subagentSource': 'A subagent conversation cannot start a side conversation.',
-}
-
-/** Japanese side conversation copy. */
-export const ja: Record<keyof typeof zh, string> = {
-  'command': 'サイド会話',
-  'command.description': '現在の位置から分岐し、右サイドバーで続ける',
-  'title': 'サイド会話',
-  'loading': '会話を開いています…',
-  'openFailed': '会話を開けませんでした',
-  'createFailed': 'サイド会話を作成できませんでした。後でもう一度お試しください。',
-  'noTurn': 'このセッションには完了したターンがありません',
-  'subagentSource': 'サブエージェントの会話からはサイド会話を作成できません。',
-}
+  'sideSource': 'A side conversation cannot start another side conversation.',
+  'action.insertToMain': 'Add to main conversation',
+  'action.insertedToMain': 'Added to main conversation',
+  'insertUnavailable': 'The main conversation composer cannot be edited right now',
+  'section.title': 'Side conversations',
+  'menu.rename': 'Rename',
+  'menu.copySessionId': 'Copy session ID',
+  'menu.archive': 'Archive',
+  'rename.title': 'Rename side conversation',
+  'rename.field': 'Side conversation name',
+  'sessionIdCopied': 'Session ID copied',
+  'sessionIdCopyFailed': 'Copy failed. Try again.',
+  'archived': 'Side conversation archived. ',
+  'stoppedAndArchived': 'Side conversation stopped and archived. ',
+  'archive.undo': 'Undo',
+  'archiveFailed': 'Could not archive the side conversation. Try again later.',
+  'unarchiveFailed': 'Could not restore the side conversation. Try again later.',
+  'archive.confirm.title': 'Stop and archive this side conversation?',
+  'archive.confirm.desc': '“{title}” still has work in progress. Archiving stops it first; only Undo on the archive notice restores a side conversation, and stopped work does not resume on its own.',
+  'archive.confirm.activity': 'Work that will be stopped',
+  'archive.confirm.turn': 'The turn in progress',
+  'archive.confirm.subagents.one': '{n} running subagent: {names}',
+  'archive.confirm.subagents.other': '{n} running subagents: {names}',
+  'archive.confirm.jobs.one': '{n} background job: {names}',
+  'archive.confirm.jobs.other': '{n} background jobs: {names}',
+  'archive.confirm.schedules.one': '{n} scheduled reminder: {names}',
+  'archive.confirm.schedules.other': '{n} scheduled reminders: {names}',
+  'archive.confirm.other.one': '{n} other item of work ({kind})',
+  'archive.confirm.other.other': '{n} other items of work ({kind})',
+  'archive.confirm.listSeparator': ', ',
+  'archive.confirm.action': 'Stop and archive',
+  'archive.confirm.pending': 'Stopping and archiving…',
+} satisfies Record<string, string>
 
 /** Spanish side conversation copy. */
-export const es: Record<keyof typeof zh, string> = {
+export const es: Record<keyof typeof en, string> = {
   'command': 'Conversación lateral',
   'command.description': 'Crear una rama desde el punto actual y continuar en la barra lateral derecha',
+  'guide.description': 'Iniciar una conversación desde el contexto actual',
+  'shortcut.noSession': 'Primero abra una sesión',
   'title': 'Conversación lateral',
   'loading': 'Abriendo la conversación…',
   'openFailed': 'No se pudo abrir la conversación',
   'createFailed': 'No se pudo crear la conversación lateral. Inténtalo de nuevo más tarde.',
-  'noTurn': 'Esta sesión no tiene turno completo',
+  'noTurn': 'Esta sesión no tiene ningún turno iniciado',
   'subagentSource': 'Una conversación de subagente no puede iniciar una conversación lateral.',
-}
-
-/** French side conversation copy. */
-export const fr: Record<keyof typeof zh, string> = {
-  'command': 'Conversation latérale',
-  'command.description': 'Créer une branche depuis le point actuel et continuer dans la barre latérale droite',
-  'title': 'Conversation latérale',
-  'loading': 'Ouverture de la conversation…',
-  'openFailed': 'Impossible d’ouvrir la conversation',
-  'createFailed': 'Impossible de créer la conversation latérale. Réessayez plus tard.',
-  'noTurn': "Cette session n'a pas de tour terminé",
-  'subagentSource': 'Une conversation de sous-agent ne peut pas démarrer une conversation latérale.',
-}
-
-/** German side conversation copy. */
-export const de: Record<keyof typeof zh, string> = {
-  'command': 'Seitengespräch',
-  'command.description': 'Vom aktuellen Punkt verzweigen und in der rechten Seitenleiste fortsetzen',
-  'title': 'Seitengespräch',
-  'loading': 'Gespräch wird geöffnet…',
-  'openFailed': 'Gespräch konnte nicht geöffnet werden',
-  'createFailed': 'Das Seitengespräch konnte nicht erstellt werden. Versuche es später erneut.',
-  'noTurn': 'Diese Sitzung hat keine abgeschlossene Runde',
-  'subagentSource': 'Ein Subagent-Gespräch kann kein Seitengespräch starten.',
-}
-
-/** Russian side conversation copy. */
-export const ru: Record<keyof typeof zh, string> = {
-  'command': 'Боковой разговор',
-  'command.description': 'Создать ветку от текущей точки и продолжить в правой боковой панели',
-  'title': 'Боковой разговор',
-  'loading': 'Открытие разговора…',
-  'openFailed': 'Не удалось открыть разговор',
-  'createFailed': 'Не удалось создать боковой разговор. Повторите попытку позже.',
-  'noTurn': 'В этой сессии нет завершенных ходов',
-  'subagentSource': 'Разговор субагента не может начать боковой разговор.',
-}
-
-/** Portuguese side conversation copy. */
-export const pt: Record<keyof typeof zh, string> = {
-  'command': 'Conversa lateral',
-  'command.description': 'Criar uma ramificação a partir do ponto atual e continuar na barra lateral direita',
-  'title': 'Conversa lateral',
-  'loading': 'Abrindo a conversa…',
-  'openFailed': 'Não foi possível abrir a conversa',
-  'createFailed': 'Não foi possível criar a conversa lateral. Tente novamente mais tarde.',
-  'noTurn': 'Esta sessão não tem turno concluído',
-  'subagentSource': 'Uma conversa de subagente não pode iniciar uma conversa lateral.',
+  'sideSource': 'Una conversación lateral no puede iniciar otra conversación lateral.',
+  'action.insertToMain': 'Añadir a la conversación principal',
+  'action.insertedToMain': 'Añadido a la conversación principal',
+  'insertUnavailable': 'El cuadro de entrada de la conversación principal no se puede editar ahora',
+  'section.title': 'Conversaciones laterales',
+  'menu.rename': 'Cambiar nombre',
+  'menu.copySessionId': 'Copiar ID de sesión',
+  'menu.archive': 'Archivar',
+  'rename.title': 'Cambiar nombre de la conversación lateral',
+  'rename.field': 'Nombre de la conversación lateral',
+  'sessionIdCopied': 'ID de sesión copiado',
+  'sessionIdCopyFailed': 'Error al copiar. Inténtalo de nuevo.',
+  'archived': 'Conversación lateral archivada. ',
+  'stoppedAndArchived': 'Conversación lateral detenida y archivada. ',
+  'archive.undo': 'Deshacer',
+  'archiveFailed': 'No se pudo archivar la conversación lateral. Inténtalo de nuevo más tarde.',
+  'unarchiveFailed': 'No se pudo restaurar la conversación lateral. Inténtalo de nuevo más tarde.',
+  'archive.confirm.title': '¿Detener y archivar esta conversación lateral?',
+  'archive.confirm.desc': '“{title}” todavía tiene trabajo en curso. Al archivarla se detiene primero; una conversación lateral solo se puede restaurar con Deshacer en el aviso de archivo, y el trabajo detenido no se reanudará por sí solo.',
+  'archive.confirm.activity': 'Trabajo que se detendrá',
+  'archive.confirm.turn': 'El turno en curso',
+  'archive.confirm.subagents.one': '{n} subagente en ejecución: {names}',
+  'archive.confirm.subagents.other': '{n} subagentes en ejecución: {names}',
+  'archive.confirm.jobs.one': '{n} tarea en segundo plano: {names}',
+  'archive.confirm.jobs.other': '{n} tareas en segundo plano: {names}',
+  'archive.confirm.schedules.one': '{n} recordatorio programado: {names}',
+  'archive.confirm.schedules.other': '{n} recordatorios programados: {names}',
+  'archive.confirm.other.one': '{n} otro elemento de trabajo ({kind})',
+  'archive.confirm.other.other': '{n} otros elementos de trabajo ({kind})',
+  'archive.confirm.listSeparator': ', ',
+  'archive.confirm.action': 'Detener y archivar',
+  'archive.confirm.pending': 'Deteniendo y archivando…',
 }
 
 /** Greek side conversation copy. */
-export const el: Record<keyof typeof zh, string> = {
+export const el: Record<keyof typeof en, string> = {
   'command': 'Πλευρική συνομιλία',
   'command.description': 'Διακλάδωση από το τρέχον σημείο και συνέχεια στη δεξιά πλευρική στήλη',
+  'guide.description': 'Ξεκινήστε μια συνομιλία από το τρέχον πλαίσιο',
+  'shortcut.noSession': 'Ανοίξτε πρώτα μια συνεδρία',
   'title': 'Πλευρική συνομιλία',
   'loading': 'Άνοιγμα συνομιλίας…',
   'openFailed': 'Δεν ήταν δυνατό το άνοιγμα της συνομιλίας',
   'createFailed': 'Δεν ήταν δυνατή η δημιουργία της πλευρικής συνομιλίας. Δοκιμάστε ξανά αργότερα.',
-  'noTurn': 'Αυτή η συνεδρία δεν έχει ολοκληρωμένο γύρο',
+  'noTurn': 'Αυτή η συνεδρία δεν έχει ξεκινημένο γύρο',
   'subagentSource': 'Μια συνομιλία υποπράκτορα δεν μπορεί να ξεκινήσει πλευρική συνομιλία.',
+  'sideSource': 'Μια πλευρική συνομιλία δεν μπορεί να ξεκινήσει άλλη πλευρική συνομιλία.',
+  'action.insertToMain': 'Προσθήκη στην κύρια συνομιλία',
+  'action.insertedToMain': 'Προστέθηκε στην κύρια συνομιλία',
+  'insertUnavailable': 'Το πεδίο σύνταξης της κύριας συνομιλίας δεν μπορεί να επεξεργαστεί αυτή τη στιγμή',
+  'section.title': 'Πλευρικές συνομιλίες',
+  'menu.rename': 'Μετονομασία',
+  'menu.copySessionId': 'Αντιγραφή αναγνωριστικού συνεδρίας',
+  'menu.archive': 'Αρχειοθέτηση',
+  'rename.title': 'Μετονομασία πλευρικής συνομιλίας',
+  'rename.field': 'Όνομα πλευρικής συνομιλίας',
+  'sessionIdCopied': 'Το αναγνωριστικό συνεδρίας αντιγράφηκε',
+  'sessionIdCopyFailed': 'Η αντιγραφή απέτυχε. Δοκιμάστε ξανά.',
+  'archived': 'Η πλευρική συνομιλία αρχειοθετήθηκε. ',
+  'stoppedAndArchived': 'Η πλευρική συνομιλία σταμάτησε και αρχειοθετήθηκε. ',
+  'archive.undo': 'Αναίρεση',
+  'archiveFailed': 'Δεν ήταν δυνατή η αρχειοθέτηση της πλευρικής συνομιλίας. Δοκιμάστε ξανά αργότερα.',
+  'unarchiveFailed': 'Δεν ήταν δυνατή η επαναφορά της πλευρικής συνομιλίας. Δοκιμάστε ξανά αργότερα.',
+  'archive.confirm.title': 'Διακοπή και αρχειοθέτηση αυτής της πλευρικής συνομιλίας;',
+  'archive.confirm.desc': 'Η «{title}» έχει ακόμη εργασία σε εξέλιξη. Η αρχειοθέτηση τη σταματά πρώτα· μόνο η Αναίρεση στην ειδοποίηση αρχειοθέτησης επαναφέρει μια πλευρική συνομιλία και η εργασία που σταμάτησε δεν συνεχίζεται από μόνη της.',
+  'archive.confirm.activity': 'Εργασία που θα σταματήσει',
+  'archive.confirm.turn': 'Ο γύρος σε εξέλιξη',
+  'archive.confirm.subagents.one': '{n} υποπράκτορας σε εκτέλεση: {names}',
+  'archive.confirm.subagents.other': '{n} υποπράκτορες σε εκτέλεση: {names}',
+  'archive.confirm.jobs.one': '{n} εργασία στο παρασκήνιο: {names}',
+  'archive.confirm.jobs.other': '{n} εργασίες στο παρασκήνιο: {names}',
+  'archive.confirm.schedules.one': '{n} προγραμματισμένη υπενθύμιση: {names}',
+  'archive.confirm.schedules.other': '{n} προγραμματισμένες υπενθυμίσεις: {names}',
+  'archive.confirm.other.one': '{n} άλλο στοιχείο εργασίας ({kind})',
+  'archive.confirm.other.other': '{n} άλλα στοιχεία εργασίας ({kind})',
+  'archive.confirm.listSeparator': ', ',
+  'archive.confirm.action': 'Διακοπή και αρχειοθέτηση',
+  'archive.confirm.pending': 'Διακοπή και αρχειοθέτηση…',
+}
+
+/** French side conversation copy. */
+export const fr: Record<keyof typeof en, string> = {
+  'command': 'Conversation latérale',
+  'command.description': 'Créer une branche depuis le point actuel et continuer dans la barre latérale droite',
+  'guide.description': 'Démarrer une conversation à partir du contexte actuel',
+  'shortcut.noSession': "Ouvrir d'abord une session",
+  'title': 'Conversation latérale',
+  'loading': 'Ouverture de la conversation…',
+  'openFailed': 'Impossible d’ouvrir la conversation',
+  'createFailed': 'Impossible de créer la conversation latérale. Réessayez plus tard.',
+  'noTurn': "Cette session n'a pas de tour commencé",
+  'subagentSource': 'Une conversation de sous-agent ne peut pas démarrer une conversation latérale.',
+  'sideSource': 'Une conversation latérale ne peut pas démarrer une autre conversation latérale.',
+  'action.insertToMain': 'Ajouter à la conversation principale',
+  'action.insertedToMain': 'Ajouté à la conversation principale',
+  'insertUnavailable': "La zone de saisie de la conversation principale n'est pas modifiable pour le moment",
+  'section.title': 'Conversations latérales',
+  'menu.rename': 'Renommer',
+  'menu.copySessionId': "Copier l'ID de session",
+  'menu.archive': 'Archiver',
+  'rename.title': 'Renommer la conversation latérale',
+  'rename.field': 'Nom de la conversation latérale',
+  'sessionIdCopied': 'ID de session copié',
+  'sessionIdCopyFailed': 'Échec de la copie. Réessayez.',
+  'archived': 'Conversation latérale archivée. ',
+  'stoppedAndArchived': 'Conversation latérale arrêtée et archivée. ',
+  'archive.undo': 'Annuler',
+  'archiveFailed': "Impossible d'archiver la conversation latérale. Réessayez plus tard.",
+  'unarchiveFailed': 'Impossible de restaurer la conversation latérale. Réessayez plus tard.',
+  'archive.confirm.title': 'Arrêter et archiver cette conversation latérale ?',
+  'archive.confirm.desc': "« {title} » a encore du travail en cours. L'archivage l'arrête d'abord ; seule l'action Annuler de la notification d'archivage restaure une conversation latérale, et le travail arrêté ne reprendra pas de lui-même.",
+  'archive.confirm.activity': 'Travail qui sera arrêté',
+  'archive.confirm.turn': 'Le tour en cours',
+  'archive.confirm.subagents.one': '{n} sous-agent en cours : {names}',
+  'archive.confirm.subagents.other': '{n} sous-agents en cours : {names}',
+  'archive.confirm.jobs.one': '{n} tâche en arrière-plan : {names}',
+  'archive.confirm.jobs.other': '{n} tâches en arrière-plan : {names}',
+  'archive.confirm.schedules.one': '{n} rappel programmé : {names}',
+  'archive.confirm.schedules.other': '{n} rappels programmés : {names}',
+  'archive.confirm.other.one': '{n} autre élément de travail ({kind})',
+  'archive.confirm.other.other': '{n} autres éléments de travail ({kind})',
+  'archive.confirm.listSeparator': ', ',
+  'archive.confirm.action': 'Arrêter et archiver',
+  'archive.confirm.pending': 'Arrêt et archivage…',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    [NS]: keyof typeof zh
+    [NS]: keyof typeof en
   }
 }

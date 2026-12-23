@@ -111,8 +111,8 @@ it('keeps the automation page on screen with its text fields at the touch step',
         instruction: '16px',
       })
       const detail = phonePanel.getByRole('complementary', { name: 'Task details', exact: true })
-      await expectEditorAlignment(detail.getByRole('textbox', { name: 'Automation task name', exact: true }))
-      await detail.getByRole('textbox', { name: 'Automation task name', exact: true }).fill('未保存的手机草稿')
+      await expectEditorAlignment(detail.getByRole('textbox', { name: 'Name', exact: true }))
+      await detail.getByRole('textbox', { name: 'Name', exact: true }).fill('未保存的手机草稿')
       const task = (await scaffold.ctx.schedule.catalog()).find(item => item.title === PHONE_TASK_TITLE)
       if (task === undefined) throw new Error('phone task was not retained')
       await scaffold.ctx.schedule.edit({ id: task.id, action: 'update', expectedUpdatedAt: task.updatedAt ?? null,
@@ -128,7 +128,7 @@ it('keeps the automation page on screen with its text fields at the touch step',
       expect(recoveryBox!.y + recoveryBox!.height).toBeLessThanOrEqual(844)
       const [noticeBox, messageBox, nameBox] = await Promise.all([
         detail.getByRole('alert').locator('..').boundingBox(), detail.getByRole('alert').boundingBox(),
-        detail.getByRole('textbox', { name: 'Automation task name', exact: true }).locator('..').boundingBox(),
+        detail.getByRole('textbox', { name: 'Name', exact: true }).locator('..').boundingBox(),
       ])
       expect(noticeBox).not.toBeNull()
       expect(messageBox).not.toBeNull()
@@ -139,17 +139,17 @@ it('keeps the automation page on screen with its text fields at the touch step',
       expect(recoveryBox!.x + recoveryBox!.width).toBeLessThanOrEqual(noticeBox!.x + noticeBox!.width)
       expect(await detail.getByRole('button', { name: 'Save changes', exact: true }).isDisabled()).toBe(true)
       await recovery.click()
-      expect(await detail.getByRole('textbox', { name: 'Automation task name', exact: true }).inputValue()).toBe('未保存的手机草稿')
-      expect(await detail.getByRole('textbox', { name: 'Automation task instruction', exact: true }).inputValue()).toBe('其他窗口的最新内容')
+      expect(await detail.getByRole('textbox', { name: 'Name', exact: true }).inputValue()).toBe('未保存的手机草稿')
+      expect(await detail.getByRole('textbox', { name: 'Content', exact: true }).inputValue()).toBe('其他窗口的最新内容')
       expect((await viewFacts(phonePage)).documentWidth).toBe(PHONE_PAGE_WIDTH)
       expect(await scaffold.ctx.schedule.view({ id: task.id })).toMatchObject({ title: PHONE_TASK_TITLE })
       await detail.getByRole('button', { name: 'Discard', exact: true }).click()
       await phonePanel.getByRole('button', { name: 'Close details', exact: true }).click()
       await phonePanel.getByRole('button', { name: 'Choose a creation method', exact: true }).click()
       await phonePage.getByRole('menuitem', { name: 'Create manually', exact: true }).click()
-      const creation = phonePanel.getByRole('complementary', { name: 'Create manually', exact: true })
+      const creation = phonePanel.getByRole('complementary', { name: 'New automation task', exact: true })
       await creation.waitFor()
-      await expectEditorAlignment(creation.getByRole('textbox', { name: 'Automation task name', exact: true }))
+      await expectEditorAlignment(creation.getByRole('textbox', { name: 'Name', exact: true }))
       await expect.poll(() => viewFacts(phonePage)).toEqual({
         width: PHONE_PAGE_WIDTH,
         documentWidth: PHONE_PAGE_WIDTH,
@@ -158,7 +158,7 @@ it('keeps the automation page on screen with its text fields at the touch step',
         search: '16px',
         instruction: '16px',
       })
-      for (const name of ['Discard', 'Create']) {
+      for (const name of ['Cancel', 'Create']) {
         const button = creation.getByRole('button', { name, exact: true })
         await button.scrollIntoViewIfNeeded()
         const box = await button.boundingBox()
@@ -168,7 +168,7 @@ it('keeps the automation page on screen with its text fields at the touch step',
         expect(box!.y).toBeGreaterThanOrEqual(0)
         expect(box!.y + box!.height).toBeLessThanOrEqual(844)
       }
-      await creation.getByRole('button', { name: 'Discard', exact: true }).click()
+      await creation.getByRole('button', { name: 'Cancel', exact: true }).click()
       expect(await phonePanel.getByRole('complementary').count()).toBe(0)
       await phone.close()
 
@@ -211,12 +211,12 @@ it('keeps the automation page on screen with its text fields at the touch step',
 
 it.each([
   { locale: 'en-US', tasks: 'Automation tasks', sidebar: 'Collapse sidebar', openSidebar: 'Open sidebar', close: 'Close details',
-    methods: 'Choose a creation method', manual: 'Create manually', title: 'Automation task name', discard: 'Discard',
-    instruction: 'Automation task instruction', create: 'Create',
+    methods: 'Choose a creation method', manual: 'Create manually', title: 'Name', discard: 'Discard', cancel: 'Cancel',
+    instruction: 'Instruction', create: 'Create',
     repeat: /^Repeat /, frequencies: ['Every month', 'Weekly', 'Once'] },
   { locale: 'fr-FR', tasks: "Tâches d'automatisation", sidebar: 'Réduire la barre latérale', openSidebar: 'Ouvrir la barre latérale', close: 'Fermer les détails',
-    methods: 'Choisir le mode de création', manual: 'Créer manuellement', title: "Nom de la tâche d'automatisation", discard: 'Abandonner',
-    instruction: "Instruction de tâche d'automatisation", create: 'Créer',
+    methods: 'Choisir le mode de création', manual: 'Créer manuellement', title: 'Nom', discard: 'Abandonner', cancel: 'Annuler',
+    instruction: 'Instruction', create: 'Créer',
     repeat: /^Répéter /, frequencies: ['Tous les mois', 'Hebdomadaire', 'Une fois'] },
 ] as const)('keeps both editor modes inside a narrow pane with the sidebar open ($locale)', async (copy) => {
   const scaffold = await launchWebScaffold()
@@ -254,7 +254,7 @@ it.each([
         expect(await editor.getByRole('button', { name: copy.create, exact: true }).isDisabled()).toBe(true)
       }
       await title.fill('Retained draft through resizing')
-      await editor.getByRole('button', { name: copy.discard, exact: true }).waitFor()
+      await editor.getByRole('button', { name: mode === 'create' ? copy.cancel : copy.discard, exact: true }).waitFor()
       for (const width of [1280, 1100, 1024, 900, 800]) {
         await title.focus()
         await page.setViewportSize({ width, height: 844 })

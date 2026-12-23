@@ -22,7 +22,7 @@
 /* Phone tier: the control clips instead of wrapping below the text at this
    width, so drop to a stacked row. */
 @media (max-width: 599px) {
-  .row {
+  .row:not(.stacked) {
     flex-wrap: wrap;
   }
 

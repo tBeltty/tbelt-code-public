@@ -22,6 +22,9 @@
     },
     {
       "path": "../../guard/permission-rules"
+    },
+    {
+      "path": "../../util/error"
     }
   ]
 }

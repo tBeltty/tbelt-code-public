@@ -47,6 +47,9 @@
       "path": "../../api/terminal-controller/tsconfig.client.json"
     },
     {
+      "path": "../ui-conversation/tsconfig.client.json"
+    },
+    {
       "path": "../ui-layout"
     },
     {

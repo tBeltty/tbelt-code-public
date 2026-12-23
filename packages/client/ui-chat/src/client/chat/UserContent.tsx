@@ -1,9 +1,7 @@
 /** Reusable user contents inside a caller-owned message row. */
-import { Fragment } from 'react'
+import { Fragment, useCallback } from 'react'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { SentQuoteChip } from '../quote/QuoteChip.tsx'
-import { splitQuotedMessage } from '../quote/quotes.ts'
 import css from './MessageItem.module.css'
 
 const EMPTY_LABELS: readonly string[] = []
@@ -18,9 +16,8 @@ export function UserContent({ content, loadImage, facts, interactive = false, el
 FactoryComponentPropsOf<'conversation.chat.user.content'>) {
   const { text, attachments, extraBlocks, referenceLabels = EMPTY_LABELS } = content
   const compactImages = attachments.length > 1
-  const truncated = (total: number): string => t('json.truncated', { total })
+  const truncated = useCallback((total: number): string => t('json.truncated', { total }), [t])
   const showBubble = text !== '' || extraBlocks.length > 0
-  const { quotes, body } = splitQuotedMessage(text)
   return (
     <div className={css.userStack}>
       {attachments.length > 0 && (
@@ -48,8 +45,7 @@ FactoryComponentPropsOf<'conversation.chat.user.content'>) {
         </div>
       )}
       {showBubble && <UserMessageBubble data-message-bubble="" data-text-interaction-source="">
-        {quotes.map((quote, index) => <SentQuoteChip key={index} text={quote} />)}
-        {renderFactorySlot('conversation.user.text', { text: body, facts, interactive, ellipsis })}
+        {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
         {extraBlocks.map((block, index) => (
           <JsonBlock key={index} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />
         ))}

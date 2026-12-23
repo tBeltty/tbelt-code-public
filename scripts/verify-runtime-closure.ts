@@ -34,6 +34,8 @@ const AGENT_PRESET_GLOB = 'packages/bundle/web-app/presets/*.patch.yml'
 
 export interface RuntimeClosureResult {
   failures: string[]
+  /** Chains to workspace packages reached only through another package's dependencies, absent from the runtime manifest. */
+  undeclaredPackages: string[]
   presetCount: number
   workspacePackageCount: number
 }
@@ -43,7 +45,7 @@ export interface RuntimeClosureResult {
  * @param root repository root containing the runtime manifest and shipped presets.
  * @param manifestPath runtime manifest path relative to {@link root}.
  * @param includePresets whether this carrier includes the shipped application presets.
- * @returns the discovered preset count, reachable workspace package count, and violations.
+ * @returns the discovered preset count, reachable workspace package count, violations, and undeclared packages.
  */
 export async function verifyRuntimeClosure(
   root: string,
@@ -95,6 +97,9 @@ export async function verifyRuntimeClosure(
 
   return {
     failures,
+    undeclaredPackages: queue
+      .filter(name => !Object.hasOwn(runtimeDependencies, name))
+      .map(name => formatChain(runtimeName, name, parents)),
     presetCount: (await Promise.all(presetPaths.map(async path => presetDefinitions(loadCordisYaml(await readFile(resolve(root, path), 'utf8'))).length))).reduce((a, b) => a + b, 0),
     workspacePackageCount: queue.length,
   }

@@ -1,13 +1,12 @@
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import * as HostPlugin from '../src/index.ts'
 import { liveConfig, omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
 import { plainConfig } from '../../../settings/settings/src/schema.ts'
-import {
-  DEFAULT_BUSY_ENTER_BEHAVIOR, DEFAULT_PASTE_TO_FILE_CHARS,
-} from '@deepseek-ai/dsh-client-ui-conversation'
+import { DEFAULT_BUSY_ENTER_BEHAVIOR, DEFAULT_PASTE_TO_FILE_CHARS } from '../src/submission-settings.ts'
 
 
 describe('ui-conversation host', () => {
@@ -15,6 +14,7 @@ describe('ui-conversation host', () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     const configuration = await liveConfig(ctx, HostPlugin)
     const { fiber } = configuration
@@ -37,6 +37,7 @@ describe('ui-conversation host', () => {
 it('keeps its own instance off the generated Settings pages', () => omitsGeneratedPage(async (ctx) => {
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   return ctx.plugin(HostPlugin)
 }))

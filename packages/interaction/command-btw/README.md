@@ -49,7 +49,7 @@ Each question sees the main conversation as it stands, including the turn in pro
 | `maxVerbatimChars` | `3000` | Longest exchange delivered word for word |
 | `maxSummaryTokens` | `600` | Token cap for a condensed delivery |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-command-btw) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Asking from your own UI
 

@@ -85,7 +85,7 @@ export class DeepSeekHarness implements AsyncDisposable {
         try {
           await this.clientInstance.close()
         } catch (cleanupError: unknown) {
-          throw new AggregateError(
+          throw /* plain-error: start() documents an AggregateError that keeps both causes for SDK callers. */ new AggregateError(
             [error, cleanupError],
             'tBelt Code initialization and cleanup failed',
           )

@@ -73,7 +73,7 @@ export function isQuoteShortcut(event: KeyboardEvent, mac: boolean): boolean {
  * @returns the positioned action or comment box, or null without a quotable selection.
  */
 export function QuoteSelectionAction({ container, quote, shortcut, t }: {
-  container: RefObject<HTMLElement>
+  container: RefObject<HTMLElement | null>
   quote: ChatViewSlotProps['quote']
   shortcut: QuoteShortcut | undefined
   t: ChatViewSlotProps['t']
@@ -143,10 +143,13 @@ export function QuoteSelectionAction({ container, quote, shortcut, t }: {
       document.removeEventListener('keydown', onKeyDown, true)
     }
   }, [compose, read, refresh, shortcut, visible])
+  const confirmComposing = useCallback((comment: string): void => {
+    if (composing !== undefined) commit(composing.text, comment)
+  }, [commit, composing])
 
   if (composing !== undefined) {
     return <QuoteCommentBox text={composing.text} top={composing.top} left={composing.left}
-      confirm={(comment) => { commit(composing.text, comment) }} cancel={cancelComposing} t={t} />
+      confirm={confirmComposing} cancel={cancelComposing} t={t} />
   }
   if (current === undefined) return null
   return (

@@ -653,6 +653,33 @@ syncBuiltinESMExports()
     expect(git(fixture, fixture.linked, ['config', '--worktree', '--get', 'core.hooksPath'])).toBe('linked-custom-hooks')
   })
 
+  it('leaves a global hooks dispatcher alone when the user declares that it runs Lefthook', async () => {
+    const fixture = createFixture()
+    const globalHooks = join(fixture.container, 'global-hooks')
+    const globalHook = join(globalHooks, 'pre-commit')
+    write(globalHook, '#!/bin/sh\n# global dispatcher\n', 0o755)
+    const globalConfig = fixture.env.GIT_CONFIG_GLOBAL
+    if (globalConfig === undefined) throw new Error('fixture global config path is missing')
+    git(fixture, fixture.main, ['config', '--file', globalConfig, 'core.hooksPath', globalHooks])
+
+    const refused = await runInstaller(fixture, fixture.main)
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toContain('refusing to replace user-owned core.hooksPath')
+
+    git(fixture, fixture.main, ['config', '--file', globalConfig, 'tbelt.lefthookViaGlobalHooks', 'true'])
+    const delegated = await runInstaller(fixture, fixture.main)
+    expect(delegated.status, delegated.stderr).toBe(0)
+    expect(delegated.stdout).toContain('nothing to install')
+    expect(git(fixture, fixture.main, ['config', '--get', 'core.hooksPath'])).toBe(globalHooks)
+    expect(readFileSync(globalHook, 'utf8')).toBe('#!/bin/sh\n# global dispatcher\n')
+    expect(existsSync(join(gitDirectory(fixture, fixture.main), 'dsh-hooks'))).toBe(false)
+
+    // A repository-local path is still the repository's own and is not covered by the global declaration.
+    git(fixture, fixture.main, ['config', 'core.hooksPath', 'custom-hooks'])
+    const localPath = await runInstaller(fixture, fixture.main)
+    expect(localPath.status).toBe(1)
+  })
+
   it('does not trust an ownership marker outside a registered worktree hook path', async () => {
     const fixture = createFixture()
     const mainInstall = await runInstaller(fixture, fixture.main)

@@ -8,6 +8,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { runInThisContext } from 'node:vm'
+import { TerminalClientError } from './error.ts'
 
 /** The exports object a bundle factory returns: a Cordis plugin module. */
 export type BundleExports = Record<string, unknown>
@@ -57,7 +58,7 @@ export class NodeModuleTable {
     const source = readFileSync(file, 'utf8')
     const wrapper = runInThisContext(`(function (window) {\n${source}\n})`, { filename: file }) as (window: unknown) => void
     wrapper({ __ModuleLoader__: { load: (registration: Registration) => { this.#register(registration, file) } } })
-    if (this.#factories.size === before) throw new Error(`terminal client: ${file} registered no client bundle`)
+    if (this.#factories.size === before) throw new TerminalClientError(`terminal client: ${file} registered no client bundle`, 'TERMINAL_CLIENT_BUNDLE_INVALID')
   }
 
   /**
@@ -72,10 +73,10 @@ export class NodeModuleTable {
 
   #register(registration: Registration, file: string): void {
     if (registration.chunk !== undefined) {
-      throw new Error(`terminal client: ${file} loads a package-local chunk, which this module table does not serve`)
+      throw new TerminalClientError(`terminal client: ${file} loads a package-local chunk, which this module table does not serve`, 'TERMINAL_CLIENT_BUNDLE_INVALID')
     }
     const id = packageOf(registration.id)
-    if (this.#factories.has(id)) throw new Error(`terminal client: ${id} was registered twice`)
+    if (this.#factories.has(id)) throw new TerminalClientError(`terminal client: ${id} was registered twice`, 'TERMINAL_CLIENT_BUNDLE_INVALID')
     this.#factories.set(id, registration.factory)
   }
 
@@ -86,9 +87,9 @@ export class NodeModuleTable {
     if (loaded !== undefined) return loaded
     const factory = this.#factories.get(id)
     if (factory === undefined) {
-      throw new Error(`terminal client: a client bundle requires "${specifier}", which the module table neither holds nor has loaded`)
+      throw new TerminalClientError(`terminal client: a client bundle requires "${specifier}", which the module table neither holds nor has loaded`, 'TERMINAL_CLIENT_BUNDLE_NOT_FOUND')
     }
-    if (this.#materializing.has(id)) throw new Error(`terminal client: ${id} requires itself through a cycle`)
+    if (this.#materializing.has(id)) throw new TerminalClientError(`terminal client: ${id} requires itself through a cycle`, 'TERMINAL_CLIENT_BUNDLE_INVALID')
     this.#materializing.add(id)
     try {
       const require: BundleRequire = Object.assign(

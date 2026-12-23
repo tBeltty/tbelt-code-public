@@ -33,7 +33,7 @@ The service keeps process lifetime across consumer reloads; consumers own what a
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Subprocess subsystem — spawn specs, output readers, outcomes, and the managed `DSH_*` environment.
+- [Subprocess subsystem](../../docs/subsystems/subprocess.md) — spawn specs, output readers, outcomes, and the managed `DSH_*` environment.
 - Subprocess seam Decision Record — why the process half of the bash executors became its own seam.
 
 -----

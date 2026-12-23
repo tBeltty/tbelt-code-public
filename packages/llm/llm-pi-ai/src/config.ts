@@ -1,27 +1,17 @@
 /**
- * Configuration schema and provider-profile validation for the pi-ai adapter.
- * Profiles are a dict keyed by provider route, so the composition base and a
- * user-settings layer merge per provider and the route set is structural.
- * A provider row configures one more route with the same profile fields,
- * written flat beside its route key.
- *
- * A route key is not required to name an installed pi-ai provider. When it does,
- * that provider's endpoint, protocol, display name, and model catalog are the
- * profile's defaults and the profile overrides them field by field; when it does
- * not, the profile is the whole provider declaration. Stored reads retain
- * catalog diagnostics beside serviceable models; writes validate every changed
- * provider before persistence. Self-contained profile constraints apply to both.
- *
+ * Validates dictionary and standalone provider profiles. Installed routes inherit catalog defaults. Keep
+ * usable models alongside diagnostics on read, but validate every changed profile before saving.
+ * @see [Configure provider routes](../README.md#configure-provider-routes)
  * @module dsh-llm-pi-ai/config
  */
 import type { Volatile } from '@deepseek-ai/cordis'
 
-import type { CacheRetention, ChatTemplateKwargValue, ModelThinkingLevel, Provider, ThinkingBudgets, Transport } from '@earendil-works/pi-ai'
+import type { CacheRetention, ModelThinkingLevel, Provider, ThinkingBudgets, Transport } from '@earendil-works/pi-ai'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
-import { resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
+import { HarnessError, resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
 import type { ModelMetadataLookup } from './metadata.ts'
 import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
@@ -31,12 +21,14 @@ import {
   MAX_TOKENS_FIELDS,
   MODALITIES,
   PiAiCatalogError,
+  PROMPT_CACHE_KEY_MODES,
   resolveRouteModels,
   SUPPORTED_THINKING_FORMATS,
   THINKING_LEVELS,
   THINKING_TOKEN_BUDGET_FIELDS,
 } from './catalog.ts'
 import type {
+  PiAiChatTemplateKwarg,
   PiAiCompatProfile,
   PiAiModality,
   PiAiModelOverride,
@@ -71,8 +63,12 @@ export const DEFAULT_MAX_REQUEST_IMAGES = 50
 export const DEFAULT_IMAGE_OFFLOAD_COUNT_QUANTUM = 10
 /** Number of equal image allocations used to derive the default hard per-image byte limit. */
 export const DEFAULT_REQUEST_IMAGE_BUDGET_COUNT = 20
-/** Default total-pixel budget preserves the complete 2048px normalized attachment. */
+/** Matches the attachment normalizer's default total-pixel budget of 2048 × 2048 pixels. */
 export const DEFAULT_REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
+/** Maximum image width in pixels when neither the route nor the catalog specifies it. */
+export const DEFAULT_REQUEST_IMAGE_MAX_WIDTH = 2000
+/** Maximum image height in pixels when neither the route nor the catalog specifies it. */
+export const DEFAULT_REQUEST_IMAGE_MAX_HEIGHT = 2000
 /** Fallback hard per-image byte cap when the catalog declares none, before sharing the aggregate budget. */
 export const DEFAULT_REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
 
@@ -202,7 +198,7 @@ export interface PiAiProviderProfile {
   requestImageBudgetCount?: number
   /** Total-pixel budget for each deterministic inline request version. */
   requestImagePixelBudget?: number
-  /** Maximum width and height for each request image; omission uses the selected pi-ai model's resize limits. */
+  /** Sets both request image limits in pixels. Omission uses the catalog width and height, defaulting each missing limit to 2000. */
   requestImageMaxDimension?: number
   /**
    * Hard per-image encoded-byte cap overriding the selected model's base64 budget.
@@ -311,14 +307,14 @@ const thinkingBudgets = z.object({
  * thinking state, which makes a template-driven gateway configurable without
  * restating its template.
  */
-const chatTemplateKwarg: z<ChatTemplateKwargValue> = z.union([
+const chatTemplateKwarg: z<PiAiChatTemplateKwarg> = z.union([
   z.string(),
   z.number(),
   z.boolean(),
   z.const(null),
   z.object({
     $var: z.union(CHAT_TEMPLATE_VARS).required(),
-    omitWhenOff: z.union([z.boolean(), z.const(undefined)]),
+    omitWhenOff: z.boolean(),
   }),
 ])
 
@@ -331,6 +327,8 @@ const compatProfile: z<PiAiCompatProfile> = z.object({
   maxTokensField: z.union(MAX_TOKENS_FIELDS),
   requiresToolResultName: z.boolean(),
   requiresAssistantAfterToolResult: z.boolean(),
+  requiresNonNullAssistantContent: z.boolean(),
+  requiresToolsWithToolHistory: z.boolean(),
   requiresThinkingAsText: z.boolean(),
   requiresReasoningContentOnAssistantMessages: z.boolean(),
   thinkingFormat: z.union(SUPPORTED_THINKING_FORMATS),
@@ -342,6 +340,7 @@ const compatProfile: z<PiAiCompatProfile> = z.object({
   supportsMaxOutputTokens: z.boolean(),
   supportsStrictMode: z.boolean(),
   cacheControlFormat: z.union(CACHE_CONTROL_FORMATS),
+  promptCacheKeyMode: z.union(PROMPT_CACHE_KEY_MODES),
   supportsLongCacheRetention: z.boolean(),
   supportsEagerToolInputStreaming: z.boolean(),
   supportsCacheControlOnTools: z.boolean(),
@@ -349,6 +348,9 @@ const compatProfile: z<PiAiCompatProfile> = z.object({
   forceAdaptiveThinking: z.boolean(),
   allowEmptySignature: z.boolean(),
   supportsStrictTools: z.boolean(),
+  supportsMessageThreads: z.boolean(),
+  supportsMidConvoSystemMessages: z.boolean(),
+  supportsMidConvoToolChanges: z.boolean(),
 })
 
 /**
@@ -430,6 +432,9 @@ const profile = z.object({
 /** Default hours between metadata refreshes. */
 export const DEFAULT_METADATA_REFRESH_HOURS = 24
 
+/** Failure class of a `modelMetadata` setting that names no usable source. */
+const INVALID_METADATA_CONFIG = 'LLM_PI_AI_INVALID_METADATA_CONFIG'
+
 const modelMetadataConfig: z<ModelMetadataConfig> = z.object({
   enabled: z.boolean().default(false),
   url: z.string(),
@@ -459,17 +464,17 @@ export interface ModelMetadataSource {
 export function resolveMetadataSource(config: ModelMetadataConfig | undefined): ModelMetadataSource | undefined {
   if (config?.enabled !== true) return undefined
   if (config.url === undefined || config.url.length === 0) {
-    throw new Error('llm-pi-ai: modelMetadata.enabled needs modelMetadata.url; no metadata source is built in')
+    throw new HarnessError('llm-pi-ai: modelMetadata.enabled needs modelMetadata.url; no metadata source is built in', INVALID_METADATA_CONFIG)
   }
   let url: URL
   try {
     url = new URL(config.url)
   } catch {
-    throw new Error(`llm-pi-ai: modelMetadata.url "${config.url}" is not a valid URL`)
+    throw new HarnessError('llm-pi-ai: modelMetadata.url is not a valid URL', INVALID_METADATA_CONFIG)
   }
   const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
-    throw new Error('llm-pi-ai: modelMetadata.url must use https (http only for localhost)')
+    throw new HarnessError('llm-pi-ai: modelMetadata.url must use https (http only for localhost)', INVALID_METADATA_CONFIG)
   }
   return { url: url.href, intervalHours: config.refreshIntervalHours ?? DEFAULT_METADATA_REFRESH_HOURS }
 }

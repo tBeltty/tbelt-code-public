@@ -9,6 +9,7 @@ import {
   BRACKETED_PASTE_OFF, BRACKETED_PASTE_ON, chooseSession, createStyle, resolveCopyLocale, setCopyLocale, t,
 } from '@deepseek-ai/dsh-terminal-views'
 import type { ImageProtocol, OpenCandidate } from '@deepseek-ai/dsh-terminal-views'
+import { TerminalClientError } from './error.ts'
 import type { TerminalFiles } from './files.ts'
 import { loadSavedLanguage } from './config/language.ts'
 import type { HostTitleSettings } from './host-title.ts'
@@ -66,7 +67,7 @@ export interface RunnerRequest {
 /** A running terminal conversation. */
 export interface TerminalRun {
   /** Restore the terminal and stop following the session; safe to call twice. */
-  stop(): void
+  readonly stop: () => void
 }
 
 /** Default width when standard output reports none. */
@@ -135,7 +136,7 @@ export async function runTerminal(
   const { stdin, stdout } = env
   setCopyLocale(resolveCopyLocale(undefined, env.languageEnvironment))
   if (stdin.isTTY !== true || stdout.isTTY !== true || stdin.setRawMode === undefined) {
-    throw new Error(t('error.notTty'))
+    throw new TerminalClientError(t('error.notTty'), 'TERMINAL_CLIENT_NOT_INTERACTIVE')
   }
   const setRawMode = stdin.setRawMode.bind(stdin)
   setCopyLocale(resolveCopyLocale(await loadSavedLanguage(services.remote), env.languageEnvironment))
@@ -144,7 +145,7 @@ export async function runTerminal(
     { resume: request.resume, continueLatest: request.continueLatest, cwd: env.cwd },
     candidates(list),
   )
-  if (choice.kind === 'error') throw new Error(choice.message)
+  if (choice.kind === 'error') throw new TerminalClientError(choice.message, 'TERMINAL_CLIENT_SESSION_NOT_FOUND')
 
   let mounted: Mounted | undefined
   let stopped = false

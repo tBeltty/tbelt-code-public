@@ -11,8 +11,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import WorktreeService from '@deepseek-ai/dsh-worktree'
@@ -51,6 +52,8 @@ describe('real Loader composition', () => {
     ].join('\n'))
     context = new Context()
     context.baseUrl = `${pathToFileURL(root).href}/`
+    // The projection row injects `sessionData`, which a deployment's session data provider supplies.
+    await context.plugin(MemorySessionDataService)
     await context.plugin(Loader)
     context.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
@@ -77,9 +80,14 @@ describe('real Loader composition', () => {
     expect(created.path).toBe(join(repo, 'trees', 'composed'))
     expect(created.branch).toBe('wt/composed')
     const id = SessionId('composed')
-    const session = Session.create(id, undefined, { version: SESSION_FORMAT_VERSION, id, createdAt: 0, isSeeded: false, cwd: created.path })
+    const fixture = new Context()
+    await fixture.plugin(MemorySessionDataService)
+    const session = await createUnpublishedSession(fixture, {
+      id, header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0, isSeeded: false, cwd: created.path },
+    })
     expect(context.sandboxPolicy.resolve({ session }).extraWritableRoots).toEqual([
       join(repo, '.git', 'worktrees', 'composed'), join(repo, '.git', 'objects'), join(repo, '.git', 'refs'), join(repo, '.git', 'logs'),
     ])
+    await fixture.fiber.dispose()
   })
 })

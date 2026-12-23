@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git worktrees",
+    "description": "Give each session its own Git worktree, with shared and copied paths and setup commands."
+  }
+}

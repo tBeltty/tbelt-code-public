@@ -25,6 +25,7 @@ const QUEUE = {
 /** Files, references and skills. */
 const FILES = {
   'attach.uploadFailed': 'Could not upload {name}: {message}',
+  'attach.returnFailed': 'Could not bring back the attachments of your message: {message}',
   'reference.title': 'Reference',
   'reference.file': 'file',
   'reference.directory': 'directory',

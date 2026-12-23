@@ -7,7 +7,7 @@ let ctx: Context
 let signals: DesktopAgentSignal[]
 
 function agent(id: string, origin?: 'subagent'): Agent {
-  return { id, session: { header: { origin } } } as unknown as Agent
+  return { id, session: { header: { origin } } } as Agent
 }
 
 beforeEach(() => {

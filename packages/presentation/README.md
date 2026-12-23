@@ -7,7 +7,7 @@ kind: "package-group"
 
 ## Summary
 
-The `presentation/` group holds the conversions from Session records and tool arguments to display facts that the GUI and the terminal client must show identically: tool call titles, one-line summaries, lifecycle states, flattened results, per-tool cards, approval prompts, plans and provider setup. Every package is pure, with no DOM, React, Cordis service or I/O, so a Node terminal process loads it without booting any `packages/client/ui-*` plugin. The GUI packages consume these presenters and add only drawing; locale keys, never translated text, cross the package boundary. The surface parity manifest names the presenter that each capability shares.
+The `presentation/` group holds the conversions from Session records and tool arguments to display facts that the GUI and the terminal client must show identically: tool call titles, one-line summaries, lifecycle states, flattened results, per-tool cards, approval prompts, plans and provider setup. Every package is pure, with no DOM, React, Cordis service or I/O, so a Node terminal process loads it without booting any `packages/client/ui-*` plugin. The GUI packages consume these presenters and add only drawing; locale keys, never translated text, cross the package boundary. The [surface parity manifest](../../docs/product/surface-parity-manifest.yml) names the presenter that each capability shares.
 
 ## Table of Contents
 
@@ -34,8 +34,9 @@ The `presentation/` group holds the conversions from Session records and tool ar
 ## Related documentation
 
 - [Root package map](../README.md) — where `presentation/` sits among all package groups.
+- [Tools subsystem](../../docs/subsystems/tools.md), [Approval subsystem](../../docs/subsystems/approval.md) and [Plan subsystem](../../docs/subsystems/plan.md) — the records these presenters convert.
 - Terminal client transport note — why presenters leave the `ui-*` packages.
-- Adding a package cookbook — how a new presenter lands in this group.
+- [Adding a package cookbook](../../docs/cookbook/adding-a-package.md) — how a new presenter lands in this group.
 
 <a id="dev-note"></a>
 ## Dev Note

@@ -12,6 +12,7 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
 import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import './control-row-dom.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
@@ -484,11 +485,11 @@ describe('composer placeholder visibility', () => {
     second.view.rerender(<InputBar {...second.props} sessionId={'s2' as SessionId} />)
 
     expect(first.view.getByRole('textbox', { name: 'Review @ files' })).toBe(first.textarea)
-    expect(second.view.getByRole('textbox', { name: zh['placeholder.plan'] })).toBe(second.textarea)
+    expect(second.view.getByRole('textbox', { name: es['placeholder.plan'] })).toBe(second.textarea)
     expect(first.view.container.querySelector('[data-composer-placeholder] kbd')?.textContent).toBe('@')
     writeDraft(first.shell, 'My draft')
     expect(first.view.container.querySelector('[data-composer-placeholder]')).toBeNull()
-    expect(within(first.view.container).getByRole('textbox', { name: zh['placeholder.plan'] })).toBe(first.textarea)
+    expect(within(first.view.container).getByRole('textbox', { name: es['placeholder.plan'] })).toBe(first.textarea)
     writeDraft(first.shell, '')
     expect(first.view.getByRole('textbox', { name: 'Review @ files' })).toBe(first.textarea)
   })
@@ -507,16 +508,16 @@ describe('composer placeholder visibility', () => {
   it.each([
     {
       state: 'Workspace picker',
-      options: { inert: true, onRequestWorkspace: () => {}, placeholder: zh['placeholder.workspace'] },
-      text: zh['placeholder.workspace'], name: zh['hero.chooseWorkspace'],
+      options: { inert: true, onRequestWorkspace: () => {}, placeholder: es['placeholder.workspace'] },
+      text: es['placeholder.workspace'], name: es['hero.chooseWorkspace'],
     },
     {
       state: 'composer block',
       options: { blocked: { reason: 'Select a model' }, placeholder: 'Select a model' },
       text: 'Select a model',
     },
-    { state: 'unavailable Session', options: { disabled: true }, text: zh['placeholder.unavailable'] },
-    { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: zh['placeholder.steerQueue'] },
+    { state: 'unavailable Session', options: { disabled: true }, text: es['placeholder.unavailable'] },
+    { state: 'queued messages', options: { running: true, queue: [row('pending')] }, text: es['placeholder.steerQueue'] },
   ])('keeps the $state guidance when a plugin supplies a hint', ({ options, text, name }) => {
     const { view, textarea } = bench({ ...options, renderSlotChain: reviewHint })
     expect(view.container.querySelector('[data-composer-placeholder]')?.textContent).toBe(text)
@@ -572,11 +573,11 @@ describe('long pasted text', () => {
   }
 
   it('becomes a named text file attachment above the threshold', () => {
-    const addFiles = vi.fn(() => null)
+    const addFiles = vi.fn((_files: readonly File[]) => null)
     const { textarea, shell } = bench({ addFiles, pasteToFileChars: 20 })
     pasteText(textarea, longText)
     expect(addFiles).toHaveBeenCalledTimes(1)
-    const [files] = addFiles.mock.calls[0] as unknown as [File[]]
+    const [files] = addFiles.mock.calls[0]!
     expect(files).toHaveLength(1)
     expect(files[0]!.name).toMatch(/^pasted-text-\d+\.md$/)
     expect(shell.snapshot.draft).toBe('')
@@ -620,9 +621,12 @@ describe('long pasted text', () => {
     expect(view.removeAttachment).toHaveBeenCalledWith(id)
   })
 
-  it('ignores reinsertion for a plain file attachment', () => {
+  it.each([
+    ['a plain file', new File(['a'], 'a.txt')],
+    ['a file the Host stores', { name: 'a.txt', size: 1, stored: { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), name: 'a.txt', bytes: 1 } }],
+  ])('ignores reinsertion for %s', (_name, file) => {
     const id = 'plain-1' as DraftAttachmentId
-    const view = bench({ attachments: [{ kind: 'file', id, file: new File(['a'], 'a.txt') }] })
+    const view = bench({ attachments: [{ kind: 'file', id, file }] })
     const owner = attachmentOwner(view.slotCalls)
     expect(owner.pastedPreview(id)).toBeUndefined()
     owner.onReinsertPastedText(id)

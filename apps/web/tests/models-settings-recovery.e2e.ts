@@ -12,8 +12,9 @@ import {
 import { openSettings, saveFailureShot, EN_BROWSER_LOCALE } from './support.ts'
 
 const EXPECTED = fileURLToPath(new URL('./expected/models-settings-recovery/stored-error.expected.md', import.meta.url))
-const FAILURE = 'llm-pi-ai: provider "openrouter" model "111" needs an api; '
-  + 'the installed catalog does not describe it, so set the route\'s api to the wire protocol its endpoint speaks'
+const FAILURE = 'llm-pi-ai: provider "openrouter" cannot serve model "111"; the installed catalog does not list it, '
+  + 'and this provider\'s models use more than one API protocol, so its protocol cannot be inferred; add the model '
+  + 'through a custom model API instead'
 const CUSTOM_FAILURE = 'llm-pi-ai: provider "acme-gateway" model "custom-model" needs an api; '
   + 'the installed catalog does not describe it, so set the route\'s api to the wire protocol its endpoint speaks'
 

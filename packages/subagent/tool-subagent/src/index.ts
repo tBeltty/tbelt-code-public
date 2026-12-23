@@ -240,6 +240,7 @@ export function apply(ctx: Context, config: Config): void {
     const providerSource = config.modelDiscovery === true ? ' Use a provider id listed by `list_subagent_models`.' : ''
     const definition = defineTool({
       name: toolName,
+      host: 'independent',
       guidance: {
         section: DELEGATION_SECTION,
         order: 'TOOL_SUBAGENT',
@@ -248,7 +249,7 @@ export function apply(ctx: Context, config: Config): void {
       },
       description: wording.description
         + ' This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing.'
-        + (subagentProvider.prepareContinuable !== undefined
+        + (subagentProvider.continuable === true
           ? ' Use `send_message` to steer it while running or continue its conversation after it finishes.'
           : ' This backend does not accept follow-up messages.')
         + (modelSelectionEnabled && subagentProvider.inheritsParentContext
@@ -331,8 +332,9 @@ export function apply(ctx: Context, config: Config): void {
         const modelSelectionPolicy = routes === undefined ? undefined : { routes }
         if (declaredRoute !== undefined) {
           if (!subagentProvider.capabilities.agentOptions) {
-            throw new Error(
+            throw new SubagentError(
               `tool-subagent: agent preset "${agentPreset}" declares a model route, which provider "${subagentProvider.name}" cannot apply`,
+              'UNSUPPORTED_CAPABILITY',
             )
           }
           // A user's agent file authorizes its own route; the allowlist covers other declared routes.
@@ -344,13 +346,14 @@ export function apply(ctx: Context, config: Config): void {
           || declaredRoute !== undefined
           || settingsRoute !== undefined
         // Like an explicit route, the settings route clears configured and inherited effort so the model's default applies.
-        const configuredChildAgentOptions = declaredRoute !== undefined
-          ? presetRouteOptions(config.agentOptions, declaredRoute)
-          : settingsRoute !== undefined
-            ? { ...config.agentOptions, ...settingsRoute, reasoningEffort: undefined }
-            : requiresRoutePreflight && providerRouteDefaults !== undefined
-              ? { ...providerRouteDefaults, ...config.agentOptions }
-              : config.agentOptions
+        let configuredChildAgentOptions: Parameters<typeof requestedAgentOptions>[0] = config.agentOptions
+        if (declaredRoute !== undefined) {
+          configuredChildAgentOptions = presetRouteOptions(config.agentOptions, declaredRoute)
+        } else if (settingsRoute !== undefined) {
+          configuredChildAgentOptions = { ...config.agentOptions, ...settingsRoute, reasoningEffort: undefined }
+        } else if (requiresRoutePreflight && providerRouteDefaults !== undefined) {
+          configuredChildAgentOptions = { ...providerRouteDefaults, ...config.agentOptions }
+        }
         const requestedChildAgentOptions = requestedAgentOptions(
           configuredChildAgentOptions,
           modelRequest,
@@ -358,7 +361,7 @@ export function apply(ctx: Context, config: Config): void {
           modelSelectionPolicy,
           parentOptions,
         )
-        if (subagentProvider.prepareContinuable === undefined && requiresRoutePreflight) {
+        if (subagentProvider.continuable !== true && requiresRoutePreflight) {
           const llm = ctx.get('llm')
           if (llm === undefined) {
             throw new ToolContextUnavailableError('cannot resolve the selected child LLM route because the `llm` service is unavailable')

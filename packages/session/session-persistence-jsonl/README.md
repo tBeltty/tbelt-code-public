@@ -32,7 +32,7 @@ Choose this backend when consumers benefit from one artifact per session — nav
 ### Minimal configuration
 
 ```yaml
-- name: '@deepseek-ai/dsh-session'
+- name: '@deepseek-ai/dsh-session-store'
 - name: '@deepseek-ai/dsh-session-persistence-jsonl'
   config:
     root: /absolute/path/to/session-logs
@@ -46,11 +46,11 @@ Choose this backend when consumers benefit from one artifact per session — nav
 | `compression` | `'zstd'` | Physical encoding: `'zstd'` checksummed frames, or `'none'` newline-delimited UTF-8 text |
 | `listConcurrency` | `3` | Maximum directory, header, and stat reads in flight, shared by every concurrent listing of this backend |
 
-JSONL fork creation copies the supplied child history into the child's file before returning its writer; it does not read the parent artifact. Read opens wait for an in-progress local writer close to finish draining before reading that Session's history; a failed drain stops the open.
+JSONL fork creation waits for a local parent writer to store its accepted events, joining a close in progress or draining and flushing an open writer, then reads the parent's stored log and writes its first `endSeq` events followed by the continuation into the child's file before returning its writer. A drain failure, a missing parent, a parent whose log cannot be read, and a prefix beyond the parent's stored event count each reject creation and leave no child. Flushing an open parent that this process created and has not materialized stores its header. Read opens wait for an in-progress local writer close to finish draining before reading that Session's history; a failed drain stops the open.
 
 Live-event write batching is not configuration: the batching window is the seam's internal scheduling policy inside each write handle.
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-session-persistence-jsonl) is the exhaustive source for every accepted field and its JSDoc.
 
 ### On-disk layout
 
@@ -131,7 +131,7 @@ The default artifact is a standard concatenation of independent Zstandard frames
 
 Read these pages when the package-level contract is not enough. They move from the shared persistence model to the sibling backend and the physical-format decisions.
 
-- Session persistence subsystem — backend-neutral service semantics and provider relationships.
+- [Session persistence subsystem](../../../docs/subsystems/persistence.md) — backend-neutral service semantics and provider relationships.
 - [Session persistence seam](../session-persistence/README.md) — the service contract this backend implements.
 - Released Session format migrations — immutable generations, adjacent migration edges, and publication rules.
 

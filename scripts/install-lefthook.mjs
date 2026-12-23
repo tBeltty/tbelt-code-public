@@ -26,6 +26,8 @@ const INSTALL_LOCK_TIMEOUT_MS = 30_000
 const INSTALL_LOCK_INITIALIZATION_TIMEOUT_MS = 5_000
 const INSTALL_LOCK_POLL_MS = 50
 const ALLOW_HOOKS_PATH_OVERRIDE = 'DSH_LEFTHOOK_ALLOW_HOOKS_PATH_OVERRIDE'
+// tBelt Code local patch: set `git config --global tbelt.lefthookViaGlobalHooks true` when the global hooks directory runs Lefthook itself.
+const GLOBAL_HOOKS_DELEGATE_KEY = 'tbelt.lefthookViaGlobalHooks'
 const REPOSITORY_EXTENSION_PATTERN = '^extensions\\.'
 
 function errorCode(error) {
@@ -365,21 +367,30 @@ function releaseInstallLock(lockPath, ownedRecord, ownedStat) {
   }
 }
 
+/** Hold one opt-in fixture stage until its parent explicitly releases it. */
+async function waitForLockTestBarrier(path) {
+  writeFileSync(`${path}.ready`, '')
+  const deadline = Date.now() + INSTALL_LOCK_TIMEOUT_MS
+  while (!existsSync(`${path}.release`)) {
+    if (Date.now() >= deadline) throw new Error(`timed out waiting for installer test barrier ${path}`)
+    await new Promise(resolveWait => setTimeout(resolveWait, INSTALL_LOCK_POLL_MS))
+  }
+}
+
 async function acquireInstallLock(commonDirectory) {
   const lockPath = join(commonDirectory, INSTALL_LOCK)
   const deadline = Date.now() + INSTALL_LOCK_TIMEOUT_MS
   const ownedRecord = `${String(process.pid)} ${randomUUID()}\n`
   let initializingLock
+  let observeBarrier = process.env.DSH_TEST_LEFTHOOK_LOCK_OBSERVE_BARRIER
   while (true) {
     try {
       const lockHandle = openSync(lockPath, 'wx', 0o600)
       let ownedStat
       try {
         ownedStat = fstatSync(lockHandle)
-        const writeDelay = Number(process.env.DSH_TEST_LEFTHOOK_LOCK_WRITE_DELAY_MS ?? 0)
-        if (writeDelay > 0) {
-          await new Promise(resolveWait => setTimeout(resolveWait, writeDelay))
-        }
+        const publicationBarrier = process.env.DSH_TEST_LEFTHOOK_LOCK_PUBLISH_BARRIER
+        if (publicationBarrier !== undefined) await waitForLockTestBarrier(publicationBarrier)
         writeFileSync(lockHandle, ownedRecord)
       } finally {
         closeSync(lockHandle)
@@ -414,6 +425,11 @@ async function acquireInstallLock(commonDirectory) {
       if (owner === undefined) {
         if (!installLockRecordMayBeIncomplete(existingRecord)) {
           throw manualLockRecoveryError(lockPath, 'invalid')
+        }
+        if (observeBarrier !== undefined) {
+          const barrier = observeBarrier
+          observeBarrier = undefined
+          await waitForLockTestBarrier(barrier)
         }
         const now = Date.now()
         if (
@@ -663,6 +679,19 @@ async function main() {
         }
         if (!['system', 'global', 'local'].includes(effectiveEntry.scope)) {
           refuseScopedHooksPath(effectiveEntry)
+        }
+        if (
+          (effectiveEntry.scope === 'system' || effectiveEntry.scope === 'global')
+          && git(['config', '--bool', '--get', GLOBAL_HOOKS_DELEGATE_KEY], root, { allowStatuses: [1] })
+            .stdout.trim() === 'true'
+        ) {
+          // The global hooks dispatcher runs `lefthook run <hook>` itself, so nothing needs installing,
+          // and installing here would replace the global hooks (secret scan included).
+          console.log(
+            `[install-lefthook] core.hooksPath is a global dispatcher (${configSource(effectiveEntry)}) `
+            + `that delegates to Lefthook (${GLOBAL_HOOKS_DELEGATE_KEY}=true); nothing to install`,
+          )
+          return
         }
         if (process.env[ALLOW_HOOKS_PATH_OVERRIDE] !== '1') {
           refuseInheritedHooksPath(effectiveEntry)

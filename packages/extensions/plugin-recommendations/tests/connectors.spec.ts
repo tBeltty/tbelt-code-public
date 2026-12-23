@@ -2,8 +2,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import type { ActionCardFields } from '@deepseek-ai/dsh-action-cards'
-import type { BundleInfo, ChangeResult, PluginInstallFailureKind } from '@deepseek-ai/dsh-plugin-manager/types'
-import { OFFICIAL_CONNECTOR_CATALOG } from '@deepseek-ai/dsh-official-bundles'
+import type { BundleInfo, ChangeResult, ListBundlesOptions, PluginInstallFailureKind } from '@deepseek-ai/dsh-plugin-manager/types'
+import { HIDDEN_BUNDLES, OFFICIAL_CONNECTOR_CATALOG } from '@deepseek-ai/dsh-official-bundles'
 import { CONNECTORS_TAB_BUNDLE } from '../src/connectors.ts'
 import * as PluginRecommendations from '../src/index.ts'
 import { ACTION, bundle, cardId, fixture } from './fixture.ts'
@@ -38,7 +38,10 @@ const alreadyInstalled: ChangeResult = {
 /** A card offering Notion, with the profile listing `listed`. */
 async function connectorCard(listed: BundleInfo[] = []) {
   const f = await fixture()
-  f.manager.listBundles.mockResolvedValue(listed)
+  f.manager.listBundles.mockImplementation(async ({ names }: ListBundlesOptions = {}) => {
+    if (names === undefined) return listed
+    return listed.filter(item => names.includes(item.name))
+  })
   f.propose(undefined, { title: 'Notion', brief: 'Read the Notion page you share.', details: { name: NOTION } })
   const act = (verb: string, payload?: ActionCardFields) => f.ctx.actionCards.act(f.agent, cardId, verb, payload)
   return { ...f, act }
@@ -73,6 +76,18 @@ describe('official connector cards', () => {
         name, title: title.en, description: description.en, enabled: name === NOTION, installed: name === NOTION || name === LINEAR,
       })),
     ])
+  })
+
+  it('offers no bundle that Plugins hides, which it could not switch off again', async () => {
+    const f = await fixture()
+    const hidden = [...HIDDEN_BUNDLES].map(name => ({ ...bundle, name }))
+    f.manager.listBundles.mockResolvedValue([bundle, ...hidden])
+    const skill = await f.ctx.skills.get('official-plugins')
+    const catalog = JSON.parse(skill!.content.split('## Official plugins\n\n')[1]!) as { name: string }[]
+    const connectors = new Set(OFFICIAL_CONNECTOR_CATALOG.map(entry => entry.packageName))
+    expect(catalog.map(entry => entry.name).filter(name => !connectors.has(name))).toEqual([bundle.name])
+    const card = f.propose('card-hidden', { title: 'Execution host', brief: 'Run tool calls elsewhere.', details: { name: '@deepseek-ai/dsh-client-ui-exec-host' } })
+    expect(await f.ctx.pluginRecommendations.describe(f.agent, card)).toEqual({ status: 'refused', reason: 'unavailable' })
   })
 
   it('classifies each catalog connector as its card would', async () => {
@@ -270,6 +285,7 @@ describe('official connector cards', () => {
     const f = await connectorCard([tab, ...verb === 'enable' ? [notion] : []])
     if (verb === 'approve') f.ctx.actionCards.record(f.agent, { cardId, action: ACTION, phase: 'failed', data: { pendingBuilds: BUILDS } })
     expect(await f.act(verb)).toEqual(decision('enabled'))
+    expect(f.manager.listBundles).toHaveBeenCalledExactlyOnceWith({ names: [NOTION, CONNECTORS_TAB_BUNDLE] })
     expect(f.manager.setBundleEnabled.mock.calls[0]).toEqual([CONNECTORS_TAB_BUNDLE, true])
   })
 

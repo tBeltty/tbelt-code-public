@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git safety net",
+    "description": "Save a copy of each file in Git before the agent edits it, without touching your index, branch, or stash."
+  }
+}

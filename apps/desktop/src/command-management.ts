@@ -51,6 +51,13 @@ function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Maps the pressed button to its operation; `undefined` closes the dialog without a change. */
+function chosenOperation(managed: boolean, response: number): 'install' | 'remove' | undefined {
+  if (!managed) return response === 0 ? 'install' : undefined
+  if (response === 1) return 'install'
+  return response === 2 ? 'remove' : undefined
+}
+
 function parseState(value: unknown, platform: NodeJS.Platform): CommandState {
   if (!object(value) || typeof value.fingerprint !== 'string' || !/^[a-f0-9]{64}$/u.test(value.fingerprint)
     || typeof value.managed !== 'boolean' || typeof value.available !== 'boolean') throw new Error('Invalid command-manager response.')
@@ -194,8 +201,7 @@ export class DesktopCommandManager {
       const state = await this.inspect()
       const choice = await this.options.show(presentCommandManagement(state, messages, process.platform))
       if (this.options.isQuitting()) return
-      const operation = state.managed ? (choice.response === 1 ? 'install' : choice.response === 2 ? 'remove' : undefined)
-        : choice.response === 0 ? 'install' : undefined
+      const operation = chosenOperation(state.managed, choice.response)
       if (operation === undefined) return
       const ownsSelection = state.managed
         && (state.activeCommand === undefined || sameCommand(state.activeCommand, state.destination, process.platform))

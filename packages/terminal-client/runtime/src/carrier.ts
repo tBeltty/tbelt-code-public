@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-terminal-client/carrier
  */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 
 /** Origin that request URLs resolve against; the Host fetch handler reads only the path. */
@@ -35,14 +36,14 @@ export interface HostWireStream {
 /** What the client's Connection and file-upload services read from the page globals. */
 export interface InProcessTransport {
   /** Unary Remote calls and uploads. */
-  fetch(input: string | URL, init: RequestInit): Promise<Response>
+  readonly fetch: (input: string | URL, init: RequestInit) => Promise<Response>
   /** Decoded Remote streams, with the client's items as `uplink`. */
-  openStream(
+  readonly openStream: (
     endpoint: string,
     payload: unknown,
     signal: AbortSignal,
     uplink?: AsyncIterable<unknown>,
-  ): AsyncIterable<unknown>
+  ) => AsyncIterable<unknown>
   /** The process that runs the client also runs the Host, so the privileged surface is reachable. */
   readonly ownsHost: true
 }
@@ -51,11 +52,11 @@ export interface InProcessTransport {
  * Error carrying a Remote stream failure across independently bundled code.
  * The Gateway client recognizes it by the marker field, not by class.
  */
-class CarrierStreamError extends Error {
+class CarrierStreamError extends HarnessError {
   readonly dshRemoteStreamFailure: { readonly kind: 'remote'; readonly code: string; readonly details: object }
 
   constructor(failure: { readonly code: string; readonly message: string; readonly details: object }, options: ErrorOptions) {
-    super(failure.message, options)
+    super(failure.message, 'TERMINAL_CLIENT_STREAM_FAILED', options)
     this.name = 'CarrierStreamError'
     this.dshRemoteStreamFailure = { kind: 'remote', code: failure.code, details: failure.details }
   }

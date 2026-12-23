@@ -2,9 +2,11 @@
 import { strToU8, zipSync } from 'fflate'
 import type { Zippable } from 'fflate'
 
-/** A ZIP whose deflated entry `name` has its compressed data overwritten. */
-export function damagedZip(entries: Record<string, Uint8Array>, name: string): Uint8Array {
-  const archive = zipSync({ ...entries, [name]: [strToU8('compressible '.repeat(64)), { level: 9 }] })
+/** A ZIP whose entry `name` holds `data` deflated, with the start of its compressed data overwritten. */
+export function damagedZip(
+  entries: Record<string, Uint8Array>, name: string, data: Uint8Array = strToU8('compressible '.repeat(64)),
+): Uint8Array {
+  const archive = zipSync({ ...entries, [name]: [data, { level: 9 }] })
   const encoded = strToU8(name)
   // The first occurrence of the name ends its local header; deflate data follows (no extra field).
   const start = Buffer.from(archive).indexOf(Buffer.from(encoded)) + encoded.length

@@ -9,7 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as ToolGroups from '../src/index.ts'
-import { ENABLE_TOOLS, resolveGroups } from '../src/index.ts'
+import { ENABLE_TOOLS, resolveGroups } from '../src/groups.ts'
 
 const groups: ToolGroups.ToolGroup[] = [
   { name: 'extras', description: 'Look things up.', tools: ['lookup', 'lookup_more'] },
@@ -76,7 +76,7 @@ describe('resolveGroups', () => {
     [{ groups: [{ name: 'g', description: 'x', tools: [ENABLE_TOOLS] }] }, `cannot contain ${ENABLE_TOOLS}`],
     [{ groups: [{ name: 'g', description: 'x', tools: ['a'] }, { name: 'h', description: 'y', tools: ['a'] }] }, 'is in both "g" and "h"'],
   ])('rejects %j', (config, message) => {
-    expect(() => resolveGroups(config)).toThrow(message)
+    expect(() => resolveGroups(config)).toThrow(expect.objectContaining({ name: 'ToolGroupsConfigError', code: 'TOOL_GROUPS_INVALID_CONFIG', message: expect.stringContaining(message) as string }))
   })
 
   it('returns valid groups unchanged', () => {
@@ -141,10 +141,8 @@ describe('tool groups through the agent loop', () => {
     const agent = await ctx.agentLoop.create(SessionId('groups-prompt'), { provider: 'mock', model: 'mock' })
     await run(ctx, agent, 'go')
 
-    const prompts = agent.session.snapshotEvents().flatMap(event => event.type === 'system/message'
-      ? event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : [])
-      : [])
-    const text = prompts.join('\n')
+    const prompts = agent.session.snapshotEvents().filter(event => event.type === 'system/message')
+    const text = prompts.flatMap(event => event.data.message.content.flatMap(block => block.type === 'text' ? [block.text] : [])).join('\n')
     expect(text).toContain(`More tools are off until you call ${ENABLE_TOOLS} with a group name.`)
     expect(text).toContain('- extras: Look things up.')
     expect(text).not.toContain('absent')
@@ -188,6 +186,7 @@ describe('tool groups through the agent loop', () => {
       arguments: { group: 'extras' },
     })
     expect(result.isError).toBe(true)
+    expect(result.error).toMatchObject({ info: { name: 'ToolContextUnavailableError' } })
     expect(JSON.stringify(result.content)).toContain(`${ENABLE_TOOLS} requires a calling agent`)
   })
 
@@ -201,7 +200,7 @@ describe('tool groups through the agent loop', () => {
     const first = await ctx.agentLoop.create(SessionId('groups-origin'), { provider: 'mock', model: 'mock' })
     await run(ctx, first, 'enable')
 
-    const handle = await ctx.agentLoop.createAgent(ctx, {
+    const handle = await ctx.agents.create({
       sessionId: SessionId('groups-replay'),
       seed: first.session.snapshotEvents(),
       agentOptions: { provider: 'mock', model: 'mock' },

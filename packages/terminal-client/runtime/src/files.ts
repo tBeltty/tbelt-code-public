@@ -6,6 +6,7 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import { attachedFileName, attachedImageName, sniffImageType, t } from '@deepseek-ai/dsh-terminal-views'
+import { TerminalClientError } from './error.ts'
 
 /** An image read from disk, ready to send as a prompt part. */
 export interface LoadedImage {
@@ -53,6 +54,10 @@ function limitText(bytes: number): string {
   return `${String(Math.round(bytes / (1024 * 1024)))} MB`
 }
 
+function tooLarge(limit: number): TerminalClientError {
+  return new TerminalClientError(t('attach.tooLarge', { limit: limitText(limit) }), 'TERMINAL_CLIENT_ATTACHMENT_TOO_LARGE')
+}
+
 /**
  * Local file access over `node:fs`.
  * @param maxImageBytes - largest image file the person may attach.
@@ -63,16 +68,16 @@ export function nodeFiles(maxImageBytes: number, maxFileBytes: number): Terminal
   return {
     async readAttachment(path) {
       const info = await stat(path)
-      if (!info.isFile()) throw new Error(t('attach.notFile'))
+      if (!info.isFile()) throw new TerminalClientError(t('attach.notFile'), 'TERMINAL_CLIENT_ATTACHMENT_NOT_FILE')
       const largest = Math.max(maxImageBytes, maxFileBytes)
-      if (info.size > largest) throw new Error(t('attach.tooLarge', { limit: limitText(largest) }))
+      if (info.size > largest) throw tooLarge(largest)
       const bytes = await readFile(path)
       const mediaType = sniffImageType(bytes)
       if (mediaType !== undefined) {
-        if (info.size > maxImageBytes) throw new Error(t('attach.tooLarge', { limit: limitText(maxImageBytes) }))
+        if (info.size > maxImageBytes) throw tooLarge(maxImageBytes)
         return { kind: 'image', image: { mediaType, base64: bytes.toString('base64'), name: attachedImageName(path), bytes: bytes.length } }
       }
-      if (info.size > maxFileBytes) throw new Error(t('attach.tooLarge', { limit: limitText(maxFileBytes) }))
+      if (info.size > maxFileBytes) throw tooLarge(maxFileBytes)
       return { kind: 'file', file: { name: attachedFileName(path), data: bytes } }
     },
     async isDirectory(path) {

@@ -5,9 +5,8 @@ import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import MemoryStorage from '../src/index.ts'
-import {
-  GLOBAL_SCOPE_ID, memoryDomainSpec, memoryEntryKey, memoryEntryRecord, projectScopeId,
-} from '../src/index.ts'
+import { GLOBAL_SCOPE_ID, memoryEntryKey, projectScopeId } from '../src/scope.ts'
+import { memoryDomainSpec, memoryEntryRecord } from '../src/spec.ts'
 import type { MemoryEntryRecord } from '../src/index.ts'
 
 const validEntry: MemoryEntryRecord = {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Boîte de question annexe",
+    "description": "Posez une question dans la boîte de dialogue /btw pendant que l'agent continue de travailler, puis envoyez l'échange au chat principal si vous le souhaitez."
+  }
+}

@@ -7,10 +7,9 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SearchApiKey } from '@deepseek-ai/dsh-web'
+import { SearchApiKey } from '@deepseek-ai/dsh-web/provider'
 import { TAVILY_DEFAULT_BASE_URL, TAVILY_DEFAULT_SEARCH_DEPTH, TavilySearchProvider } from './provider.ts'
 
-export { TAVILY_DEFAULT_BASE_URL, TAVILY_DEFAULT_SEARCH_DEPTH, TAVILY_PROVIDER_ID, TavilySearchProvider } from './provider.ts'
 export type { TavilySearchProviderOptions } from './provider.ts'
 export type { TavilySearchDepth } from './types.ts'
 
@@ -21,7 +20,7 @@ export const name = 'web-search-tavily'
 export const inject = ['web']
 
 /** Credential reference the key is read from when config carries no literal. */
-export const TAVILY_API_KEY_REF = 'TAVILY_API_KEY'
+const TAVILY_API_KEY_REF = 'TAVILY_API_KEY'
 
 /** Plugin config (all optional — `apply` fills credential and constant defaults). */
 export interface Config {

@@ -7,16 +7,9 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SearchApiKey } from '@deepseek-ai/dsh-web'
+import { SearchApiKey } from '@deepseek-ai/dsh-web/provider'
 import { PerplexitySearchProvider, PERPLEXITY_DEFAULT_BASE_URL, PERPLEXITY_DEFAULT_MAX_TOKENS, PERPLEXITY_DEFAULT_MODEL } from './provider.ts'
 
-export {
-  PERPLEXITY_DEFAULT_BASE_URL,
-  PERPLEXITY_DEFAULT_MAX_TOKENS,
-  PERPLEXITY_DEFAULT_MODEL,
-  PERPLEXITY_PROVIDER_ID,
-  PerplexitySearchProvider,
-} from './provider.ts'
 export type { PerplexityRecency, PerplexitySearchProviderOptions } from './provider.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -26,7 +19,7 @@ export const name = 'web-search-perplexity'
 export const inject = ['web']
 
 /** Credential reference the key is read from when config carries no literal. */
-export const PERPLEXITY_API_KEY_REF = 'PERPLEXITY_API_KEY'
+const PERPLEXITY_API_KEY_REF = 'PERPLEXITY_API_KEY'
 
 /** Plugin config (all optional — `apply` fills credential and constant defaults). */
 export interface Config {

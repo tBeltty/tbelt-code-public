@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Use `dsh-fs` for consistent file access across local, confined, and SSH execution environments. Consumers can resolve stable identities, read text or bounded bytes, list directories, watch targets, write files, apply literal edits or patch hunks, delete files, and move text files with optional patching. Optional version guards reject stale mutations. Moves report destination publication separately from source removal. Mount a provider for the chosen environment; `dsh-tool-fs` supplies model-facing tools separately.
+Use `dsh-fs` for consistent file access across local, confined, and SSH execution hosts. Consumers can resolve stable identities, read text or bounded bytes, list directories, watch targets, write files, apply literal edits or patch hunks, delete files, and move text files with optional patching. Optional version guards reject stale mutations. Moves report destination publication separately from source removal. Mount a provider for the chosen execution host; `dsh-tool-fs` supplies model-facing tools separately.
 
 ## Table of Contents
 
@@ -68,14 +68,7 @@ Every operation uses a target from `resolve(path, { cwd })`; aliases share an op
 
 ### The `fs/*` policy events
 
-The package declares four events shared by consumers and observation policy. Intent waterfalls have one decision owner; observation recording is synchronous and carries an opaque actor. Callers dispatch the applicable intent before a mutation and record completed effects afterwards.
-
-| Event | Use |
-|---|---|
-| `fs/write-intent` | Write and move destination guards. |
-| `fs/edit-intent` | Literal edit, patch, and move source guards. |
-| `fs/delete-intent` | Delete source guard. |
-| `fs/observed` | Patch/write: present with version; delete: absent; move: destination present and source absent only if removed. |
+The package declares four events shared by consumers and observation policy; intent waterfalls have one decision owner, and observation recording is synchronous with an opaque actor. Callers dispatch the applicable intent before a mutation and record completed effects afterwards. See [the filesystem subsystem](../../../docs/subsystems/filesystem.md#fs-events) for the event list and signatures.
 
 ### Invariants
 
@@ -92,12 +85,12 @@ The package declares four events shared by consumers and observation policy. Int
 
 Read these pages when the package-level contract is not enough. They move from the exhaustive contract to the backends and consumers built on it.
 
-- Filesystem subsystem — exhaustive provider contract, policy events, and error taxonomy.
+- [Filesystem subsystem](../../../docs/subsystems/filesystem.md) — exhaustive provider contract, policy events, and error taxonomy.
 - [fs-local](../fs-local/README.md) — the host-filesystem backend implementing this contract.
 - [fs-sandbox](../fs-sandbox/README.md) — the sandbox-enforcing backend implementing this contract.
 - [tool-fs](../tool-fs/README.md) — the model-facing tools that consume `ctx.fs`.
 - [fs-observation-policy](../fs-observation-policy/README.md) — the policy plugin that guards mutations through the `fs/*` events.
-- Capability seams note — why the filesystem stack splits into contract, provider, policy, and tools.
+- [Capability seam](../../../docs/glossary.md#capability-seam) — why the filesystem stack splits into contract, provider, policy, and tools.
 
 -----
 

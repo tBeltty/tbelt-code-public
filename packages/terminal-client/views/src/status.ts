@@ -88,6 +88,15 @@ function modelText(selection: unknown): string | undefined {
   return `${provider === undefined ? '' : `${provider} / `}${model}${effort === undefined ? '' : ` · ${effort}`}`
 }
 
+function switchText(on: boolean): string {
+  return t(on ? 'status.on' : 'status.off')
+}
+
+function contextText(used: number, window: number | undefined): string {
+  if (window === undefined) return tokenText(used)
+  return t('status.contextValue', { used: tokenText(used), window: tokenText(window), percent: Math.round((used / window) * 100) })
+}
+
 /** What a status report reads besides the projections. */
 export interface StatusFacts {
   readonly sessionId: string
@@ -127,7 +136,7 @@ export function statusLines(style: Style, facts: StatusFacts, read: (key: string
     ...line(t('status.activity'), t(facts.running ? 'status.activityWorking' : 'status.activityIdle')),
     ...line(t('status.model'), model),
     ...line(t('status.permissions'), permission),
-    ...line(t('status.plan'), plan === undefined ? undefined : t(plan['active'] === true ? 'status.on' : 'status.off')),
+    ...line(t('status.plan'), plan === undefined ? undefined : switchText(plan['active'] === true)),
     ...line(t('status.goal'), stringField(goal, 'objective')),
     ...line(t('status.queue'), facts.queued === 0 ? undefined : String(facts.queued)),
     ...line(t('status.turns'), stats === undefined ? undefined : t('status.turnsValue', {
@@ -136,8 +145,6 @@ export function statusLines(style: Style, facts: StatusFacts, read: (key: string
     ...line(t('status.tokens'), usage === undefined ? undefined : t('status.tokensValue', {
       input: tokenText(input), cached: tokenText(cached), output: tokenText(numberField(usage, 'outputTokens') ?? 0),
     })),
-    ...line(t('status.context'), used === undefined ? undefined
-      : window === undefined ? tokenText(used)
-        : t('status.contextValue', { used: tokenText(used), window: tokenText(window), percent: Math.round((used / window) * 100) })),
+    ...line(t('status.context'), used === undefined ? undefined : contextText(used, window)),
   ]
 }

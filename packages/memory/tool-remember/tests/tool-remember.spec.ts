@@ -13,15 +13,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { unsupportedInbox, unsupportedModel } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createUnpublishedSession, MemorySessionDataService, unsupportedInbox, unsupportedModel, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import MemoryStorage, { GLOBAL_SCOPE_ID, scopeDirectory, topicFilePath } from '@deepseek-ai/dsh-memory-storage'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import MemoryStorage from '@deepseek-ai/dsh-memory-storage'
+import { GLOBAL_SCOPE_ID } from '@deepseek-ai/dsh-memory-storage/scope'
+import { scopeDirectory, topicFilePath } from '@deepseek-ai/dsh-memory-storage/src/markdown-files.ts'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as toolRemember from '../src/index.ts'
@@ -42,10 +45,12 @@ afterEach(async () => {
 async function harness(): Promise<{ ctx: Context; agent: Agent }> {
   const ctx = new Context()
   context = ctx
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   const pool = new MemoryMediaPool()
   await ctx.plugin(Storage)
   ctx.storage.backend.register('memory', new MemoryStorageBackend(pool))
@@ -57,7 +62,7 @@ async function harness(): Promise<{ ctx: Context; agent: Agent }> {
 
   const scope = ctx.plugin(() => {})
   const id = SessionId('tool-remember-test')
-  const session = Session.create(id)
+  const session = await createUnpublishedSession(ctx, { id })
   const agent: Agent = {
     id, options: {}, session, inbox: unsupportedInbox(), model: unsupportedModel(),
     status: 'idle', ctx: scope.ctx,
@@ -65,14 +70,14 @@ async function harness(): Promise<{ ctx: Context; agent: Agent }> {
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }
-  await ctx.agents.register(agent)
+  await registerTestAgent(ctx, agent)
   return { ctx, agent }
 }
 
 describe('remember_fact tool through ctx.tools.execute', () => {
   it('registers on the tool registry', async () => {
     const { ctx } = await harness()
-    expect(ctx.tools.schemas().some(schema => schema.name === 'remember_fact')).toBe(true)
+    expect(ctx.tools.getAll().some(definition => definition.name === 'remember_fact')).toBe(true)
   })
 
   it('writes a global entry end to end', async () => {

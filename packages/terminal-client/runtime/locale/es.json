@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Cliente de terminal",
+    "description": "Dibuje una sesión en la terminal y envíe lo que escriba al Host."
+  }
+}

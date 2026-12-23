@@ -71,7 +71,7 @@ export function writePreviewStorageSnapshot(resourceAddress: string, area: Previ
   if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(previewStorageKey(resourceAddress, area), JSON.stringify(snapshot))
-  } catch {
+  } catch (_persistFailure) {
     // Quota or private-mode failures only drop this persistence write; the shim's in-memory state is unaffected.
   }
 }

@@ -12,7 +12,7 @@ import {
   resolveRuleOrder,
   validateGlobPattern,
   validateRuleTable,
-} from '@deepseek-ai/dsh-permission-rules'
+} from '../src/schema.ts'
 
 const validRules: PermissionRule[] = [
   { priority: 0, match: { tool: 'tool-bash', commandPattern: 'rm -rf *' }, outcome: 'deny' },
@@ -29,6 +29,11 @@ const validRules: PermissionRule[] = [
 function fromUntyped(value: unknown): ReturnType<typeof Config> {
   return Config(value as Parameters<typeof Config>[0])
 }
+
+/** The typed refusal of a rule table whose message matches the pattern. */
+const invalidTable = (message: RegExp): Error => expect.objectContaining({
+  name: 'PermissionRulesError', code: 'PERMISSION_RULES_INVALID_TABLE', message: expect.stringMatching(message) as string,
+}) as Error
 
 describe('Config schema: valid table round-trips', () => {
   it('accepts and returns a well-formed rule table unchanged', () => {
@@ -72,7 +77,7 @@ describe('validateRuleTable: duplicate priority is a rejected conflict, not sile
       { priority: 5, match: { tool: 'tool-bash' }, outcome: 'deny' },
       { priority: 5, match: { tool: 'tool-write' }, outcome: 'ask' },
     ]
-    expect(() => { validateRuleTable(conflicting) }).toThrow(/both declare priority 5/)
+    expect(() => { validateRuleTable(conflicting) }).toThrow(invalidTable(/both declare priority 5/))
   })
 
   it('accepts the same two rules once priorities are made distinct', () => {
@@ -85,33 +90,34 @@ describe('validateRuleTable: duplicate priority is a rejected conflict, not sile
 
   it('rejects a non-integer priority', () => {
     const rules: PermissionRule[] = [{ priority: 1.5, match: { tool: 'tool-bash' }, outcome: 'deny' }]
-    expect(() => { validateRuleTable(rules) }).toThrow(/must be an integer/)
+    expect(() => { validateRuleTable(rules) }).toThrow(invalidTable(/must be an integer/))
   })
 })
 
 describe('validateRuleTable: bad glob is rejected at validation time', () => {
   it('rejects an unbalanced character class in match.tool', () => {
     const rules: PermissionRule[] = [{ priority: 0, match: { tool: 'tool-[bash' }, outcome: 'deny' }]
-    expect(() => { validateRuleTable(rules) }).toThrow(/match\.tool/)
+    expect(() => { validateRuleTable(rules) }).toThrow(invalidTable(/match\.tool/))
   })
 
   it('rejects an unbalanced bracket group in match.agent', () => {
     const rules: PermissionRule[] = [
       { priority: 0, match: { tool: 'bash', agent: 'review[' }, outcome: 'deny' },
     ]
-    expect(() => { validateRuleTable(rules) }).toThrow(/match\.agent/)
+    expect(() => { validateRuleTable(rules) }).toThrow(invalidTable(/match\.agent/))
   })
 
-  it('rejects an unbalanced brace group in match.commandPattern', () => {
+  it('rejects an unbalanced brace group in match.commandPattern without repeating the pattern', () => {
     const rules: PermissionRule[] = [
-      { priority: 0, match: { tool: 'tool-bash', commandPattern: 'rm -rf {a,b' }, outcome: 'deny' },
+      { priority: 0, match: { tool: 'tool-bash', commandPattern: 'curl -H secret-value {a,b' }, outcome: 'deny' },
     ]
-    expect(() => { validateRuleTable(rules) }).toThrow(/match\.commandPattern/)
+    const message = /^permission-rules: rule\[0\]\.match\.commandPattern is not a valid pattern: "\{" is never closed$/
+    expect(() => { validateRuleTable(rules) }).toThrow(invalidTable(message))
   })
 
   it('rejects an empty match.tool', () => {
     const rules: PermissionRule[] = [{ priority: 0, match: { tool: '' }, outcome: 'deny' }]
-    expect(() => { validateRuleTable(rules) }).toThrow(/match\.tool/)
+    expect(() => { validateRuleTable(rules) }).toThrow(invalidTable(/match\.tool/))
   })
 
   it('accepts a balanced character class and brace group', () => {

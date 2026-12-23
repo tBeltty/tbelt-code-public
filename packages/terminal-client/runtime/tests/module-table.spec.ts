@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { TerminalClientErrorCode } from '../src/error.ts'
 import { NodeModuleTable } from '../src/module-table.ts'
 
 let dir: string
@@ -15,6 +16,11 @@ function bundle(name: string, id: string, body: string, extra = ''): string {
   writeFileSync(file, `window.__ModuleLoader__.load({ id: ${JSON.stringify(id)}, ${extra} factory: (require) => { ${body} } })\n`)
   return file
 }
+
+/** The typed module table failure with this code and text. */
+const refusal = (code: TerminalClientErrorCode, message: string): Error => expect.objectContaining({
+  name: 'TerminalClientError', code, message: expect.stringContaining(message) as string,
+}) as Error
 
 describe('NodeModuleTable', () => {
   it('serves seeded platform modules and runs a factory once', () => {
@@ -39,12 +45,12 @@ describe('NodeModuleTable', () => {
     const table = new NodeModuleTable({})
     table.load(bundle('c1', '@x/c1', 'return require("@x/c2")'))
     table.load(bundle('c2', '@x/c2', 'return require("@x/c1")'))
-    expect(() => table.require('@x/c1')).toThrow('through a cycle')
-    expect(() => table.require('@x/missing')).toThrow('neither holds nor has loaded')
-    expect(() => table.load(bundle('chunk', '@x/chunk', 'return {}', 'chunk: "extra.js",'))).toThrow('package-local chunk')
-    expect(() => table.load(bundle('dup', '@x/c1', 'return {}'))).toThrow('registered twice')
+    expect(() => table.require('@x/c1')).toThrow(refusal('TERMINAL_CLIENT_BUNDLE_INVALID', 'through a cycle'))
+    expect(() => table.require('@x/missing')).toThrow(refusal('TERMINAL_CLIENT_BUNDLE_NOT_FOUND', 'neither holds nor has loaded'))
+    expect(() => { table.load(bundle('chunk', '@x/chunk', 'return {}', 'chunk: "extra.js",')) }).toThrow(refusal('TERMINAL_CLIENT_BUNDLE_INVALID', 'package-local chunk'))
+    expect(() => { table.load(bundle('dup', '@x/c1', 'return {}')) }).toThrow(refusal('TERMINAL_CLIENT_BUNDLE_INVALID', 'registered twice'))
     const empty = join(dir, 'empty.js')
     writeFileSync(empty, '// nothing registered\n')
-    expect(() => table.load(empty)).toThrow('registered no client bundle')
+    expect(() => { table.load(empty) }).toThrow(refusal('TERMINAL_CLIENT_BUNDLE_INVALID', 'registered no client bundle'))
   })
 })

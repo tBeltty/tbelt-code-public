@@ -588,7 +588,9 @@ it('withdraws released request credentials when a sign-out listener throws', asy
   await storeAccount(f)
   const credential = await storedCredential(f)
   f.ctx.on('deepseek-account/signed-out', () => { throw new Error('listener failed') })
-  await expect(f.account.signOut(clientMetadata())).rejects.toThrow('listener failed')
+  const failure = await f.account.signOut(clientMetadata()).then(() => undefined, (error: unknown) => error)
+  if (!(failure instanceof AggregateError)) throw new Error('expected the sign-out listener failures as an AggregateError')
+  expect(failure.errors.map(error => error instanceof Error ? error.message : String(error))).toContain('listener failed')
   expect(credential.revoked.aborted).toBe(true)
 })
 

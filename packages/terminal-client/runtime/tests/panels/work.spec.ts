@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runJobs } from '../../src/panels/jobs.ts'
 import { runSkills } from '../../src/panels/skills.ts'
 import { runSubagents } from '../../src/panels/subagents.ts'
-import { Cell, fakePanelContext, scriptedUi, withProjection } from '../fakes.ts'
+import { fakePanelContext, scriptedUi, withProjection } from '../fakes.ts'
 
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 const failure = { ok: false as const, error: { code: 'x', message: 'refused' } }
@@ -95,7 +95,7 @@ describe('subagents panel', () => {
     const { ui, log } = scriptedUi(['session-child-1', 'send', 'check the logs'])
     await runSubagents(ctx, ui)
     expect(ctx.remote.subagents.prompt).toHaveBeenCalledWith({
-      requestId: expect.any(String), parentSessionId: 'session-3f9a0c1e-0000', childSessionId: 'session-child-1',
+      requestId: expect.any(String) as string, parentSessionId: 'session-3f9a0c1e-0000', childSessionId: 'session-child-1',
       mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text: 'check the logs' }],
     })
     expect(texts(log, 'info')).toEqual(['Sent the message to the subagent.'])
@@ -173,7 +173,7 @@ describe('jobs panel', () => {
 
   it('waits for the first output of a job and stops listening once it arrives', async () => {
     const ctx = rig()
-    const state = ctx.services.jobs.state as Cell<ReturnType<typeof ctx.services.jobs.state.getSnapshot>>
+    const { state } = ctx.services.jobs
     const { ui, log } = scriptedUi(['j1', 'output'])
     const running = runJobs(ctx, ui)
     await vi.waitFor(() => { expect(state.listeners).toBeGreaterThan(0) })
@@ -193,7 +193,7 @@ describe('jobs panel', () => {
     await vi.advanceTimersByTimeAsync(2500)
     await running
     expect(texts(log, 'show')).toEqual(['No output yet.'])
-    expect(ctx.services.jobs.state instanceof Cell && ctx.services.jobs.state.listeners).toBe(0)
+    expect(ctx.services.jobs.state.listeners).toBe(0)
   })
 
   it('asks a running job to stop and says when it had already finished', async () => {

@@ -18,14 +18,15 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-file-upload/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { FileAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
+import type { FileUploadValue } from '@deepseek-ai/dsh-client-file-upload/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   ComposerAttachment, ComposerFileAttachment, ComposerImageAttachment, DraftFileUpload,
 } from './contract/slots.ts'
 import type { QueueAction } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/types'
+import type { MessageId, UserMessage } from '@deepseek-ai/dsh-llm/types'
 import type { ComposerBlocks } from './contract/composer-blocks.ts'
 import type { ComposerMessagePrefixes } from './contract/composer-prefixes.ts'
 import type {
@@ -369,6 +370,50 @@ export class ConversationController extends Service implements IConversation {
   }
 
   /**
+   * Register the attachments of a message the Host refused as drafts of the
+   * same Session. A file keeps its stored bytes under a new receipt; an image
+   * is read back so the composer can show it, and stages again like a picked
+   * one. Nothing is registered unless every attachment can be restored.
+   * @param session - Session that refused the message.
+   * @param message - the refused message.
+   * @returns draft ids in message order.
+   * @throws when the Host no longer returns one of the attachments.
+   */
+  async restoreMessageAttachments(session: SessionFace, message: UserMessage): Promise<readonly DraftAttachmentId[]> {
+    const { sessionId } = session
+    const images = await Promise.all(message.content.flatMap(block =>
+      block.type === 'image' ? [readStoredImage(session, block.attachment)] : []))
+    const files = message.content.some(block => block.type === 'file') ? await this.restageFiles(sessionId, message.id) : []
+    const uploadImages = session.getSnapshot().subagent === null
+    // Both lists follow message order, one entry per block of their type.
+    let imageIndex = 0
+    let fileIndex = 0
+    return message.content.flatMap((block) => {
+      if (block.type === 'image') {
+        const image = images.slice(imageIndex, imageIndex += 1)
+        return this.createDrafts(sessionId, image, uploadImages).map(draft => draft.id)
+      }
+      if (block.type !== 'file') return []
+      return files.slice(fileIndex, fileIndex += 1).map(file => this.registerStoredFile(file))
+    })
+  }
+
+  /** Get new receipts for the files of one refused message. */
+  private async restageFiles(sessionId: SessionId, messageId: MessageId): Promise<readonly FileUploadValue[]> {
+    const result = await this.ctx.fileUpload.restage(sessionId, messageId)
+    if (!result.ok) throw result.error
+    return result.value.files
+  }
+
+  /** Register one file the Host already stores as a ready draft. */
+  private registerStoredFile({ receiptId, file }: FileUploadValue): DraftAttachmentId {
+    const id = randomUUID() as DraftAttachmentId
+    this.draftAttachments.set(id, { kind: 'file', id, file: { name: file.name, size: file.bytes, stored: file } })
+    this.fileUploads.update((draft) => { draft[id] = { status: 'ready', receiptId, file } })
+    return id
+  }
+
+  /**
    * Restart one failed file or image upload.
    * @param sessionId - target Agent-scope identity.
    * @param id - draft attachment id whose upload previously failed.
@@ -397,6 +442,14 @@ export class ConversationController extends Service implements IConversation {
 
   private beginFileUpload(sessionId: SessionId, attachment: ComposerAttachment): void {
     this.fileUploadOperations.get(attachment.id)?.controller.abort()
+    const source = attachment.file
+    if ('stored' in source) {
+      // A receipt belongs to one Session, and the browser has no bytes to upload to another.
+      this.fileUploads.update((draft) => {
+        draft[attachment.id] = { status: 'error', message: `${source.name} was not uploaded for this session`, reason: 'FILE_NOT_STAGED' }
+      })
+      return
+    }
     const controller = new AbortController()
     this.fileUploads.update((draft) => {
       draft[attachment.id] = { status: 'uploading', loaded: 0 }
@@ -406,7 +459,7 @@ export class ConversationController extends Service implements IConversation {
     this.fileUploadOperations.set(attachment.id, { controller, done })
     this.pendingFileUploads.add(done)
     void done.then(() => { this.pendingFileUploads.delete(done) })
-    const name = attachment.file.name === '' ? undefined : attachment.file.name
+    const name = source.name === '' ? undefined : source.name
     const onProgress = (progress: { readonly loaded: number; readonly total?: number }): void => {
       if (this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
       this.fileUploads.update((draft) => {
@@ -424,9 +477,9 @@ export class ConversationController extends Service implements IConversation {
           || this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
         const result = attachment.kind === 'image'
           ? await this.ctx.fileUpload.uploadImage(
-            sessionId, attachment.file, imageMediaType(attachment.file.type), name, controller.signal, onProgress,
+            sessionId, source, imageMediaType(source.type), name, controller.signal, onProgress,
           )
-          : await this.ctx.fileUpload.upload(sessionId, attachment.file, name, controller.signal, onProgress)
+          : await this.ctx.fileUpload.upload(sessionId, source, name, controller.signal, onProgress)
         if (this.fileUploadOperations.get(attachment.id)?.controller !== controller) return
         this.fileUploads.update((draft) => {
           if (!(attachment.id in draft)) return
@@ -641,6 +694,13 @@ export class ConversationController extends Service implements IConversation {
       ...(file.name === '' ? {} : { name: file.name }),
     }
   }
+}
+
+/** Read one stored image into a browser file for the composer. */
+async function readStoredImage(session: SessionFace, attachment: ImageAttachmentRef): Promise<File> {
+  const result = await session.readAttachment(attachment)
+  if (!result.ok) throw result.error
+  return new File([result.value.data], attachment.name ?? '', { type: attachment.mediaType })
 }
 
 function imageMediaType(value: string): ImageMediaType {

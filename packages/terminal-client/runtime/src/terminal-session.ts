@@ -24,6 +24,8 @@ import type { ConfigScreen, FlowUi } from './config/index.ts'
 import { runPanel } from './panels/index.ts'
 import type { PanelContext, PanelServices, SwitchTarget } from './panels/index.ts'
 import type { LoadedFile, TerminalFiles } from './files.ts'
+import { refusedMessages, returnedAttachments } from './returned-messages.ts'
+import type { RefusedMessage, ReturnedAttachment } from './returned-messages.ts'
 import { HostTitle } from './host-title.ts'
 import { questionError } from './question-error.ts'
 import { answerTimedQuestion } from './timed-question.ts'
@@ -56,7 +58,7 @@ export type { SwitchTarget } from './panels/index.ts'
 export interface TerminalDeps {
   /** The session list at this moment. */
   readonly sessions: () => readonly SessionChoice[]
-  /** The `session` Remote namespace: model catalog and model selection. */
+  /** The `session` Remote namespace: model selection. */
   readonly remote: SessionRemotePort
   /** Every Remote namespace the configuration screens and panels call. */
   readonly client: RemotePort
@@ -148,6 +150,20 @@ export class TerminalSession {
   #window: readonly TranscriptEvent[] = []
   /** Messages waiting in the queue, for the line above the composer. */
   #waiting = 0
+  /** Refused messages already taken from the `inbox` projection, by message id. */
+  readonly #refused = new Set<string>()
+  /** Refused messages on their way back to the composer, oldest first, with their attachments once loaded. */
+  readonly #returning: {
+    readonly message: RefusedMessage
+    /** Whether it was already refused when this terminal opened the session. */
+    readonly found: boolean
+    /** Set once this terminal has the message. */
+    claimed?: true
+    attachments?: readonly ReturnedAttachment[]
+  }[] = []
+  /** Whether the `inbox` projection has reported its first value. */
+  #inboxOpened = false
+  #returnActive = false
   /** Work that must print after earlier work, such as events waiting for their images. */
   #chain: Promise<void> = Promise.resolve()
   #queued = 0
@@ -186,12 +202,72 @@ export class TerminalSession {
     this.#running = this.#session.getSnapshot().running
     this.#unsubscribe.push(this.#session.subscribe(() => { this.#sync() }))
     const inbox = this.#session.projections.faceOf('inbox')
-    this.#countWaiting(inbox.getSnapshot())
-    this.#unsubscribe.push(inbox.subscribe(() => {
-      this.#countWaiting(inbox.getSnapshot())
+    const followInbox = (): void => {
+      const value = inbox.getSnapshot()
+      this.#countWaiting(value)
+      this.#takeRefused(value)
       this.#render()
-    }))
-    this.#render()
+    }
+    this.#unsubscribe.push(inbox.subscribe(followInbox))
+    followInbox()
+  }
+
+  /** Bring newly refused messages back to the composer. */
+  #takeRefused(inbox: unknown): void {
+    if (inbox === undefined) return
+    const found = !this.#inboxOpened
+    this.#inboxOpened = true
+    for (const message of refusedMessages(inbox)) {
+      if (this.#refused.has(message.id)) continue
+      this.#refused.add(message.id)
+      this.#returning.push({ message, found })
+    }
+    void this.#returnMessages()
+  }
+
+  /**
+   * Put refused messages back in the composer, oldest first. Text already
+   * being written stays first with its cursor, and the message follows it
+   * after an empty line. A command line keeps the composer to itself, because
+   * the message would become its arguments; the return continues once it is gone.
+   */
+  async #returnMessages(): Promise<void> {
+    if (this.#returnActive) return
+    this.#returnActive = true
+    for (let head = this.#returning[0]; head !== undefined; head = this.#returning[0]) {
+      const { message } = head
+      if (head.claimed === undefined) {
+        const claimed = await this.#session.claimRefused(message.entry, head.found)
+        if (this.#closed) break
+        if (!claimed) {
+          this.#returning.shift()
+          continue
+        }
+        head.claimed = true
+      }
+      if (message.images.length > 0 || message.files) head.attachments ??= await this.#loadReturned(message)
+      const { text } = this.#composer
+      if (this.#closed || text.startsWith('/')) break
+      this.#returning.shift()
+      if (text === '') this.#insert(message.text)
+      else if (message.text !== '') this.#composer = { ...this.#composer, text: `${text}\n\n${message.text}`, browsing: undefined }
+      for (const { part, name } of head.attachments ?? []) {
+        this.#attached.push(part)
+        this.#info(t('attach.added', { name, count: this.#attached.length }))
+      }
+    }
+    this.#returnActive = false
+    if (!this.#closed) this.#render()
+  }
+
+  /** Load the attachments of a refused message; its text returns without them when the Host cannot give them back. */
+  async #loadReturned(message: RefusedMessage): Promise<readonly ReturnedAttachment[]> {
+    const { binding, deps } = this.#options
+    const loaded = await returnedAttachments(message, binding.sessionId, this.#session, deps.services.fileUpload)
+      .catch((error: unknown) => failure(error))
+    if (loaded.ok) return loaded.value
+    this.#note('attach.returnFailed', loaded.error.message)
+    return []
   }
 
   #countWaiting(inbox: unknown): void {
@@ -213,6 +289,7 @@ export class TerminalSession {
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- a key handler above can close the session.
       if (this.#closed) return
     }
+    if (this.#returning.length > 0) void this.#returnMessages()
     this.#render()
   }
 
@@ -491,7 +568,7 @@ export class TerminalSession {
   }
 
   async #openModels(): Promise<void> {
-    const catalog = await this.#options.deps.remote.modelCatalog().catch((error: unknown) => failure(error))
+    const catalog = await this.#options.deps.client.models.catalog().catch((error: unknown) => failure(error))
     if (!catalog.ok) {
       this.#note('picker.loadFailed', catalog.error.message)
       return
@@ -742,7 +819,7 @@ export class TerminalSession {
   /** A failure line above the composer. */
   #note(
     key: 'picker.loadFailed' | 'model.failed' | 'rename.failed' | 'new.notDirectory' | 'new.failed' | 'attach.failed'
-      | 'attach.uploadFailed' | 'reference.failed' | 'screen.busy' | 'screen.failed',
+      | 'attach.uploadFailed' | 'attach.returnFailed' | 'reference.failed' | 'screen.busy' | 'screen.failed',
     detail: string,
     name: 'message' | 'path' = 'message',
     extra: Record<string, string> = {},
@@ -922,8 +999,12 @@ export class TerminalSession {
     if (this.#title === undefined || this.#closed) return
     const { binding, cwd, deps } = this.#options
     const named = deps.sessions().find(row => row.id === binding.sessionId)?.title?.trim() ?? ''
-    const activity = this.#approvals.length > 0 || this.#questions.length > 0 ? 'waiting' : this.#running ? 'working' : 'idle'
-    this.#title.update(activity, named === '' ? basename(cwd) : named)
+    this.#title.update(this.#activity(), named === '' ? basename(cwd) : named)
+  }
+
+  #activity(): 'waiting' | 'working' | 'idle' {
+    if (this.#approvals.length > 0 || this.#questions.length > 0) return 'waiting'
+    return this.#running ? 'working' : 'idle'
   }
 }
 

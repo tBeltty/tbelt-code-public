@@ -34,7 +34,7 @@ export function installOfficeEngineResolution(runtimeDir: string): ModuleHooks |
       const canonical = pathToFileURL(realpathSync(fileURLToPath(resolved.url))).href
       if (!canonical.startsWith(source)) {
         if (canonical.startsWith(pathToFileURL(archive + '/').href)) {
-          throw new Error(`desktop Office engine resolved outside the runtime package directory: ${resolved.url}`)
+          throw /* plain-error: packaging invariant that Node module resolution reports to the importer. */ new Error(`desktop Office engine resolved outside the runtime package directory: ${resolved.url}`)
         }
         return resolved
       }
@@ -46,7 +46,8 @@ export function installOfficeEngineResolution(runtimeDir: string): ModuleHooks |
 
 /**
  * Make `lstatSync` and `statSync` return undefined for a missing ASAR entry when `throwIfNoEntry` is false, as Node does.
- * Electron returns null there, so LibreOfficeKit treats the absent Linux native engine as installed but incomplete instead of selecting WASM.
+ * Electron returns null there, so LibreOfficeKit treats the absent Linux native engine as installed but incomplete
+ * instead of selecting WASM.
  */
 function reportArchiveMissingEntriesAsUndefined(): void {
   type StatSync = (path: fs.PathLike, options?: fs.StatSyncOptions) => fs.Stats | fs.BigIntStats | undefined

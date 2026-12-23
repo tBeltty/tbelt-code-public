@@ -1,5 +1,5 @@
 /** Run buttons for shell fences in the conversation, executed in a sidebar terminal with user permissions. */
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type { TerminalCommandResult, WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { TerminalCommandRun } from '@deepseek-ai/dsh-api-terminal-controller/client'
@@ -83,12 +83,18 @@ export function fence(text: string, lang: string): string {
 export function commandReport(
   command: string, lang: string, result: TerminalCommandResult, t: CommandRunnerDeps['t'],
 ): string {
-  const status = result.state === 'failed'
-    ? t('run.report.failed', { message: result.error ?? '' })
-    : result.exitCode === null ? t('run.report.stopped') : t('run.report.exit', { code: result.exitCode })
-  const output = result.output.length === 0 ? t('run.report.empty')
-    : `${result.truncated ? `${t('run.report.truncated')}\n\n` : ''}${fence(result.output, 'text')}`
-  return [t('run.report.intro'), fence(command, lang), status, output].join('\n\n')
+  return [t('run.report.intro'), fence(command, lang), reportStatus(result, t), reportOutput(result, t)].join('\n\n')
+}
+
+function reportStatus(result: TerminalCommandResult, t: CommandRunnerDeps['t']): string {
+  if (result.state === 'failed') return t('run.report.failed', { message: result.error ?? '' })
+  return result.exitCode === null ? t('run.report.stopped') : t('run.report.exit', { code: result.exitCode })
+}
+
+function reportOutput(result: TerminalCommandResult, t: CommandRunnerDeps['t']): string {
+  if (result.output.length === 0) return t('run.report.empty')
+  const output = fence(result.output, 'text')
+  return result.truncated ? `${t('run.report.truncated')}\n\n${output}` : output
 }
 
 /**
@@ -121,8 +127,8 @@ export function createCommandRunner(deps: CommandRunnerDeps): MarkdownCodeRunner
         const result = await run.result
         state.set({ phase: 'done', id, result, reported: false })
         const failure = await deps.report(commandReport(command, lang, result, deps.t))
-        if (failure !== null) throw new Error(failure)
-        state.set({ phase: 'done', id, result, reported: true })
+        if (failure === null) state.set({ phase: 'done', id, result, reported: true })
+        else if (!deps.signal.aborted) state.set({ phase: 'failed', id, message: failure })
       } catch (error) {
         if (deps.signal.aborted) return
         state.set({ phase: 'failed', id, message: error instanceof Error ? error.message : String(error) })
@@ -132,6 +138,7 @@ export function createCommandRunner(deps: CommandRunnerDeps): MarkdownCodeRunner
   function CommandFence({ code, lang, renderBlock }: MarkdownCodeRunnerProps): ReactNode {
     const { subscribe, getSnapshot } = store(code)
     const run = useSyncExternalStore(subscribe, getSnapshot)
+    const runFence = useCallback(() => { start(code, lang) }, [code, lang])
     const busy = run.phase === 'starting' || run.phase === 'running'
     const terminal = run.phase === 'idle' || run.phase === 'starting' ? undefined : run.id
     return renderBlock({
@@ -140,7 +147,7 @@ export function createCommandRunner(deps: CommandRunnerDeps): MarkdownCodeRunner
           label={run.phase === 'idle' ? deps.t('run.action') : deps.t('run.again')}
           icon={<IconPlayOutlineRegular size={14} />}
           disabled={busy}
-          onClick={() => { start(code, lang) }}
+          onClick={runFence}
         />
       ),
       footer: run.phase === 'idle' ? undefined : (
@@ -156,14 +163,18 @@ export function createCommandRunner(deps: CommandRunnerDeps): MarkdownCodeRunner
   return { accepts: lang => RUNNABLE_LANGUAGES.has(lang.toLowerCase()), Component: CommandFence }
 }
 
+function exitText(result: TerminalCommandResult, t: CommandRunnerDeps['t']): string {
+  if (result.state === 'failed') return t('failed', { message: result.error ?? '' })
+  return result.exitCode === null ? t('run.stopped') : t('exited', { code: result.exitCode })
+}
+
 function statusText(run: Exclude<CommandRunState, { phase: 'idle' }>, t: CommandRunnerDeps['t']): string {
   switch (run.phase) {
     case 'starting': return t('creating')
     case 'running': return t('run.running')
     case 'failed': return t('run.failed', { message: run.message })
     case 'done': {
-      const exit = run.result.state === 'failed' ? t('failed', { message: run.result.error ?? '' })
-        : run.result.exitCode === null ? t('run.stopped') : t('exited', { code: run.result.exitCode })
+      const exit = exitText(run.result, t)
       return run.reported ? `${exit} · ${t('run.reported')}` : exit
     }
     /* v8 ignore next -- CommandRunState is a closed union. */

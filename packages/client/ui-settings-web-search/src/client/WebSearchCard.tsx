@@ -4,6 +4,7 @@
  * into the settings section, so the literal never rides a response.
  */
 
+import { useCallback } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { SettingsForm, SettingsSecretField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -53,8 +54,9 @@ function KeyStatus({ status, t }: { status: WebSearchKeyStatus; t: (key: WebSear
  * @returns the one-liner, or the form.
  */
 export function WebSearchCard(props: WebSearchCardProps) {
-  const { t } = props
+  const { t, edit } = props
   const state = props.useWebSearchCard(snapshot => snapshot)
+  const editApiKey = useCallback((text: string) => { edit('apiKey', text) }, [edit])
   if (props.view === 'summary') return t('description')
   const selected = state.providers.find(provider => provider.id === state.provider.text)
   const nameOf = (id: string) => {
@@ -62,7 +64,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
     return key === undefined ? id : t(key)
   }
   return (
-    <SettingsForm labels={formLabels(t)} state={{ ...state, saving: state.saving || state.keyStatus.kind === 'checking' }} onSave={props.save} onDiscard={props.discard}>
+    <SettingsForm flushStart labels={formLabels(t)} state={{ ...state, saving: state.saving || state.keyStatus.kind === 'checking' }} onSave={props.save} onDiscard={props.discard}>
       <fieldset className={css.field} disabled={!state.writable}>
         <legend className={css.label}>{t('provider')}</legend>
         {state.providers.length === 0
@@ -86,9 +88,8 @@ export function WebSearchCard(props: WebSearchCardProps) {
           )}
         <p className={css.hint}>{t('providerHint')}</p>
       </fieldset>
-      {selected === undefined
-        ? null
-        : (
+      {selected !== undefined
+        && (
           <>
             <SettingsSecretField
               id="plugin-config-web-search-key"
@@ -104,7 +105,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
               placeholder={t('apiKeyPlaceholder')}
               replaceLabel={t('apiKeyReplace')}
               cancelLabel={t('apiKeyKeep')}
-              onEdit={(text) => { props.edit('apiKey', text) }}
+              onEdit={editApiKey}
             />
             <KeyStatus status={state.keyStatus} t={t} />
           </>

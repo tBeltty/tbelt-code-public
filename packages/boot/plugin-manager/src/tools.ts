@@ -17,12 +17,12 @@ const ERROR_STEPS: Record<ManagementError['code'], string> = {
   'invalid-spec': 'Retry with an npm package name, a git URL, a tarball URL, or an absolute local directory.',
   'already-installed': 'The package is already installed. To reload its files after an in-place change, call set_plugin with enabled true on its entry from list_plugins; to install another version, call remove_bundle first, then install_bundle again.',
   'ambiguous-install': 'The dependency change named no single package; call list_bundles to see what was installed.',
-  'not-bundle': 'The package declares no dsh.bundle and cannot be managed as a plugin; install a DSH plugin bundle instead.',
+  'not-bundle': 'The package declares no dsh.bundle and cannot be managed as a plugin; install a tBelt Code plugin bundle instead.',
   'not-removable': 'Call list_bundles; only bundles marked removable can be removed.',
-  'stop-profile': 'This profile runs without HMR; tell the user to stop DSH and run `dsh plugin --profile <profile> remove <bundle>`.',
+  'stop-profile': 'This profile runs without HMR; tell the user to stop tBelt Code and run `dsh plugin --profile <profile> remove <bundle>`.',
   'bundle-in-use': 'Call list_plugins, disable the entries from other layers that still use this bundle, then retry.',
   'stale-approval': 'Call install_bundle again without approvedBuilds to read the current pendingBuilds.',
-  'incompatible-version': 'Install a version compatible with the running DSH. A version exemption needs the user\'s explicit acceptance of crash and data-loss risk.',
+  'incompatible-version': 'Install a version compatible with the running tBelt Code. A version exemption needs the user\'s explicit acceptance of crash and data-loss risk.',
   'unsupported-platform': 'This bundle cannot run on the current Host platform; ask the user to use a supported Host.',
   'unexpected-package': 'The source installed another package or version than requested and was rolled back; report this to the user.',
   'operation-error': 'Report the diagnostic to the user; retry only after its cause is addressed.',
@@ -30,23 +30,23 @@ const ERROR_STEPS: Record<ManagementError['code'], string> = {
 
 /** What the model does next for each package-manager failure. */
 const FAILURE_STEPS: Partial<Record<PluginInstallFailureKind, string>> = {
-  'pnpm-missing': 'pnpm is not available to DSH; tell the user to install pnpm.',
+  'pnpm-missing': 'pnpm is not available to tBelt Code; tell the user to install pnpm.',
   'timeout': 'Retry, or retry with another registry.',
   'not-found': 'Check the package name and version with the user, then retry.',
   'no-matching-version': 'Retry with a published version.',
   'network': 'Retry later or pass another registry.',
   'disk-full': 'Tell the user to free disk space, then retry.',
-  'permission': 'Tell the user DSH cannot write the profile directory; retry after they fix its permissions.',
+  'permission': 'Tell the user tBelt Code cannot write the profile directory; retry after they fix its permissions.',
   'build-blocked': 'Ask the user whether to allow the install scripts of the packages in pendingBuilds; if they approve, retry with approvedBuilds.',
 }
 
 /** Why a change waits for a restart, as the model tells the user. */
 const RESTART_STEPS: Record<RestartReason, string> = {
   'no-hmr': 'this profile applies changes only at startup',
-  'package-moved': 'an installed package now resolves to another directory, or the change replaces a package the DSH installation provides; remove a package before installing it from another location',
-  'host-module': 'the change reaches modules DSH itself loaded',
+  'package-moved': 'an installed package now resolves to another directory, or the change replaces a package the tBelt Code installation provides; remove a package before installing it from another location',
+  'host-module': 'the change reaches modules tBelt Code itself loaded',
   'unmanaged-plugin': 'the change reaches a plugin running outside the plugin list',
-  'module-comparison': 'DSH could not compare loaded plugins with their files',
+  'module-comparison': 'tBelt Code could not compare loaded plugins with their files',
 }
 
 /**
@@ -64,7 +64,7 @@ function withNextStep(result: ChangeResult): ChangeResult & { nextStep?: string 
       return { ...result, nextStep: 'Saved, but a higher-priority layer such as the agent preset overrides it; tell the user it is not in effect.' }
     case 'restart-required': {
       const reason = result.restartReason === undefined ? '' : `: ${RESTART_STEPS[result.restartReason]}`
-      return { ...result, nextStep: `Tell the user to restart DSH to apply this change${reason}.` }
+      return { ...result, nextStep: `Tell the user to restart tBelt Code to apply this change${reason}.` }
     }
     case 'failed': {
       const code = result.error?.code ?? 'operation-error'
@@ -86,12 +86,12 @@ export const inject = ['tools', 'pluginManager', 'sandboxPolicy']
 export function apply(ctx: Context): void {
   ctx.tools.register(defineTool({
     name: 'plugin_manager',
-    description: 'List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.',
+    description: 'List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet tBelt Code version requirements (engines.dsh, else tBelt Code peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.',
     parameters: {
       action: { type: 'string', required: true, enum: ['list_plugins', 'list_bundles', 'set_plugin', 'set_bundle', 'install_bundle', 'remove_bundle', 'list_version_exemptions', 'set_version_exemption'], description: 'Management operation.' },
       target: { type: 'string', description: 'Plugin entry id, bundle package name, or installation spec, according to action. For an Official catalog entry, pass list_bundles installTarget.spec to install_bundle.' },
       enabled: { type: 'boolean', description: 'Required for set operations; defaults to true for installation. For set_version_exemption, true grants and false revokes.' },
-      runtimeVersion: { type: 'string', description: 'For set_version_exemption: exact DSH version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range.' },
+      runtimeVersion: { type: 'string', description: 'For set_version_exemption: exact tBelt Code version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range.' },
       acceptRisk: { type: 'boolean', description: 'For granting an exemption: true only after warning the user about possible crashes and data loss and receiving explicit permission for this exact plugin/runtime pair. General installation permission is not enough.' },
       approvedBuilds: { type: 'array', items: { type: 'string' }, description: 'For install_bundle: pass names from pendingBuilds only after the user explicitly approves running their install scripts in the conversation. This grants persistent permission for this profile.' },
       registry: { type: 'string', description: 'For install_bundle: the npm registry URL asked first, when the user names one; otherwise the configured registry is asked, and its configured fallbacks while a registry is unreachable.' },

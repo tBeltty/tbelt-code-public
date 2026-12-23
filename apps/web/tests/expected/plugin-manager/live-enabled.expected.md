@@ -1,65 +1,76 @@
-- heading "插件" [level=1]
-- text: 安装、启用和配置插件
-- button "插件说明"
-- button "刷新"
-- group "添加插件":
-  - button "添加插件"
-  - button "选择添加插件方式"
-- heading "内置插件配置" [level=3]
-- list:
-  - listitem:
-    - button "查看 子智能体": 子智能体
-    - text: 设置子智能体的递归层级、数量和模型。
-  - listitem:
-    - button "查看 网页搜索与获取": 网页搜索与获取
-    - text: 选择网页搜索与网页获取使用的提供方。
-  - listitem:
-    - button "查看 Agent 循环": Agent 循环
-    - text: 控制 Agent 派发工具调用的方式。
-  - listitem:
-    - button "查看 终端": 终端
-    - text: 限制每条命令最多能跑多久、最多输出多少内容。
-- heading "实验性插件" [level=3]
-- button "更多"
-- list:
-  - listitem:
-    - button "查看 语音输入": 语音输入
-    - text: 实验性 登录 DeepSeek 账号或配置 API Key 后使用云端识别转写录音，也可以下载本地 SenseVoice 模型。
-    - status
-    - switch "启用 语音输入"
-  - listitem:
-    - button "查看 语音朗读": 语音朗读
-    - text: 实验性 登录 DeepSeek 账号或配置 API Key 后，朗读助手回复。使用 DeepSeek 云端语音合成，按字符计费。
-    - status
-    - switch "启用 语音朗读"
-  - listitem:
-    - button "查看 自定义插件索引": 自定义插件索引
-    - text: 实验性 在插件页添加“发现”标签页，从你添加的插件索引中浏览和安装插件。
-    - status
-    - switch "启用 自定义插件索引"
-  - listitem:
-    - button "查看 自动授权审查": 自动授权审查
-    - text: 实验性 提供“自动审查”访问模式：每次工具调用前，由模型对照你的要求检查，获准的调用立即运行，被拒绝的调用等你审批。
-    - status
-    - switch "启用 自动授权审查"
-  - listitem:
-    - button "查看 变更请求与工作树": 变更请求与工作树
-    - text: 实验性 在会话侧栏集中跟踪关联的代码变更请求，支持 GitHub PR 以及 GitLab MR：查看检查状态、评审意见与代码差异，并把修改建议交给智能体继续处理。也可查看本地改动，用独立工作树隔离任务。GitHub 功能需要本机安装 gh 并登录。GitLab 合并请求需要本机安装 glab 并登录。
-    - status
-    - switch "启用 变更请求与工作树"
-  - listitem:
-    - button "查看 连接器": 连接器
-    - text: 实验性 在“插件”页新增“连接器”标签，可查看、安装和打开官方连接器。
-    - status
-    - switch "启用 连接器"
-- heading "已安装插件" [level=3]
-- list:
-  - listitem:
-    - button "查看 @fixture/bundle": "@fixture/bundle"
-    - text: Registry description for the fixture bundle.
-    - status
-    - switch "启用 @fixture/bundle" [checked]
-  - listitem:
-    - button "查看 dsh-web-scaffold-defaults": dsh-web-scaffold-defaults
-    - status
-    - switch "启用 dsh-web-scaffold-defaults" [checked]
+- heading "Plugins" [level=1]
+- button "Refresh"
+- group "Add plugin":
+  - button "Add plugin"
+  - button "Choose how to add a plugin"
+- navigation "Plugin navigation":
+  - searchbox "Search plugin names"
+  - heading "Installed" [level=2]
+  - button "@fixture/bundle"
+  - status
+  - switch "Enable @fixture/bundle" [checked]
+  - button "dsh-web-scaffold-defaults"
+  - status
+  - switch "Enable dsh-web-scaffold-defaults" [checked]
+  - heading "Built-in" [level=2]
+  - button "Subagent"
+  - button "Web search"
+  - button "Agent loop"
+  - button "Shell"
+  - heading "Experimental" [level=2]
+  - button "Voice input"
+  - status
+  - switch "Enable Voice input"
+  - button "Custom plugin indexes"
+  - status
+  - switch "Enable Custom plugin indexes"
+  - button "Auto authorization review"
+  - status
+  - switch "Enable Auto authorization review"
+  - button "Change requests & worktrees"
+  - status
+  - switch "Enable Change requests & worktrees"
+  - button "Connectors"
+  - status
+  - switch "Enable Connectors"
+  - button "Show 8 more"
+- separator "Resize plugin sidebar"
+- heading "@fixture/bundle" [level=3]
+- text: v0.0.1
+- paragraph: Registry description for the fixture bundle.
+- status
+- switch "Enable @fixture/bundle" [checked]: Disable
+- button "Uninstall @fixture/bundle": Uninstall
+- tablist "@fixture/bundle":
+  - tab "Settings" [selected]
+  - tab "Overview"
+- tabpanel "Settings":
+  - heading "Components" [level=4]
+  - text: 3 total
+  - list:
+    - listitem:
+      - text: "@fixture/bundle Registry description for the fixture bundle."
+      - code: fixture-row
+      - text: Running
+      - switch "Enable component @fixture/bundle" [checked]
+    - listitem:
+      - text: File Search
+      - code: fixture-search
+      - code: "@fixture/bundle/search"
+      - text: Running
+      - switch "Enable component File Search" [checked]
+    - listitem:
+      - text: "@fixture/bundle/review"
+      - code: fixture-review
+      - text: Running
+      - switch "Enable component @fixture/bundle/review" [checked]
+- complementary:
+  - heading "Version information" [level=4]
+  - term: Current version
+  - definition: 0.0.1
+  - term: Code source
+  - definition:
+    - code: file:{{fixtures}}/fixture-bundle
+  - term: Package name
+  - definition:
+    - code: "@fixture/bundle"

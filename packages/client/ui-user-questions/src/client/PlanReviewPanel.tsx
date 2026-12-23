@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Button, extractMarkdownPlainText, IconEditOutlineRegular, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -34,7 +34,7 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
   // hide the panel. A failed send re-enables the buttons and shows the error.
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const settle = (send: () => Promise<void>, remote = false): Promise<boolean> => {
+  const settle = useCallback((send: () => Promise<void>, remote = false): Promise<boolean> => {
     setBusy(true)
     setError(null)
     return send()
@@ -50,12 +50,20 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
         setError(cause instanceof Error ? cause.message : String(cause))
         return false
       })
-  }
-  const decide = (item: QuestionAnswer['answers'][number]): Promise<boolean> =>
-    settle(() => pending.answer({ answers: [item] }), pending.snapshot().channel === 'rpc')
-  const approve = (): Promise<boolean> => decide({ id: review.id, selected: [review.approve.label] })
-  const keepPlanning = (feedback: string): Promise<boolean> => decide({ id: review.id, selected: [], custom: feedback })
-  const discuss = (): Promise<boolean> => settle(() => pending.dismiss())
+  }, [pending, t])
+  const decide = useCallback((item: QuestionAnswer['answers'][number]): Promise<boolean> =>
+    settle(() => pending.answer({ answers: [item] }), pending.snapshot().channel === 'rpc'), [pending, settle])
+  const approve = useCallback((): Promise<boolean> => decide({ id: review.id, selected: [review.approve.label] }),
+    [decide, review.approve.label, review.id])
+  const keepPlanning = useCallback((feedback: string): Promise<boolean> => decide({ id: review.id, selected: [], custom: feedback }),
+    [decide, review.id])
+  const discuss = useCallback((): Promise<boolean> => settle(() => pending.dismiss()), [pending, settle])
+  const onDiscuss = useCallback((): void => { void discuss() }, [discuss])
+  const onApprove = useCallback((): void => { void approve() }, [approve])
+  const decisionOwner = useMemo(
+    () => ({ review, requestKey: pending.key, busy, approve, discuss, keepPlanning }),
+    [approve, busy, discuss, keepPlanning, pending.key, review],
+  )
   const summary = useMemo(() => {
     const title = extractMarkdownPlainText(review.plan, { mode: 'first-line' })
     const description = extractMarkdownPlainText(review.plan, { mode: 'first-paragraph' })
@@ -79,18 +87,18 @@ export function PlanReviewPanel({ pending, review, t, renderSlot }: PlanReviewPa
         <div className={css.footer}>
           <div className={css.feedback} role="status">{error}</div>
           <div className={css.actions}>
-            {renderSlot('conversation.plan-review.decision', { review, requestKey: pending.key, busy, approve, discuss, keepPlanning }, {
+            {renderSlot('conversation.plan-review.decision', decisionOwner, {
               fallback: (
                 <>
                   <Button
                     variant="outline" className={css.discuss} icon={<IconEditOutlineRegular size={14} />}
-                    disabled={busy} onClick={() => { void discuss() }}
+                    disabled={busy} onClick={onDiscuss}
                   >
                     {t('plan.discuss')}
                   </Button>
                   <Button
                     variant="primary" {...tooltip(review.approve.description)}
-                    disabled={busy} onClick={() => { void approve() }}
+                    disabled={busy} onClick={onApprove}
                   >
                     {t('plan.approve')}
                   </Button>

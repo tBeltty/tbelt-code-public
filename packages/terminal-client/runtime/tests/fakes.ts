@@ -8,13 +8,16 @@ import type { PickerItem, PromptOptions, TranscriptEvent } from '@deepseek-ai/ds
 import type {
   ApprovalListenerPort, ChangeResultPort, ClientServicesPort, EventChangePort, EventEntryPort, EventWindowPort, ImageRefPort,
   ModelCatalogPort,
-  ObservablePort, QueueActionPort, QuestionListenerPort, RemotePort, RemoteResultPort, SessionBindingPort, SessionFacePort,
-  SessionRemotePort, SessionSnapshotPort, SessionsPort, SettingsNamespacePort, SettingsOpPort, StoredImagePort,
+  ObservablePort, QueueActionPort, QuestionListenerPort, RefusedMessagePort, RemotePort, RemoteResultPort, SessionBindingPort,
+  SessionFacePort, SessionRemotePort, SessionSnapshotPort, SessionsPort, SettingsNamespacePort, SettingsOpPort, StoredImagePort,
 } from '../src/ports.ts'
-import type { PanelContext, PanelServices } from '../src/panels/index.ts'
+import type { PanelContext } from '../src/panels/index.ts'
 import type { FlowUi } from '../src/config/index.ts'
 import type { LoadedAttachment, TerminalFiles } from '../src/files.ts'
 import type { TerminalDeps, TerminalIo } from '../src/terminal-session.ts'
+
+/** A service over mocks. Its members are plain properties here, so a test may name one without calling it. */
+type MockedService<T> = Pick<Mocked<T>, keyof T>
 
 /** An observable value a test changes by hand. */
 export class Cell<T> implements ObservablePort<T> {
@@ -66,6 +69,8 @@ export class FakeSession implements SessionFacePort {
     (_itemId: string, _action: QueueActionPort): Promise<RemoteResultPort<{ readonly accepted: true }>> => Promise.resolve(accepted),
   )
 
+  readonly claimRefused = vi.fn((_message: RefusedMessagePort, _found: boolean): Promise<boolean> => Promise.resolve(true))
+
   /** Projection values by key; a test changes one with `faces.get(key).set(value)` or {@link project}. */
   readonly faces = new Map<string, Cell<unknown>>()
 
@@ -92,6 +97,11 @@ export class FakeSession implements SessionFacePort {
   setRunning(running: boolean): void { this.state.set({ ...this.state.getSnapshot(), running }) }
 }
 
+function addedEntries(change: EventChangePort): readonly EventEntryPort[] {
+  if (change.kind !== 'settle-assistant') return change.entries
+  return change.entry === undefined ? [] : [change.entry]
+}
+
 /** An event window a test appends to. */
 export class FakeEvents extends Cell<EventWindowPort> {
   constructor() {
@@ -100,8 +110,7 @@ export class FakeEvents extends Cell<EventWindowPort> {
 
   push(change: EventChangePort): void {
     const previous = this.getSnapshot()
-    const added = change.kind === 'settle-assistant' ? (change.entry === undefined ? [] : [change.entry]) : change.entries
-    this.set({ entries: [...previous.entries, ...added], revision: previous.revision + 1, change })
+    this.set({ entries: [...previous.entries, ...addedEntries(change)], revision: previous.revision + 1, change })
   }
 
   append(...events: TranscriptEvent[]): void {
@@ -141,25 +150,17 @@ export const CATALOG: ModelCatalogPort = {
 
 /** The `session` Remote namespace over mocks. */
 export function fakeSessionRemote(): SessionRemotePort & {
-  modelCatalog: ReturnType<typeof vi.fn>
   selectModel: ReturnType<typeof vi.fn>
   setDefaultModel: ReturnType<typeof vi.fn>
   fork: ReturnType<typeof vi.fn>
-  canOpenWorkspacePath: ReturnType<typeof vi.fn>
-  openWorkspacePath: ReturnType<typeof vi.fn>
-  workspacePathApplications: ReturnType<typeof vi.fn>
 } {
   return {
     setDefaultModel: vi.fn((): ReturnType<SessionRemotePort['setDefaultModel']> => Promise.resolve({ ok: true, value: {} })),
-    modelCatalog: vi.fn((): ReturnType<SessionRemotePort['modelCatalog']> => Promise.resolve({ ok: true, value: CATALOG })),
     selectModel: vi.fn((request: { provider: string; model: string }): ReturnType<SessionRemotePort['selectModel']> => Promise.resolve({
       ok: true,
       value: { selected: { provider: request.provider, model: request.model } },
     })),
     fork: vi.fn((_request: object): ReturnType<SessionRemotePort['fork']> => Promise.resolve({ ok: true, value: { sessionId: 'session-forked' } })),
-    canOpenWorkspacePath: vi.fn((): ReturnType<SessionRemotePort['canOpenWorkspacePath']> => Promise.resolve({ ok: true, value: true })),
-    openWorkspacePath: vi.fn((_request: object): ReturnType<SessionRemotePort['openWorkspacePath']> => Promise.resolve({ ok: true, value: { opened: true as const } })),
-    workspacePathApplications: vi.fn((_request: object): ReturnType<SessionRemotePort['workspacePathApplications']> => Promise.resolve({ ok: true, value: [] })),
   }
 }
 
@@ -177,7 +178,7 @@ export function fakeFiles(): TerminalFiles & { readAttachment: ReturnType<typeof
 /** Everything a session reads from outside itself, with scripted defaults. */
 export function fakeDeps(
   overrides: Partial<TerminalDeps> = {},
-): TerminalDeps & {
+): Omit<TerminalDeps, 'services'> & {
   remote: ReturnType<typeof fakeSessionRemote>
   files: ReturnType<typeof fakeFiles>
   services: ReturnType<typeof fakeServices>
@@ -221,6 +222,13 @@ export function fakeRemote(): {
     get disposed() { return state.disposed },
     get questionsDisposed() { return state.questionsDisposed },
   }
+}
+
+/** A Remote over the given namespace mocks that never delivers an event. */
+export function remoteOver(
+  namespaces: ReturnType<typeof fakeNamespaces>, session: SessionRemotePort = fakeSessionRemote(),
+): RemotePort {
+  return { ...namespaces, session, $on: () => () => {} }
 }
 
 /** Sessions double: only the parts the runner reads. */
@@ -276,6 +284,11 @@ export function callEvent(callId: string, name: string, args: unknown, turn = 1)
   return { type: 'tool/call', ...stamp(), data: { turn, step: 1, callId: ToolCallId(callId), name, arguments: JSON.stringify(args) } }
 }
 
+/** An event the panels read without a typed fixture, at an exact position. */
+export function wireEvent(type: string, seq: number, time: number, data: unknown): SessionEvent {
+  return { type, seq: SessionSeq(seq), time, data } as SessionEvent
+}
+
 /** The end of a turn that completed. */
 export function turnEnd(): SessionEvent<'turn/end'> {
   return { type: 'turn/end', ...stamp(), data: { turn: 1, reason: { kind: 'completed' } } }
@@ -286,6 +299,14 @@ const ok = <T>(value: T): Promise<{ readonly ok: true; readonly value: T }> => P
 /** Every Remote namespace except `session`, answering empty successes the tests override. */
 export function fakeNamespaces() {
   return {
+    models: {
+      catalog: vi.fn((): ReturnType<RemotePort['models']['catalog']> => ok(CATALOG)),
+    },
+    desktopFiles: {
+      canOpen: vi.fn((): ReturnType<RemotePort['desktopFiles']['canOpen']> => ok(true)),
+      open: vi.fn((_request: object): ReturnType<RemotePort['desktopFiles']['open']> => ok({ opened: true as const })),
+      applications: vi.fn((_request: object): ReturnType<RemotePort['desktopFiles']['applications']> => ok([])),
+    },
     llm: {
       listProviders: vi.fn((): ReturnType<RemotePort['llm']['listProviders']> => ok([])),
       listConfigurableProviders: vi.fn((): ReturnType<RemotePort['llm']['listConfigurableProviders']> => ok([])),
@@ -394,14 +415,16 @@ const goalStub = {
 }
 
 /** The client services the panels call, over mocks. */
-export function fakeServices(): PanelServices & {
-  jobs: Mocked<Omit<ClientServicesPort['jobs'], 'state'>> & {
+export function fakeServices(): {
+  jobs: MockedService<Omit<ClientServicesPort['jobs'], 'state'>> & {
     state: Cell<ReturnType<ClientServicesPort['jobs']['state']['getSnapshot']>>
     stopWatching: ReturnType<typeof vi.fn>
     stopObserving: ReturnType<typeof vi.fn>
   }
-  workspaces: Mocked<Omit<ClientServicesPort['workspaces'], 'list'>> & { list: Cell<ReturnType<ClientServicesPort['workspaces']['list']['getSnapshot']>> }
-  fileUpload: Mocked<ClientServicesPort['fileUpload']>
+  workspaces: MockedService<Omit<ClientServicesPort['workspaces'], 'list'>> & {
+    list: Cell<ReturnType<ClientServicesPort['workspaces']['list']['getSnapshot']>>
+  }
+  fileUpload: MockedService<ClientServicesPort['fileUpload']>
 } {
   const workspaceView = (id: string, path: string): { workspaceId: string; path: string; title: string; sessionIds: string[] } => ({
     workspaceId: id, path, title: path.split('/').at(-1) ?? id, sessionIds: [],
@@ -442,12 +465,15 @@ export function fakeServices(): PanelServices & {
       upload: vi.fn((_sessionId: string, _data: Uint8Array, name?: string) => ok({
         receiptId: 'receipt-1', file: { name: name ?? 'file', bytes: 3 },
       })),
+      restage: vi.fn((_sessionId: string, _messageId: string) => ok({
+        files: [{ receiptId: 'receipt-2', file: { name: 'plan.pdf', bytes: 3 } }],
+      })),
     },
   }
 }
 
 /** A panel context over mocks; `overrides` replace whole members. */
-export function fakePanelContext(overrides: Partial<PanelContext> = {}): PanelContext & {
+export function fakePanelContext(overrides: Partial<PanelContext> = {}): Omit<PanelContext, 'services'> & {
   services: ReturnType<typeof fakeServices>
   session: PanelContext['session'] & { prompt: ReturnType<typeof vi.fn>; updateQueue: ReturnType<typeof vi.fn>; insertText: ReturnType<typeof vi.fn> }
   files: ReturnType<typeof fakeFiles>

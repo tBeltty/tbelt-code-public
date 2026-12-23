@@ -1,0 +1,36 @@
+- heading "@fixture/bundle" [level=3]
+- text: v0.0.1
+- paragraph: Registry description for the fixture bundle.
+- status
+- switch "Activar @fixture/bundle": Habilitar
+- button "Desinstalar @fixture/bundle": Desinstalar
+- tablist "@fixture/bundle":
+  - tab "Ajustes" [selected]
+  - tab "Resumen"
+- tabpanel "Ajustes":
+  - heading "Componentes" [level=4]
+  - text: 3 en total
+  - list:
+    - listitem:
+      - text: "@fixture/bundle Registry description for the fixture bundle."
+      - code: fixture-row
+      - text: Desactivado
+    - listitem:
+      - text: Búsqueda de archivos
+      - code: fixture-search
+      - code: "@fixture/bundle/search"
+      - text: Desactivado
+    - listitem:
+      - text: "@fixture/bundle/review"
+      - code: fixture-review
+      - text: Desactivado
+- complementary:
+  - heading "Información de versión" [level=4]
+  - term: Versión actual
+  - definition: 0.0.1
+  - term: Origen del código
+  - definition:
+    - code: file:{{fixtures}}/fixture-bundle
+  - term: Nombre del paquete
+  - definition:
+    - code: "@fixture/bundle"

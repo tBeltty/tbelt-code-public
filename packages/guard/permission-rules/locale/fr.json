@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Règles d'autorisation",
+    "description": "Autorisez, refusez ou soumettez à confirmation les appels d'outils selon l'outil et le motif de la commande."
+  }
+}

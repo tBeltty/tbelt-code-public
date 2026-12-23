@@ -7,7 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
 import { FsError } from '@deepseek-ai/dsh-fs'
-import { undo } from '@deepseek-ai/dsh-git-safety-net'
+import { undo } from '@deepseek-ai/dsh-git-safety-net/undo'
 
 export const name = 'command-undo'
 export const inject = ['commands', 'fs']

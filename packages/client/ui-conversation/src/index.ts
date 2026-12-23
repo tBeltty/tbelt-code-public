@@ -10,7 +10,7 @@ import { ConversationSettingsFields } from './submission-settings.ts'
 
 export {
   BUSY_ENTER_BEHAVIORS, BUSY_ENTER_FIELD, CONVERSATION_SETTINGS_NAMESPACE,
-  DEFAULT_BUSY_ENTER_BEHAVIOR, DEFAULT_PASTE_TO_FILE_CHARS, PASTE_TO_FILE_FIELD,
+  DEFAULT_BUSY_ENTER_BEHAVIOR,
   type BusyEnterBehavior, type ConversationSettings,
 } from './submission-settings.ts'
 

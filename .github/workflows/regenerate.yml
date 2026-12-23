@@ -1,0 +1,96 @@
+name: Regenerate catalogs
+
+# Runs every committed-output generator on a hosted runner and uploads the
+# resulting change as a patch, so generated files can be refreshed without
+# running the generators on a maintainer's machine. Runs only by hand
+# (Actions > Regenerate catalogs > Run workflow); it never pushes. Every job is
+# skipped in private repositories. A `snapshots` name filter also refreshes those
+# recorded-session snapshots from their committed model replay, with no API key.
+on:
+  workflow_dispatch:
+    inputs:
+      snapshots:
+        description: "Recorded-session snapshots to refresh: a Vitest -t pattern over refresh-mode test names, such as ' (scenario-a|scenario-b) through dsh'; empty refreshes none"
+        required: false
+        default: ''
+
+jobs:
+  regenerate:
+    name: Regenerate catalogs
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    # A snapshot refresh builds the workspace first.
+    timeout-minutes: ${{ inputs.snapshots != '' && 120 || 30 }}
+    steps:
+      # Snapshot specs place sockets and sandboxes under tmpdir(), which needs a runner-owned directory.
+      - name: Use runner-owned temporary storage
+        run: echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+
+      # The lockfile is a generated output too: a merge that changes manifests
+      # refreshes it here, and the frozen install then proves it is complete.
+      - name: Refresh the lockfile
+        run: pnpm install --lockfile-only
+
+      - name: Install dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install bubblewrap
+        if: ${{ inputs.snapshots != '' }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # Refresh replays the committed model streams and rewrites the expected output; it never calls a model.
+      - name: Refresh the selected snapshots
+        if: ${{ inputs.snapshots != '' }}
+        env:
+          DSH_BUILD_CLIENT_PROFILE: official
+          DSH_EXAMPLE_MODE: lib
+          DSH_SNAPSHOT: refresh
+          SNAPSHOTS: ${{ inputs.snapshots }}
+        run: |
+          pnpm run build
+          pnpm exec vitest run --config vitest.snapshot.config.ts -t "$SNAPSHOTS"
+
+      # Package and path inventories run first because the catalogs read them.
+      # A failing generator is reported and the rest still run.
+      - name: Run the generators
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          failed=()
+          for gen in gen-plugin-packages gen-tsconfig-paths gen-module-graph gen-doc-graphs \
+            gen-config-catalog gen-persistence-catalog gen-third-party-notices gen-cordis-catalog \
+            gen-cordis-api gen-cordis-inspect-catalog gen-client-catalog gen-tool-catalog \
+            gen-session-format-catalog gen-official-bundle-catalog gen-dependency-catalog gen-cli-help \
+            gen-sdk-preset-patches gen-provider-data; do
+            echo "::group::$gen"
+            pnpm run -s "$gen" || failed+=("$gen")
+            echo "::endgroup::"
+          done
+          # The Session format index counts the types of the catalog written above.
+          pnpm run -s verify-persistence-formats --write || failed+=(verify-persistence-formats)
+          git add -A
+          git diff --cached --binary > regenerated.patch
+          git diff --cached --stat
+          if (( ${#failed[@]} )); then
+            echo "::error::failed generators: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: Upload the patch
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated
+          path: regenerated.patch
+          if-no-files-found: ignore

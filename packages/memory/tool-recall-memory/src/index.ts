@@ -17,10 +17,10 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import {
-  GLOBAL_SCOPE_ID, MEMORY_ENTRY_TYPES, projectScopeId, resolveMemoryProjectRoot,
-} from '@deepseek-ai/dsh-memory-storage'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import { GLOBAL_SCOPE_ID, projectScopeId, resolveMemoryProjectRoot } from '@deepseek-ai/dsh-memory-storage/scope'
+import { MEMORY_ENTRY_TYPES } from '@deepseek-ai/dsh-memory-storage/spec'
 import type { MemoryEntryType } from '@deepseek-ai/dsh-memory-storage'
 
 export const name = 'tool-recall-memory'
@@ -75,7 +75,7 @@ async function resolveScopes(
   if (scopeFilter === 'project' || scopeFilter === 'both') {
     if (cwd === undefined) {
       if (scopeFilter === 'project') {
-        throw new Error('recall_memory: this session has no known working directory to search project-scope memory')
+        throw new ToolContextUnavailableError('recall_memory: this session has no known working directory to search project-scope memory')
       }
     } else {
       const projectRoot = await resolveMemoryProjectRoot(cwd, undefined, signal)
@@ -145,10 +145,10 @@ export function apply(ctx: Context): void {
       if (!exec.agent) {
         // Memory scoping resolves from the calling session's cwd; a
         // non-agent caller has no session to scope a project-tier search to.
-        throw new Error('recall_memory requires an owning agent session')
+        throw new ToolContextUnavailableError('recall_memory requires an owning agent session')
       }
       const query = args.query.trim()
-      if (query.length === 0) throw new Error('recall_memory: query must not be empty')
+      if (query.length === 0) throw new HarnessError('recall_memory: query must not be empty', 'INVALID_ARGS')
       const cwd = exec.agent.session.header.cwd
       const scopes = await resolveScopes(args.scope ?? 'both', cwd, exec.signal)
       const results: RecallMatch[] = []

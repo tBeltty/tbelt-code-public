@@ -38,9 +38,13 @@ describe('desktop Host client', () => {
     const host = transport()
     host.namespaces.length = 0
     const client = await connectDesktopHost(url, host.send)
-    await expect(client.readLocalePreference()).rejects.toThrow('invalid locale preference')
+    await expect(client.readLocalePreference()).rejects.toMatchObject({
+      name: 'DesktopShellError', code: 'DESKTOP_HOST_INVALID_RESPONSE', message: 'desktop host: invalid locale preference',
+    })
     host.send.mockResolvedValueOnce(Response.json({ type: 'server-response', rpcId: 'other', result: { ok: true } }))
-    await expect(client.readLocalePreference()).rejects.toThrow('Web RPC failed')
+    await expect(client.readLocalePreference()).rejects.toMatchObject({
+      code: 'DESKTOP_HOST_REQUEST_FAILED', message: 'desktop host: Web RPC failed',
+    })
   })
 
   it('submits native analytics through authenticated RPC with a bounded request', async () => {
@@ -57,6 +61,8 @@ describe('desktop Host client', () => {
 
   it('refuses an unauthenticated Web launch', async () => {
     const send = vi.fn<Parameters<typeof connectDesktopHost>[1]>(async () => new Response(null, { status: 401 }))
-    await expect(connectDesktopHost(url, send)).rejects.toThrow('Web authentication failed')
+    await expect(connectDesktopHost(url, send)).rejects.toMatchObject({
+      code: 'DESKTOP_HOST_AUTHENTICATION_FAILED', message: 'desktop host: Web authentication failed',
+    })
   })
 })

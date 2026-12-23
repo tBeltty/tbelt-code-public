@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCheckCircleOutlineRegular } from './icons/index.tsx'
+import { useAnyModalOpen } from './open-modals.ts'
 import css from './Toast.module.css'
 
 /** Full-opacity hold before the fade starts, when the owner names none. */
@@ -52,6 +53,7 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
   actions?: readonly { label: string; prefix?: string; onClick: () => void }[]
   onDone: () => void
 }) {
+  const overDialog = useAnyModalOpen()
   const latestOnDone = useRef(onDone)
   useLayoutEffect(() => { latestOnDone.current = onDone }, [onDone])
   useEffect(() => {
@@ -76,6 +78,7 @@ export function Toast({ text, icon, tone, anchor, holdMs = HOLD_MS, actions, onD
     <div
       className={css.toast}
       role="alert"
+      data-over-dialog={overDialog || undefined}
       style={{
         ...left === null ? {} : { left },
         '--dsh-toast-hold': `${String(holdMs)}ms`,

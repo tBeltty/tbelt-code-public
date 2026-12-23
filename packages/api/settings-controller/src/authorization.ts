@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
-import { AuthorizationDeclinedError } from '@deepseek-ai/dsh-authorization'
+import { AuthorizationDeclinedError, AuthorizationError } from '@deepseek-ai/dsh-authorization'
 import type {
   AuthorizationEntry, AuthorizationInteraction, AuthorizationNotice, AuthorizationPrompt, AuthorizationService,
 } from '@deepseek-ai/dsh-authorization'
@@ -188,7 +188,7 @@ export class AuthorizationController extends TypertRemoteService {
         attempt.prompts.push(pending)
         prompt.signal?.addEventListener('abort', () => {
           attempt.prompts.splice(0, attempt.prompts.length, ...attempt.prompts.filter(other => other !== pending))
-          reject(new Error('the question was withdrawn by the sign-in flow'))
+          reject(new AuthorizationError('the question was withdrawn by the sign-in flow', 'PROMPT_WITHDRAWN'))
         }, { once: true })
       }),
     }

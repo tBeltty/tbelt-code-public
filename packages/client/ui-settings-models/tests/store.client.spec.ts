@@ -218,6 +218,21 @@ describe('ModelsSettingsStore', () => {
     expect(team).toMatchObject({ configured: true, removable: false, adapterNs: 'llm-pi-ai', apiKeyEnv: 'TEAM_KEY' })
   })
 
+  it('describes at most 64 references per request, so a saved key counts however long the catalog is', async () => {
+    const providers = Array.from({ length: 65 }, (_, index) => ({
+      provider: `fixture-${index}`, displayName: 'fixture', active: false,
+      settingsNs: 'llm-pi-ai', settingsPath: ['providers', `fixture-${index}`],
+      nativeAuth: { env: [`NATIVE_${index}`], oauth: false },
+    }))
+    const { ctx, mirror, seenRefs } = api({ providers: () => Promise.resolve(ok({ providers })) })
+    const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)
+    await store.load()
+    expect(seenRefs.map(refs => refs.length)).toEqual([64, 64, 2])
+    expect(seenRefs.flat()).toContain('NATIVE_64')
+    expect(store.store.getSnapshot().credentialError).toBeNull()
+    expect(store.store.getSnapshot().rows[64]!.derivedCredential).toEqual({ configured: false, writable: true })
+  })
+
   it('degrades the credential badge, not the page, when the credential domain fails', async () => {
     const { ctx, mirror } = api({ describeCredentials: () => Promise.resolve(remoteFail('no provider')) })
     const store = new ModelsSettingsStore(ctx, settingsSchema, mirror)

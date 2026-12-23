@@ -78,7 +78,7 @@ describe('web e2e: Models settings page beside a deployment\'s provider rows', (
     page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: EN_BROWSER_LOCALE })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(page, 'zh')
+    await openSettings(page)
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.getByRole('button', { name: '模型', exact: true }).click()
     await dialog.getByRole('button', { name: '编辑 Team Gateway (team-gateway)', exact: true }).waitFor()

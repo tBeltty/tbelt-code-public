@@ -69,7 +69,8 @@ The command records only its own `command/run`/`command/done` pair in the sessio
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: parsing, summary text, limit changes, registration and drain |
+| [`src/index.ts`](src/index.ts) | Plugin entry: limit changes, registration and drain |
+| [`src/input.ts`](src/input.ts) | Input parsing, usage text and summary text |
 | — | No runtime invariant companion is published: the command owns no state; `dsh-spend-budget` owns the ledger and the command registry owns dispatch. |
 
 </details>

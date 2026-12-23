@@ -6,7 +6,8 @@
  * @module @deepseek-ai/dsh-web-search-free/exa
  */
 
-import { providerFailureCode, requestProviderJson, WebError } from '@deepseek-ai/dsh-web'
+import { WebError } from '@deepseek-ai/dsh-web'
+import { providerFailureCode, requestProviderJson } from '@deepseek-ai/dsh-web/provider'
 import type { WebSearchProvider, WebSearchRequest, WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
 
 /** Stable id this provider registers under. */
@@ -59,10 +60,11 @@ export function mapExaText(text: string, snippetChars: number): WebSearchSource[
     const published = /^Published: (.*)$/m.exec(entry)?.[1]?.trim() ?? ''
     const highlights = /^Highlights:\s*\n([\s\S]*)$/m.exec(entry)?.[1] ?? ''
     const snippet = highlights.replace(/\s+/g, ' ').trim()
+    const shownSnippet = snippet.length > snippetChars ? `${snippet.slice(0, snippetChars).trimEnd()}…` : snippet
     sources.push({
       url,
       ...title.length > 0 ? { title } : {},
-      ...snippet.length > 0 ? { snippet: snippet.length > snippetChars ? `${snippet.slice(0, snippetChars).trimEnd()}…` : snippet } : {},
+      ...snippet.length > 0 ? { snippet: shownSnippet } : {},
       ...published.length > 0 && published !== 'N/A' ? { publishedAt: published } : {},
     })
   }

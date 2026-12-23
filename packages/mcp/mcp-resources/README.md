@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-`dsh-mcp-resources` lets the model discover and read documents from configured MCP servers. Shipped profiles make its three shared tools available automatically when a server is configured in the caller's scope. Each tool requires an explicit server name and reads content only when called. Resource text enters conversation history; binary payloads remain available to programmatic callers and appear as descriptions to the model.
+`dsh-mcp-resources` lets the model discover and read documents from configured MCP servers. Shipped profiles that run model turns make its three shared tools available automatically when a server is configured in the caller's scope. Each tool requires an explicit server name and reads content only when called. Resource text enters conversation history; binary payloads remain available to programmatic callers and appear as descriptions to the model.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## Use this package
 
-Shipped profiles already mount this package once. Configure only the [MCP client](../mcp-client/README.md) entries for the servers you need.
+Shipped profiles that run model turns already mount this package once. Configure only the [MCP client](../mcp-client/README.md) entries for the servers you need.
 
 ### Server configuration
 
@@ -72,7 +72,7 @@ Canonical results retain the complete JSON for programmatic callers. The pure te
 These pages cover server configuration, execution, and the decisions behind resource access.
 
 - [MCP client](../mcp-client/README.md) — server transports, instructions, and connection lifecycle.
-- Tools subsystem — canonical values and model-visible results.
+- [Tools subsystem](../../../docs/subsystems/tools.md) — canonical values and model-visible results.
 - [Resource visibility reference](README.md) — shared profile mounting and visibility from configured servers.
 - [Resources and instructions reference](README.md) — scope, on-demand access, and excluded mechanisms.
 
@@ -85,7 +85,7 @@ These pages cover server configuration, execution, and the decisions behind reso
 
 #### What the model sees
 
-The generated tool schemas define three tools shared by all caller-visible configured servers. With none, native schemas, PTC declarations and bindings, and the server-name prompt are absent. Connecting, disconnecting, or retrying an active client leaves these shared tool definitions unchanged. When system-prompt assembly is mounted and providers are visible, the `MCP resource servers` section says `Use list_mcp_resources, list_mcp_resource_templates, or read_mcp_resource with one of these names as the server argument: <JSON array>.` The names come from the same scoped registry, including servers with neither tools nor instructions. An empty registry contributes no section.
+The [generated tool schemas](../../../docs/tool-catalog.md#deepseek-aidsh-mcp-resources) define three tools shared by all caller-visible configured servers. With none, native schemas, PTC declarations and bindings, and the server-name prompt are absent. Connecting, disconnecting, or retrying an active client leaves these shared tool definitions unchanged. When system-prompt assembly is mounted and providers are visible, the `MCP resource servers` section says `Use list_mcp_resources, list_mcp_resource_templates, or read_mcp_resource with one of these names as the server argument: <JSON array>.` The names come from the same scoped registry, including servers with neither tools nor instructions. An empty registry contributes no section.
 
 #### Token effect
 

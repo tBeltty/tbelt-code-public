@@ -155,8 +155,8 @@ it.skipIf(webSnapshotMode() === 'record').each([{ name: 'Chromium', engine: chro
       expect(await key.getAttribute('type')).toBe('text')
       expect(await key.inputValue()).toBe('fixture-new-key')
       await key.fill('"fixture-new-key"')
-      await elsewhere.click()
-      await card.getByText('该 API 密钥格式错误，请检查。', { exact: true }).waitFor()
+      await key.blur()
+      await dialog.getByText('This API key is not in a valid format. Please check it.', { exact: true }).waitFor()
       expect(await key.inputValue()).toBe('"fixture-new-key"')
       await key.fill('fixture-new-key')
       await dialog.getByRole('button', { name: 'Save', exact: true }).click()
@@ -301,6 +301,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: DeepSeek Messages sett
       await captureStableAria(page, '[role="group"][aria-label="Model and reasoning effort"]', scaffold.workspaceCwd), webSnapshotMode())
     await page.keyboard.press('Escape')
     await page.getByRole('menuitem', { name: /Effort/ }).click()
+    // The picker omits `off` on DeepSeek's own routes.
+    await expect.poll(() => page.getByRole('menuitemradio').allTextContents()).toEqual(['Low', 'High', 'Max'])
     const effortWeights = await page.getByRole('menuitemradio').evaluateAll(rows => rows.map(row =>
       getComputedStyle(row.querySelector('span span')!).fontWeight,
     ))

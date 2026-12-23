@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { Parser, type ReadEntry } from 'tar'
+import { entries } from 'tar'
 import { PackageFiles, type FileEntry } from './files.ts'
 import { readManifest, type Manifest } from './packages.ts'
 
@@ -64,32 +64,22 @@ function matchesIntegrity(bytes: Uint8Array, integrity: string): boolean {
 }
 
 /** Unpack the regular files of an npm tarball below its top directory, without `node_modules`, into memory. */
-function unpack(bytes: Uint8Array, label: string, maxBytes: number): Promise<PackageFiles> {
-  return new Promise((resolve, reject) => {
-    const files = new Map<string, FileEntry>()
-    let total = 0
-    const parser = new Parser({ strict: true })
-    parser.on('entry', (entry: ReadEntry) => {
+async function unpack(bytes: Uint8Array, label: string, maxBytes: number): Promise<PackageFiles> {
+  const files = new Map<string, FileEntry>()
+  let total = 0
+  try {
+    for await (const entry of entries(bytes, { strict: true })) {
       const path = PackageFiles.resolve('', entry.path.split('/').slice(1).join('/'))
-      if (entry.type !== 'File' || path === undefined || path === '' || path.split('/').includes('node_modules')) {
-        entry.resume()
-        return
-      }
-      const chunks: Buffer[] = []
-      entry.on('data', (chunk: Buffer) => {
-        total += chunk.length
-        if (total > maxBytes) parser.abort(new Error(`unpacked tarball exceeds ${maxBytes} bytes`))
-        else chunks.push(chunk)
-      })
-      entry.on('end', () => {
-        const contents = Buffer.concat(chunks)
-        files.set(path, { size: contents.length, read: () => Promise.resolve(contents) })
-      })
-    })
-    parser.on('error', (error: Error) => { reject(new Error(`${label}: ${error.message}`)) })
-    parser.on('end', () => { resolve(new PackageFiles(files)) })
-    parser.end(Buffer.from(bytes))
-  })
+      if (entry.type !== 'File' || path === undefined || path === '' || path.split('/').includes('node_modules')) continue
+      total += entry.size
+      if (total > maxBytes) throw new Error(`unpacked tarball exceeds ${maxBytes} bytes`)
+      const contents = Buffer.from(await entry.arrayBuffer())
+      files.set(path, { size: contents.length, read: () => Promise.resolve(contents) })
+    }
+  } catch (error) {
+    throw /* plain-error: the private generator command prints this message and exits; no caller routes on a code. */ new Error(`${label}: ${(error as Error).message}`, { cause: error })
+  }
+  return new PackageFiles(files)
 }
 
 /**

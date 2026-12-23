@@ -11,7 +11,7 @@ Two runtime carriers coexist under ``runtime/``, both injected by the repo's
 - **node (dev-only)**: the full deploy closure under ``runtime/node/``
   (``package.json`` + ``node_modules/``), executed as ``node
   runtime/node/runtime-bootstrap.mjs`` on a
-  system Node ^24.22.3 || >=26.13.1. It is the current checkout's source build, never
+  system Node ^24.24.0 || >=26.15.1. It is the current checkout's source build, never
   selected automatically, and excluded from wheel/sdist distributions.
 
 Both carriers execute the same dsh command grammar. The Python SDK selects the
@@ -125,11 +125,12 @@ def _current_platform_tag() -> str:
         plat is None
         or arch is None
         or (plat == "win" and arch != "x64")
+        or (plat == "macos" and arch != "arm64")
     ):
         raise FileNotFoundError(
             "no bundled tBelt Code SDK runtime exists for this platform "
             f"(sys.platform={sys.platform!r}, machine={platform.machine()!r}); supported: "
-            "Linux x64/arm64, macOS x64/arm64, and Windows x64. " + _EXE_ACQUISITION_HINT
+            "Linux x64/arm64, macOS arm64, and Windows x64. " + _EXE_ACQUISITION_HINT
         )
     return f"{plat}-{arch}"
 
@@ -147,7 +148,7 @@ def _node_launch_args() -> tuple[str, str]:
     node = shutil.which("node")
     if node is None:
         raise FileNotFoundError(
-            "the node runtime mode needs a system `node` (^24.22.3 || >=26.13.1) on PATH; "
+            "the node runtime mode needs a system `node` (^24.24.0 || >=26.15.1) on PATH; "
             "install Node.js or use the exe mode"
         )
     return (node, str(bin_js))

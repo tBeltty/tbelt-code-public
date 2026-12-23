@@ -5,7 +5,7 @@ import { FileUploadRuntime } from './runtime.ts'
 import type { FileUploadService } from './contract.ts'
 
 export type { FileUploadProgress, FileUploadService } from './contract.ts'
-export type { FileUploadReceiptId, FileUploadValue } from '../types.ts'
+export type { FileUploadReceiptId, FileUploadValue, RestagedFiles } from '../types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -14,8 +14,8 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** The upload service uses the generated Remote fallback. */
-export const inject = ['remote']
+/** The upload service calls the generated `fileUploads` Remote for encoded uploads and refused messages. */
+export const inject = ['remote', 'remote.fileUploads']
 
 /**
  * Provide the browser background-upload service.

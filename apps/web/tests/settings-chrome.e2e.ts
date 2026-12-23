@@ -137,25 +137,27 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('leaves Settings for the sidebar Plugins page from the Plugin management entry', async () => {
-    const linkPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: EN_BROWSER_LOCALE })
-    onTestFinished(() => linkPage.close())
-    onTestFailed(() => saveSettingsFailureShot(linkPage, 'settings-plugins-link'))
-    const linkConsole = watchConsole(linkPage)
-    await linkPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(linkPage)
-    const dialog = linkPage.getByRole('dialog', { name: 'Settings', exact: true })
-    const sections = await dialog.getByRole('navigation').getByRole('button').allTextContents()
-    // The entry holds the position between Models and Agent presets.
-    expect(sections.indexOf('Plugins')).toBe(sections.indexOf('Models') + 1)
-    expect(sections.indexOf('Agent presets')).toBe(sections.indexOf('Plugins') + 1)
-    await dialog.getByRole('button', { name: 'Plugins', exact: true }).click()
-    await expect.poll(() => dialog.count(), { timeout: 5_000 }).toBe(0)
-    const pluginsEntry = linkPage.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true })
+  it('opens Plugins from the sidebar without a Plugin management row in Settings', async () => {
+    const pluginsPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: EN_BROWSER_LOCALE })
+    onTestFinished(() => pluginsPage.close())
+    onTestFailed(() => saveSettingsFailureShot(pluginsPage, 'settings-plugins-navigation'))
+    const pluginsConsole = watchConsole(pluginsPage)
+    await pluginsPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await openSettings(pluginsPage)
+    const dialog = pluginsPage.getByRole('dialog', { name: 'Settings', exact: true })
+    const navigation = dialog.getByRole('navigation')
+    await navigation.getByRole('button', { name: 'Agent presets', exact: true }).waitFor()
+    const sections = await navigation.getByRole('button').allTextContents()
+    expect(sections).not.toContain('Plugin management')
+    expect(sections).toContain('Models')
+    await pluginsPage.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    const pluginsEntry = pluginsPage.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true })
+    await pluginsEntry.click()
     await expect.poll(() => pluginsEntry.getAttribute('aria-current'), { timeout: 10_000 }).toBe('page')
-    await linkPage.locator('[data-plugin-panel]').getByRole('heading', { name: 'Plugins', exact: true }).waitFor({ timeout: 10_000 })
-    expect(linkConsole.pageErrors).toEqual([])
-    expect(linkConsole.warnings).toEqual([])
+    await pluginsPage.getByRole('heading', { name: 'Plugins', exact: true }).waitFor({ timeout: 10_000 })
+    expect(pluginsConsole.pageErrors).toEqual([])
+    expect(pluginsConsole.warnings).toEqual([])
   })
 
   it('scrolls overflowing section navigation independently of the title and settings content', async () => {
@@ -685,14 +687,7 @@ describe('web e2e: settings modal and General preferences', () => {
       const presetSwitcher = dialog.getByRole('button', { name: 'Choose the agent preset to inspect' })
       await presetSwitcher.waitFor({ timeout: 10_000 })
       expect(await presetSwitcher.textContent()).toBe('Standard mode (default)')
-      // The plugin manager speaks the en dictionary too: its sidebar entry
-      // and the unavailable notice a scaffold without a profile runtime shows.
-      await enPage.keyboard.press('Escape')
-      await expect.poll(() => enPage.getByRole('dialog', { name: 'Settings' }).count(), { timeout: 5_000 }).toBe(0)
-      await expect.poll(() => enPage.getByRole('navigation', { name: 'Global panels' })
-        .getByRole('button', { name: 'Plugins', exact: true }).getAttribute('aria-current'), { timeout: 10_000 }).toBe('page')
-      await enPage.getByRole('button', { name: 'Add plugin', exact: true })
-        .waitFor({ timeout: 10_000 })
+      expect(await dialog.getByRole('button', { name: 'Plugins', exact: true }).count()).toBe(0)
       // This page has no closing inventory spec to sweep its console, so the
       // scenario clears both tripwire channels itself.
       expect(enTripwire.pageErrors).toEqual([])

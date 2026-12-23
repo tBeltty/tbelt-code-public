@@ -15,9 +15,11 @@
  * @module @deepseek-ai/dsh-experimental-liveshare/tests/viewer-page
  */
 
+import { execFile } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import type { Context } from '@deepseek-ai/cordis'
 import { AppWebEntry } from '@deepseek-ai/dsh-client-web'
 import { createClientModuleSystem } from '@deepseek-ai/dsh-client-modules/client'
@@ -42,11 +44,6 @@ const REMOTE_ACCESS_PACKAGE = '@deepseek-ai/dsh-api-remote-access'
 /** Read budget the carrier receives; production pages receive the Relay's configured value. */
 const READ_TIMEOUT_MS = 30_000
 
-/** Host-face module that writes the generated Remote faces; see viewer-remote-faces.ts. */
-interface RemoteFaceGenerator {
-  readonly generateViewerRemoteFaces: (workspaceRoot: string, dir: string) => ReadonlyMap<string, string>
-}
-
 let preparing: Promise<void> | undefined
 let stagingDir: string | undefined
 
@@ -65,11 +62,13 @@ afterAll(() => {
 async function generateRemoteFaces(): Promise<void> {
   const dir = allocateViewerStaging(stagingParent, 'viewer-remote-faces-')
   stagingDir = dir
-  // The generator is Host-face Node code, so this jsdom module loads it by path rather than by a
-  // static import the client program would have to type.
-  const generatorModule = join(testsDir, 'viewer-remote-faces.ts')
-  const { generateViewerRemoteFaces } = await import(/* @vite-ignore */ generatorModule) as RemoteFaceGenerator
-  const faces = generateViewerRemoteFaces(workspaceRoot, dir)
+  // The generator is Host-face Node code that analyzes the whole workspace. In a process of its own it runs
+  // without the coverage collection of this one, which makes that analysis about four times slower.
+  const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx/esm', '--input-type=module', '--eval', `
+    import { generateViewerRemoteFaces } from ${JSON.stringify(pathToFileURL(join(testsDir, 'viewer-remote-faces.ts')).href)}
+    process.stdout.write(JSON.stringify([...generateViewerRemoteFaces(${JSON.stringify(workspaceRoot)}, ${JSON.stringify(dir)})]))
+  `], { cwd: workspaceRoot })
+  const faces = new Map(JSON.parse(stdout) as [string, string][])
   const assembly = readFileSync(join(workspaceRoot, 'packages/api/remotes/src/client/index.ts'), 'utf8')
     .replace(/^(import \w+ from )'(@deepseek-ai\/[^']+)\/remote'$/gmu, (_line, head: string, name: string) => {
       const file = faces.get(name)

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { runPlugins } from '../../src/config/plugins.ts'
 import type { BundlePort } from '../../src/ports.ts'
-import type { RemotePort } from '../../src/ports.ts'
 import { PLUGIN_INSTALL, PLUGIN_SINGLE } from '@deepseek-ai/dsh-terminal-views'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 const INSTALL = PLUGIN_INSTALL
 const PLUGINS = PLUGIN_SINGLE
@@ -14,7 +13,7 @@ const bundle = (name: string, extra: Partial<BundlePort> = {}): BundlePort => ({
 function rig(bundles: BundlePort[] = [bundle('web', { version: '1.0.0', optional: true, description: 'Web tools' }), bundle('base', { removable: false, readOnlyReason: 'profile' })]) {
   const n = fakeNamespaces()
   n.pluginManager.listBundles.mockResolvedValue({ ok: true, value: bundles })
-  return { n, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, remote: remoteOver(n) }
 }
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 const applied = { changed: true, application: 'applied' as const, target: 'web' }

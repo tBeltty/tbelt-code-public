@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Worktrees de Git",
+    "description": "Dé a cada sesión su propio worktree de Git, con rutas compartidas y copiadas y comandos de preparación."
+  }
+}

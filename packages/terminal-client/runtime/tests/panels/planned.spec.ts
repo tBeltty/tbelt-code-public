@@ -5,7 +5,7 @@ import { runFeedback } from '../../src/panels/feedback.ts'
 import { runGoal } from '../../src/panels/goal.ts'
 import { runSchedule } from '../../src/panels/schedule.ts'
 import { runTrajectory } from '../../src/panels/trajectory.ts'
-import { assistantEvent, callEvent, fakePanelContext, scriptedUi, userEvent, withEvents, withProjection } from '../fakes.ts'
+import { assistantEvent, callEvent, fakePanelContext, scriptedUi, userEvent, wireEvent, withEvents, withProjection } from '../fakes.ts'
 
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 const failure = { ok: false as const, error: { code: 'x', message: 'refused' } }
@@ -249,9 +249,8 @@ describe('goal panel', () => {
 const write = (callId: string, path: string, turn: number) => callEvent(callId, 'write', { file_path: path, content: 'x' }, turn)
 
 describe('deliverables panel', () => {
-  const ok = (callId: string) => ({
-    ...userEvent(''), type: 'tool/result' as const, data: { turn: 1, step: 1, message: { toolCallId: callId, role: 'tool', content: [] } },
-  }) as unknown as TranscriptEvent
+  const ok = (callId: string) =>
+    wireEvent('tool/result', 80, 1, { turn: 1, step: 1, message: { toolCallId: callId, role: 'tool', content: [] } })
   const rig = withEvents
 
   it('says so when no turn produced a file', async () => {
@@ -280,7 +279,7 @@ describe('deliverables panel', () => {
   it('counts presented files in the list of turns', async () => {
     const events = [
       write('c1', 'a.ts', 1), ok('c1'),
-      { type: 'deliverables/presented', seq: 90, time: 1, data: { turn: 2, callId: 'p', files: [{ path: 'r.md' }] } } as unknown as TranscriptEvent,
+      wireEvent('deliverables/presented', 90, 1, { turn: 2, callId: 'p', files: [{ path: 'r.md' }] }),
     ]
     const { ui, log } = scriptedUi(['2'])
     await runDeliverables(rig(events), ui)
@@ -290,7 +289,7 @@ describe('deliverables panel', () => {
 
 describe('trajectory panel', () => {
   const outline = [{ turn: 1, seq: 1, prompt: 'Fix it', response: 'Done' }, { turn: 2, seq: 9, prompt: 'More', response: '' }]
-  const start = (turn: number, time: number) => ({ type: 'turn/start', seq: turn * 10, time, data: { turn } }) as unknown as TranscriptEvent
+  const start = (turn: number, time: number) => wireEvent('turn/start', turn * 10, time, { turn })
   const rig = (projections: Record<string, unknown>, events: TranscriptEvent[] = []) => {
     const ctx = fakePanelContext()
     withProjection(ctx, projections)

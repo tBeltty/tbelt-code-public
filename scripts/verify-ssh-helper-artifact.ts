@@ -33,7 +33,7 @@ async function makeReadonly(directory: string, manifest: ArtifactManifest): Prom
  */
 export async function extractHelper(archive: string, directory: string): Promise<string> {
   const entries: { path: string; type: string }[] = []
-  await list({ file: archive, onReadEntry: (entry) => { entries.push({ path: entry.path, type: entry.type }) } })
+  await list({ file: archive, onEntry: (entry) => { entries.push({ path: entry.path, type: entry.type }) } })
   const seen = new Set<string>()
   for (const entry of entries) {
     const path = entry.path.replace(/\/$/, '')
@@ -92,6 +92,7 @@ export function artifactComposition(
   connection: { id: string; name: string; config: object }, workspace: string, ptc: keyof typeof PTC_EXECUTION = 'per-call',
 ): string {
   const rows = [
+    { id: 'session-data', name: '@deepseek-ai/dsh-session-data-persisted' },
     { id: 'projections', name: '@deepseek-ai/dsh-session-projection' },
     { id: 'policy', name: '@deepseek-ai/dsh-sandbox-policy', config: { mode: 'workspace-write', workspaceRoot: workspace } },
     connection,

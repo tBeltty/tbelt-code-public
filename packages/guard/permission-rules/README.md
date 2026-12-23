@@ -58,7 +58,7 @@ for (const rule of ctx.permissionRules.get()) {
 |---|---|---|
 | `priority` | yes | Evaluation order; lower runs first. Must be unique across the table. |
 | `match.tool` | yes | Picomatch pattern (exact name or glob) matched against the tool's registry name. |
-| `match.commandPattern` | no | Picomatch pattern matched against a shell-executing tool's command text and against each command of a compound line. |
+| `match.commandPattern` | no | Picomatch pattern matched against a shell-executing tool's command text and against each command of a compound line. For `pwsh`, `deny` and `ask` ignore letter case and also match a command written with a built-in alias. A `pwsh` line is also matched as POSIX text: a match there is enough for `deny` and `ask`, a `deny` found that way holds even after an earlier `ask`, and `allow` needs both readings. |
 | `match.agent` | no | Picomatch pattern matched against the calling agent's preset id; never matches an agent with no preset. |
 | `outcome` | yes | `deny`, `ask`, or `allow`. |
 | `risk` | no | `reversible` or `irreversible`; meaningful only when `outcome` is `ask`. Defaults to `irreversible`. |
@@ -68,11 +68,11 @@ The table defaults to empty. With no configured rules, every non-shell-executing
 
 ### Enforcement
 
-Evaluation order, per call: an explicit rule-table match (ascending `priority`, first match wins) decides outright at whatever outcome it declares, including an `allow` that overrides what the classifier would otherwise flag. Absent a rule match, a shell-executing call whose command classifies as destructive resolves `ask`, never `deny` — the classifier's own documented stance is deliberate over-flagging (a false positive costs one prompt; a false negative is the real failure), so a hard denial would turn its known false positives into an outright block of a legitimate action. Everything else resolves `allow`: an empty or non-matching table is "no rule fires, the caller's existing coarse tiers (sandbox mode, approval policy) govern," not "deny everything."
+Evaluation order, per call: an explicit rule-table match (ascending `priority`, first match wins) decides outright at whatever outcome it declares, including an `allow` that overrides what the classifier would otherwise flag. Absent a rule match, a shell-executing call whose command classifies as destructive resolves `ask`, never `deny` — the classifier's own documented stance is deliberate over-flagging (a false positive costs one prompt; a false negative is the real failure), so a hard denial would turn its known false positives into an outright block of a legitimate action. A session whose approval policy is `never` rejects every `ask` without a question, so there an `unrecognized` command, one that is only unknown to the classifier, resolves `allow` and is recorded as such; a recognized destructive command, an encoded one and PowerShell text that cannot be read are rejected ([both cases](../destructive-command-policy/README.md#recognized-and-unknown-commands)). Everything else resolves `allow`: an empty or non-matching table is "no rule fires, the caller's existing coarse tiers (sandbox mode, approval policy) govern," not "deny everything."
 
 `deny` is enforced by a `ctx.tools.guard()` registration — the harness's one genuinely unloosenable tool-call tier (`packages/core/tools/src/index.ts`'s own doc: "no guard can force-allow a call another guard denied"), consulted unconditionally on every `allow` resolution from the `tools/pre-execute` waterfall regardless of which listener produced it. `ask` is enforced by a `tools/pre-execute` listener returning `{ kind: 'ask', reason }`, which gets the full approval round-trip for free from the tool registry's own `serviceAsk()`. The two mechanisms evaluate the live table independently on every call rather than sharing a decision: the listener falls through to `next()` for any match it resolves as `deny`, leaving `guard()` to deny it regardless of what the listener decided.
 
-Every matched decision (a rule match, or an unmatched destructive-command classification) appends one `permission/decision` session event — log-only, carrying the tool name, the resolved outcome, and the deciding rule's `priority`/`description` or the classifier's reason, without repeating the call's raw arguments (already logged via `tool/call`). An `ask` decision's resolved outcome is not repeated here — it is the paired `approval/asked`/`approval/decided` audit trail, correlated by `callId`. An unmatched default `allow` is not logged at all, to avoid duplicating an event for every ordinary tool call.
+Every matched decision (a rule match, or an unmatched destructive-command classification) appends one `permission/decision` session event — log-only, carrying the tool name, the resolved outcome, and the deciding rule's `priority`/`description` or the classifier's reason, which quotes the command unless it names an unlisted program. An `ask` decision's resolved outcome is not repeated here — it is the paired `approval/asked`/`approval/decided` audit trail, correlated by `callId`. An unmatched default `allow` is not logged at all, to avoid duplicating an event for every ordinary tool call.
 
 ### Risk-tiered `ask` (reversible vs. irreversible)
 
@@ -144,9 +144,9 @@ Once mounted with `@deepseek-ai/dsh-settings-file` in the composition, editing t
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Permission rules subsystem reference — the rule table, precedence, and settings integration.
-- Settings subsystem reference — namespace registration, resolution, and hot reload this package builds on.
-- Permission presets subsystem — the coarse sandbox/approval tier this rule table layers above, never extends.
+- [Permission rules subsystem reference](../../../docs/subsystems/permission-rules.md) — the rule table, precedence, and settings integration.
+- [Settings subsystem reference](../../../docs/subsystems/settings.md) — namespace registration, resolution, and hot reload this package builds on.
+- [Permission presets subsystem](../../../docs/subsystems/permission-presets.md) — the coarse sandbox/approval tier this rule table layers above, never extends.
 - [`destructive-command-policy/`](../destructive-command-policy/README.md) — the always-on shell-command classifier this package consults for any shell-executing call no rule matches.
 
 -----

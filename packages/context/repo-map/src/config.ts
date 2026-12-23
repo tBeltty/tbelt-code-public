@@ -3,6 +3,8 @@
  * @module @deepseek-ai/dsh-repo-map/config
  */
 
+import { HarnessError } from '@deepseek-ai/dsh-llm'
+
 /** Default fraction of the model's context window reserved for the composed repo map. */
 export const DEFAULT_REPO_MAP_CONTEXT_FRACTION = 0.05
 /**
@@ -26,14 +28,17 @@ export interface Config {
 export type RepoMapErrorCode = 'REPO_MAP_INVALID_CONFIG'
 
 /** Typed repo-map failure suitable for host protocol error mapping. */
-export class RepoMapError extends Error {
+export class RepoMapError extends HarnessError {
+  override readonly code: RepoMapErrorCode
+
   /** @param message Human-readable diagnosis. @param code Stable routing code. @param options Optional cause. */
   constructor(
     message: string,
-    readonly code: RepoMapErrorCode,
+    code: RepoMapErrorCode,
     options?: ErrorOptions,
   ) {
-    super(message, options)
+    super(message, code, options)
     this.name = 'RepoMapError'
+    this.code = code
   }
 }

@@ -1,23 +1,8 @@
 /**
- * Local sandbox backend. It selects the platform runner chain (Linux bwrap then
- * Landlock; macOS Seatbelt; Windows the ACL restricted-token runner), functionally probes
- * competing candidates once, and reports each wrap's enforcement and stderr
- * classification facts. Missing or unusable confinement fails closed rather
- * than returning the original argv.
- *
- * The windows-acl rung additionally owns the write grants: the write SID is
- * the per-WORKSPACE identity derived from the canonical workspace path
- * (`workspaceWriteSid`), while every live session receives a RANDOM private
- * temp directory and its own derived capability (`tempWriteSid`). The
- * workspace-root ACE materializes once per workspace per server lifetime
- * and STANDS (the cross-session reuse cache — the exact-ACE skip makes
- * every later provision O(1) instead of re-propagating the tree per
- * session); the private-temp ACEs are revoked on dispose. The runner
- * receives both SIDs (their presence marks the seam-managed contract) and
- * stops managing DACLs itself. The rung reports partial enforcement because
- * NTFS hard links alias one file object across paths, reads stay unconfined,
- * and a tree another AppContainer tool has ACL'd with a package SID is not
- * readable by the Low-integrity child.
+ * Selects a working platform runner and rejects requests when confinement is unavailable. Windows
+ * enforcement is partial. Reuse workspace grants but revoke each Session's private temp grants on
+ * disposal.
+ * @see [Runner selection](../README.md#runner-selection)
  * @module @deepseek-ai/dsh-sandbox-local
  */
 
@@ -35,11 +20,12 @@ import {
 import { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { SandboxPreparationError, SandboxProvider, SandboxUnavailableError, canonicalPath } from '@deepseek-ai/dsh-sandbox'
-import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxEnforcement, SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
+import type { ConfinedArgv, ConfinedSandboxMode, RunnerFailureRule, SandboxBackendDescription, SandboxEnforcement, SandboxPolicy, SandboxRunner } from '@deepseek-ai/dsh-sandbox'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { AclWriteGrant, isTempRootInsideWorkspace, registerAclDiagnosisSkill, tempWriteSid, workspaceWriteSid } from '@deepseek-ai/dsh-sandbox-windows-acl'
+import { BWRAP_DENIAL_SIGNATURES, BWRAP_RUNNER_FAILURE_RULES, bwrapProfileArgs, bwrapRunnerArgv } from '@deepseek-ai/dsh-util-bwrap'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from './profiles.ts'
+import { landlockProfileArgs, seatbeltProfileArgs } from './profiles.ts'
 
 /**
  * Classify one failed Windows ACL preparation step; the platform failure, or an
@@ -157,7 +143,7 @@ export interface SandboxInternals {
 }
 
 /** The chain's verdict: which runner confines, and how completely it enforces. */
-type SelectedRunner = { runner: 'bwrap' | 'landlock' | 'seatbelt' | 'windows-acl'; enforcement: SandboxEnforcement }
+type SelectedRunner = { runner: SandboxRunner; enforcement: SandboxEnforcement }
 
 /** One live session/workspace pair's private temp directory and capability. */
 interface AclTempCapability {
@@ -223,7 +209,7 @@ function assertPositiveFinite(name: string, value: number): void {
  * `ConfinedArgv.denialSignatures`).
  */
 const DENIAL_SIGNATURES = {
-  bwrap: ['read-only file system'],
+  bwrap: BWRAP_DENIAL_SIGNATURES,
   landlock: ['permission denied'],
   seatbelt: ['operation not permitted'],
   // pwsh/.NET: "Access to the path '...' is denied."; cmd: "Access is denied.";
@@ -249,7 +235,7 @@ const WINDOWS_ACL_RUNNER_FAILURE_EXIT = 127
  * `packages/test-support/session-snapshot/tests/fixtures/partial-landlock-sandbox.ts`.
  */
 const RUNNER_FAILURE_RULES = {
-  bwrap: [{ fatalSignatures: ['bwrap: '] }],
+  bwrap: BWRAP_RUNNER_FAILURE_RULES,
   landlock: [{
     allowedExitCodes: [LAUNCHER_FAILURE_EXIT],
     fatalSignatures: [`${LAUNCHER_BIN}: `],
@@ -365,10 +351,33 @@ export class LocalSandboxProvider extends SandboxProvider {
     })
   }
 
+  /**
+   * Report the platform chain's selected runner without wrapping any argv or
+   * materializing a Windows grant. Multi-rung chains stay undescribed until a
+   * confinement request selects a rung; an operator-supplied runner has no
+   * built-in runner identity, so it reports no description.
+   * @param signal - cancellation before reporting the current selection.
+   * @returns the selected runner and enforcement, or `undefined` while unknown, unavailable, or operator-configured.
+   */
+  override describe(signal?: AbortSignal): Promise<SandboxBackendDescription | undefined> {
+    return Promise.resolve().then(() => {
+      signal?.throwIfAborted()
+      if (this.runnerCommand !== undefined) return undefined
+      if (this.selectedRunner === 'unavailable') return undefined
+      if (this.selectedRunner !== undefined) {
+        return { runner: this.selectedRunner.runner, enforcement: this.selectedRunner.enforcement }
+      }
+      const chain = this.internals.chain ?? PLATFORM_CHAINS[this.internals.platform ?? process.platform] ?? []
+      if (chain.length !== 1) return undefined
+      const runner = chain[0] as SandboxRunner
+      return { runner, enforcement: STATIC_ENFORCEMENT[runner] }
+    })
+  }
+
   /** The selected rung's runner invocation (program + profile arguments) for one policy. */
   private runnerArgv(runner: SelectedRunner['runner'], policy: SandboxPolicy): string[] {
     switch (runner) {
-      case 'bwrap': return ['bwrap', ...bwrapProfileArgs(policy, process.env['APPDIR'])]
+      case 'bwrap': return bwrapRunnerArgv(policy, process.env['APPDIR'])
       case 'landlock': return [this.landlockLauncher(), ...landlockProfileArgs(policy)]
       case 'seatbelt': return [this.seatbeltExec(), ...seatbeltProfileArgs(policy)]
       case 'windows-acl': return this.windowsAclRunnerArgv(policy)

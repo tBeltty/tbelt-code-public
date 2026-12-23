@@ -156,9 +156,10 @@ export function establishCatalogChild(
   descriptor: KnownCatalogMode,
   name: string,
 ): void {
+  const optionalLabel = descriptor.label === undefined ? {} : { label: descriptor.label }
   const mode = descriptor.mode === 'continuable'
     ? { mode: descriptor.mode, label: descriptor.label }
-    : { mode: descriptor.mode, ...descriptor.label === undefined ? {} : { label: descriptor.label } }
+    : { mode: descriptor.mode, ...optionalLabel }
   parent.append('subagent/catalog', {
     version: SUBAGENT_CATALOG_VERSION,
     childId: child.id,

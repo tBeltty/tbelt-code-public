@@ -11,11 +11,13 @@
 import { stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
-import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
-import { Session, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
-import { convertConversation, selectBranch } from './conversation.ts'
+import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
+import { convertConversation, ExportConversationError, selectBranch } from './conversation.ts'
 import type { ConvertConversationOptions, ConvertedConversation } from './conversation.ts'
 import {
   exportManifest, exportSessionFile, exportSessionIndex, parseKnownFragment, SUPPORTED_EXPORT_FORMAT_VERSION,
@@ -40,10 +42,12 @@ export interface DeepseekChatImportDependencies {
   readonly persistence: {
     create(header: SessionHeader, options: { signal: AbortSignal }): Promise<Pick<SessionHandle, 'append' | 'flush' | 'close'>>
   }
-  /** Optional Session-list projection cache refreshed after each write. */
-  readonly projectionCache?: {
-    coldSnapshot(header: SessionHeader, inheritedEventCount: SessionLogOffset, events: readonly SessionEvent[]): unknown
-  } | undefined
+  /**
+   * Store the list values of one written Session, so its title shows before anyone opens it.
+   * A rejection is reported through {@link DeepseekChatImportDependencies.warn} and keeps the Session.
+   * @param id - the stored Session.
+   */
+  readonly cacheProjections: (id: SessionId) => Promise<void>
   /** Optional image store; without it, exported images become synthetic file cards. */
   readonly attachments?: { saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> } | undefined
   /**
@@ -139,7 +143,7 @@ interface MetadataReasons {
  * were written. One streaming pass stores the images of every chosen
  * conversation before any conversation is parsed; a second converts each chosen
  * conversation as its entry arrives and looks the stored references up. Each
- * converted conversation is seed-validated with `Session.create` before it is
+ * converted conversation is seed-validated with `validateSessionLog` before it is
  * written; a conversation that fails is reported in `skipped`, the next older
  * conversation the index lists takes its place, and the others continue. That
  * replacement is read by name, so `ExportArchive.read` re-parses the central
@@ -368,7 +372,7 @@ async function storeImages(
 /**
  * Convert one conversation with the references the image pass stored. That pass
  * runs before this conversion, so an image whose conversation later fails
- * conversion or `Session.create` seed validation is already stored without a
+ * conversion or `validateSessionLog` seed validation is already stored without a
  * referencing event; neither `SessionPersistence` nor the attachment store
  * offers a removal.
  * @param deps - services, for the attachment service and diagnostics.
@@ -481,13 +485,15 @@ function conversationEntry(id: string): string {
  * Decompress and validate one conversation file's bytes.
  * @param data - complete uncompressed entry bytes.
  * @returns the validated conversation.
- * @throws {Error} naming the JSON or schema defect.
+ * @throws {ExportConversationError} naming the JSON or schema defect.
  */
 function parseConversation(data: Uint8Array): ExportSessionFile {
   const json = parseJson(data)
-  if (json === undefined) throw new Error('invalid conversation file: not valid JSON')
+  if (json === undefined) throw new ExportConversationError('invalid conversation file: not valid JSON')
   const parsed = exportSessionFile.safeParse(json)
-  if (!parsed.success) throw new Error(`invalid conversation file: ${parsed.error.issues.map(issue => issue.message).join('; ')}`)
+  if (!parsed.success) {
+    throw new ExportConversationError(`invalid conversation file: ${parsed.error.issues.map(issue => issue.message).join('; ')}`)
+  }
   return parsed.data
 }
 
@@ -549,7 +555,9 @@ async function attachSession(workspace: DeepseekChatImportWorkspace, id: Session
     await workspace.attachSession(id)
   } catch (error) {
     // SessionPersistence offers no removal, so the stored Session stays outside the Workspace.
-    throw new Error(`stored as Session ${id} but not added to the workspace: ${errorText(error)}`, { cause: error })
+    throw new HarnessError(
+      `stored as Session ${id} but not added to the workspace: ${errorText(error)}`, 'DEEPSEEK_IMPORT_NOT_IN_WORKSPACE', { cause: error },
+    )
   }
 }
 
@@ -561,8 +569,7 @@ async function writeSession(
 ): Promise<SessionId> {
   const id = brandString<SessionId>(deps.createId())
   const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id, createdAt: conversion.createdAt, cwd, isSeeded: false }
-  // Construction runs the same seed validation as a live Session; the detached instance is discarded.
-  Session.create(id, conversion.events, header)
+  validateSessionLog(header, conversion.events)
   signal.throwIfAborted()
   const handle = await deps.persistence.create(header, { signal })
   try {
@@ -571,7 +578,11 @@ async function writeSession(
   } finally {
     await handle.close()
   }
-  deps.projectionCache?.coldSnapshot(header, brandNumber<SessionLogOffset>(0), conversion.events)
+  try {
+    await deps.cacheProjections(id)
+  } catch (error) {
+    deps.warn(`deepseek-chat-import: Session ${id} shows no title until it is opened: ${errorText(error)}`)
+  }
   return id
 }
 

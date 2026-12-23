@@ -13,7 +13,9 @@ import ConfigEditor from '@deepseek-ai/dsh-config-editor'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Settings from '@deepseek-ai/dsh-settings'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -24,7 +26,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SpendBudget from '../../src/index.ts'
 
-/** Rows every spend composition mounts; `{{storageRoot}}` is replaced at boot. */
+/** Rows every spend composition mounts; `{{storageRoot}}` and `{{sessionRoot}}` are replaced at boot. */
 const BASE_ROWS = `
     - id: config-editor
       name: cordis:editor
@@ -44,6 +46,12 @@ const BASE_ROWS = `
       name: cordis:llm
     - id: session
       name: cordis:session
+    - id: session-data
+      name: cordis:session-data
+    - id: session-persistence
+      name: cordis:session-persistence
+      config:
+        root: '{{sessionRoot}}'
     - id: session-projection
       name: cordis:session-projection
     - id: system-prompt
@@ -85,7 +93,9 @@ export function createSpendProfile(
   mkdirSync(bundle, { recursive: true })
   writeFileSync(join(home, 'package.json'), '{"name":"test-installation"}\n')
   writeFileSync(join(bundle, 'package.json'), JSON.stringify({ name: 'test-bundle', version: '1.0.0', dsh: { bundle: { patch: 'cordis.patch.yml' } } }))
-  const rows = BASE_ROWS.replace('{{storageRoot}}', join(home, 'storages').replaceAll('\\', '/'))
+  const rows = BASE_ROWS
+    .replace('{{storageRoot}}', join(home, 'storages').replaceAll('\\', '/'))
+    .replace('{{sessionRoot}}', join(home, 'sessions').replaceAll('\\', '/'))
   writeFileSync(join(bundle, 'cordis.patch.yml'), `- insert:${rows}${spendBudgetRow}${extraRows.yaml}`)
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = {
@@ -104,6 +114,8 @@ export function createSpendProfile(
         'storage-domain': StorageDomain,
         'llm': LlmRuntime,
         'session': SessionStore,
+        'session-data': PersistedSessionDataService,
+        'session-persistence': JsonlSessionPersistence,
         'session-projection': SessionProjectionRegistry,
         'system-prompt': SystemPrompt,
         'tools': ToolRuntime,

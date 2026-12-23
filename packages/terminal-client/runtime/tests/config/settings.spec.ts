@@ -1,8 +1,8 @@
 import Schema from '@deepseek-ai/schemastery'
 import { describe, expect, it } from 'vitest'
 import { runSettings, settingsFields } from '../../src/config/settings.ts'
-import type { RemotePort, SettingsNamespacePort } from '../../src/ports.ts'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import type { SettingsNamespacePort } from '../../src/ports.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 const DOCUMENT = '\u0000document'
 const schema = Schema.object({
@@ -31,7 +31,7 @@ interface Serialized { uid: number; refs: Record<string, { meta?: Record<string,
 
 /** The serialized schema with descriptions in several languages, which the builder API does not produce. */
 function serialize(): Serialized {
-  const serialized: Serialized = JSON.parse(JSON.stringify(schema.toJSON()))
+  const serialized = JSON.parse(JSON.stringify(schema.toJSON())) as Serialized
   const fields = serialized.refs[serialized.uid]!.dict!
   const describe = (key: string, description: Record<string, string>): void => {
     const node = serialized.refs[fields[key]!]!
@@ -50,7 +50,7 @@ function rig(options: { writable?: boolean; namespaces?: SettingsNamespacePort[]
   const n = fakeNamespaces()
   n.settings.describe.mockResolvedValue({ ok: true, value: { writable: options.writable ?? true, namespaces: options.namespaces ?? [namespace(), namespace({ ns: 'empty', schema: Schema.object({}).toJSON() })] } })
   n.settings.mutate.mockImplementation(((ns: string) => Promise.resolve({ ok: true, value: namespace({ ns, revision: 3 }) })) as never)
-  return { n, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, remote: remoteOver(n) }
 }
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 const picks = (log: { kind: string; text: string; items?: readonly { value: string }[] }[]) => log.filter(entry => entry.kind === 'pick')

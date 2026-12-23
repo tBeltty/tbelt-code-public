@@ -16,7 +16,7 @@ exports[`ThemeRuntime > preserves boot preference light until Host settings arri
 
 exports[`ThemeRuntime > preserves boot preference system until Host settings arrive 1`] = `
 {
-  "palette": "light",
+  "palette": "dark",
   "preference": "system",
 }
 `;

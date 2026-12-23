@@ -92,7 +92,7 @@ async function loadLanguage(language: RepoMapLanguage): Promise<Language> {
   return promise
 }
 
-/** A parsed file: its resolved language and the resulting Tree-sitter tree. */
+/** A parsed file: its resolved language and the resulting Tree-sitter tree, which the caller frees with `tree.delete()`. */
 export interface ParsedFile {
   language: RepoMapLanguage
   tree: Tree
@@ -113,6 +113,10 @@ export interface ParseSkipped {
  * must not throw a parse failure into the surrounding walk; this contract is
  * why the return type carries the skip reason instead of throwing one.
  *
+ * Parsers and trees live in WASM memory, which JavaScript garbage collection
+ * does not reclaim. This function frees its parser and every discarded tree;
+ * the caller owns the returned tree and must call `tree.delete()`.
+ *
  * @param path - the file path; only used to resolve the language by extension.
  * @param source - the file's complete source text.
  * @returns the parsed tree and language, or a skip diagnostic.
@@ -122,8 +126,13 @@ export async function parseSource(path: string, source: string): Promise<ParsedF
   if (language === undefined) return { diagnostic: 'unsupported-language' }
   const grammar = await loadLanguage(language)
   const parser = new Parser()
-  parser.setLanguage(grammar)
-  const tree = parser.parse(source)
-  if (tree === null || tree.rootNode.hasError) return { diagnostic: 'syntax-error' }
-  return { language, tree }
+  try {
+    parser.setLanguage(grammar)
+    const tree = parser.parse(source)
+    if (tree !== null && !tree.rootNode.hasError) return { language, tree }
+    tree?.delete()
+    return { diagnostic: 'syntax-error' }
+  } finally {
+    parser.delete()
+  }
 }

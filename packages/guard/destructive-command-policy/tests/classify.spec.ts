@@ -18,6 +18,10 @@ describe('isDestructiveCommand: rm recursive + force', () => {
     'rm -r -f /var/data',
     'rm -f -r /var/data',
     'rm --recursive --force /var/data',
+    'rm -rf *',
+    'rm -rf /*',
+    'rm -rf ./*.log',
+    'rm -rf a:b',
   ])('flags %s', (command) => {
     const result = isDestructiveCommand(command)
     expect(result.destructive).toBe(true)
@@ -133,6 +137,14 @@ describe('isDestructiveCommand: safe commands', () => {
     'cat package.json',
     'mkdir -p ./out',
     'cp -r ./src ./backup',
+    'rm -rf',
+    'dd if=image.iso',
+    'ls *.ts',
+    'echo $((1 + 2)) $HOME $(date)',
+    '(ls; pwd)',
+    '{ ls; }',
+    'A=1',
+    'command',
   ])('does not flag %s', (command) => {
     expect(isDestructiveCommand(command).destructive).toBe(false)
   })
@@ -140,6 +152,42 @@ describe('isDestructiveCommand: safe commands', () => {
   it('does not flag an empty or whitespace-only command', () => {
     expect(isDestructiveCommand('').destructive).toBe(false)
     expect(isDestructiveCommand('   ').destructive).toBe(false)
+  })
+})
+
+describe('isDestructiveCommand: programs that run their arguments', () => {
+  it.each([
+    'sudo rm -rf x', 'sudo -u root -E rm -rf x', 'sudo --user=root --preserve-env A=1 rm -rf x', 'sudo --user root -- rm -rf x', 'doas rm -rf x',
+    'env rm -rf x', 'env -i A=1 B=2 rm -rf x', 'env -uA rm -rf x', 'nohup rm -rf x', 'time rm -rf x', 'nice -n 5 rm -rf x', 'nice -10 rm -rf x',
+    'ionice -c 3 rm -rf x', 'timeout 5 rm -rf x', 'timeout -k 1 5 rm -rf x', 'gtimeout 5 rm -rf x', 'stdbuf -oL rm -rf x', 'setsid rm -rf x',
+    'caffeinate -i rm -rf x', 'command rm -rf x', 'command -p rm -rf x', 'builtin eval "rm -rf x"', 'exec rm -rf x', 'busybox rm -rf x', 'toybox rm -rf x',
+    'ls | xargs rm -rf', 'ls | xargs -0 -n 1 rm -rf', 'ls | xargs -I{} rm -rf {}', 'ls | xargs --max-args=1 rm -rf',
+    'find . -name x -exec rm -rf {} +', 'find . -execdir rm -rf {} \\; -print', 'find . -exec ls {} \\; -exec rm -rf {} \\;',
+    '/bin/rm -rf x', '/usr/bin/sudo /bin/rm -rf x', 'sudo env A=1 nohup rm -rf x', 'sudo bash -c "rm -rf x"', 'eval "rm -rf x"', 'eval "$X"',
+    '/usr/bin/git push --force', 'git -C repo push --force', 'git --no-pager reset --hard', 'sudo git -c a=b reset --hard', 'sudo $X',
+  ])('flags %s', (command) => {
+    expect(isDestructiveCommand(command).destructive).toBe(true)
+  })
+
+  it.each(['env -S "rm -rf x"', 'sudo --unknown rm -rf x', 'xargs -Z rm -rf'])('asks when an option is not in the table: %s', (command) => {
+    expect(isDestructiveCommand(command).reason).toContain('hides the command it runs')
+  })
+
+  it.each([
+    'sudo apt-get install -y jq', 'sudo -n true', 'sudo -v', 'sudo systemctl restart nginx', 'env', 'env | sort', 'env NODE_ENV=test npm test', 'NODE_ENV=test npm test',
+    'env -u A node build.js', '/usr/bin/env node build.js', 'nohup npm start', 'time pnpm test', 'nice -n 5 make', 'timeout 60 pytest -q', 'timeout 60',
+    'command -v git', 'command -pv git', 'command git status', 'exec node server.js', 'xargs', 'git ls-files | xargs wc -l', 'ls | xargs -n1 basename',
+    'ls | xargs -I {} echo {}', 'find . -name "*.ts"', 'find . -name "*.ts" -exec grep -l x {} +', 'find . -exec', '/bin/ls -la', '/usr/bin/git push origin main',
+    'git -C repo status', 'git --no-pager log', 'git', 'eval "ls -la"', 'sudo rm x', 'xargs rm', 'sudo bash run.sh',
+  ])('does not flag %s', (command) => {
+    expect(isDestructiveCommand(command)).toEqual({ destructive: false })
+  })
+})
+
+describe('isDestructiveCommand: text that is not shell syntax', () => {
+  it('flags it and quotes it in the reason', () => {
+    expect(isDestructiveCommand('ls "a').destructive).toBe(true)
+    expect(isDestructiveCommand('ls "a').reason).toMatch(/could not be parsed as shell syntax.*: ls "a$/)
   })
 })
 

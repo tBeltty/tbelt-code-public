@@ -13,9 +13,11 @@
  * never lose an update.
  *
  * The guard is an `agent/pre-step` listener. It waits for pending accounting,
- * then throws an `LlmError` with code {@link SPEND_LIMIT_CODE} when a limit is
- * reached; the agent loop records that failure on the turn's `turn/end`
- * reason, which the Web chat shows as its failed-turn line.
+ * then throws an `InputRefusedError` with code {@link SPEND_LIMIT_CODE} when a
+ * limit is reached. The agent loop records that failure on the turn's
+ * `turn/end` reason, which the Web chat shows as its failed-turn line, and
+ * takes the person's message out of the queue, so raising the limit does not
+ * send it.
  * @module @deepseek-ai/dsh-spend-budget
  */
 
@@ -23,8 +25,8 @@ import { Context, Service, type Volatile } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
-import type {} from '@deepseek-ai/dsh-agent'
-import { LlmError } from '@deepseek-ai/dsh-llm'
+import { InputRefusedError } from '@deepseek-ai/dsh-agent'
+import { errorMessage, HarnessError } from '@deepseek-ai/dsh-error'
 import type { LlmModelPricing, TokenUsage } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-settings'
@@ -36,10 +38,7 @@ import type { MonthSpendRecord, SessionSpendRecord } from './spec.ts'
 import type { SpendMonth, SpendMonthReading, SpendScopeSummary, SpendSummary, SpendSummaryReading } from './types.ts'
 
 export type * from './types.ts'
-export { monthSpendRecord, sessionSpendRecord, spendDomainSpec } from './spec.ts'
 export type { MonthSpendRecord, SessionSpendRecord } from './spec.ts'
-export { formatUsd, settlementUsage, usageCostUsd, utcMonthOf } from './cost.ts'
-export { findBreaches, SPEND_LIMIT_CODE, spendLimitMessage } from './limits.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -77,7 +76,7 @@ function scopeSummary(record: MonthSpendRecord, limitUsd: number | undefined): S
  */
 function assertLimit(limitUsd: number | undefined): void {
   if (limitUsd !== undefined && (!Number.isFinite(limitUsd) || limitUsd < 0)) {
-    throw new RangeError(`spend limit must be a finite number of US dollars at or above 0, got ${String(limitUsd)}`)
+    throw /* plain-error: a caller passed a value the documented parameter excludes. */ new RangeError(`spend limit must be a finite number of US dollars at or above 0, got ${String(limitUsd)}`)
   }
 }
 
@@ -118,7 +117,7 @@ export default class SpendBudget extends TypertRemoteService {
     this.months = domain.table('months')
     this.sessionRecords = domain.table('sessions')
     this.ctx.effect(() => async () => {
-      this.lifetime.abort(new Error('spend budget disposed'))
+      this.lifetime.abort(/* plain-error: abort reason of this plugin's own price lookups; nothing reads it. */ new Error('spend budget disposed'))
       await this.whenSettled()
       await domain.close()
     }, 'spendBudget.domainClose')
@@ -196,13 +195,17 @@ export default class SpendBudget extends TypertRemoteService {
    * @param limitUsd - limit in US dollars, or `undefined` to remove the limit.
    * @returns after the profile write and its live update.
    * @throws RangeError when `limitUsd` is not a finite number at or above 0.
-   * @throws Error when no Settings service is mounted or the plugin has no profile entry, or when Settings refuses the write.
+   * @throws HarnessError `SPEND_LIMIT_NOT_EDITABLE` when no Settings service is mounted or the plugin has no profile entry;
+   * a write Settings refuses throws its own error.
    */
   async setMonthlyLimit(limitUsd: number | undefined): Promise<void> {
     assertLimit(limitUsd)
     const settings = this.ctx.get('settings')
     if (settings === undefined || this.entryId === undefined) {
-      throw new Error('the monthly spend limit is not editable here: no settings service or profile entry; set monthlyLimitUsd in the configuration')
+      throw new HarnessError(
+        'the monthly spend limit is not editable here: no settings service or profile entry; set monthlyLimitUsd in the configuration',
+        'SPEND_LIMIT_NOT_EDITABLE',
+      )
     }
     await (limitUsd === undefined
       ? settings.mutate(this.entryId, [{ op: 'unset', path: ['monthlyLimitUsd'] }])
@@ -223,7 +226,9 @@ export default class SpendBudget extends TypertRemoteService {
     await this.whenSettled()
     const summary = this.summary(session)
     const breaches = findBreaches(summary.session, summary.monthly)
-    if (breaches.length > 0) throw new LlmError(spendLimitMessage(breaches), SPEND_LIMIT_CODE)
+    if (breaches.length > 0) {
+      throw new InputRefusedError(spendLimitMessage(breaches), SPEND_LIMIT_CODE, { spendLimits: breaches })
+    }
   }
 
   /** Start accounting for one committed event when it settles a model request with usage. */
@@ -235,7 +240,7 @@ export default class SpendBudget extends TypertRemoteService {
       : session.requestContext()
     const job = this.record(this.budgetSessionOf(session.id), utcMonthOf(event.time), usage, route)
       .catch((error: unknown) => {
-        this.ctx.logger.warn('spend-budget: could not record spend for session %s: %s', session.id, error instanceof Error ? error.message : String(error))
+        this.ctx.logger.warn('spend-budget: could not record spend for session %s: %s', session.id, errorMessage(error))
       })
     this.pending.add(job)
     void job.finally(() => { this.pending.delete(job) })
@@ -268,7 +273,7 @@ export default class SpendBudget extends TypertRemoteService {
     try {
       return (await this.ctx.llm.resolveModelInfo(route.provider, route.model, this.lifetime.signal)).pricing
     } catch (error: unknown) {
-      this.ctx.logger.debug('spend-budget: no price for %s/%s: %s', route.provider, route.model, error instanceof Error ? error.message : String(error))
+      this.ctx.logger.debug('spend-budget: no price for %s/%s: %s', route.provider, route.model, errorMessage(error))
       return undefined
     }
   }
@@ -298,12 +303,14 @@ export default class SpendBudget extends TypertRemoteService {
   }
 
   private requireMonths(): KvTable<SpendMonth, MonthSpendRecord> {
-    if (this.months === undefined) throw new Error('spendBudget: ledger read before the domain finished opening')
+    /* v8 ignore next -- initialization opens the tables before the service is provided. */
+    if (this.months === undefined) throw /* plain-error: initialization opens the table before the service is usable. */ new Error('spendBudget: ledger read before the domain finished opening')
     return this.months
   }
 
   private requireSessions(): KvTable<SessionId, SessionSpendRecord> {
-    if (this.sessionRecords === undefined) throw new Error('spendBudget: ledger read before the domain finished opening')
+    /* v8 ignore next -- initialization opens the tables before the service is provided. */
+    if (this.sessionRecords === undefined) throw /* plain-error: initialization opens the table before the service is usable. */ new Error('spendBudget: ledger read before the domain finished opening')
     return this.sessionRecords
   }
 }

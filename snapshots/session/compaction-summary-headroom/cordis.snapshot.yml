@@ -1,6 +1,5 @@
-# The summary output cap inherits the 1,800-token headroom. A 1,000-token
-# request output reservation lowers the proactive trigger to 5,980 tokens.
-
+# Headroom caps the summary. Reserving 1,000 output tokens leaves a 6,850-token message budget, and
+# headroom is at most a quarter of it, so headroomTokens yields 1,712 and compaction starts at 5,138.
 
 # Repo map and the memory and search_replace tools are outside this scenario's fixed token budget.
 - id: tool-search-replace
@@ -44,7 +43,7 @@
             name: DeepSeek
             models:
               - id: deepseek-v4-flash
-                contextWindow: 8792
+                contextWindow: 7850
                 defaultMaxTokens: 1000
     - id: compaction-working-directory
       name: '../../../packages/test-support/session-snapshot/tests/fixtures/compaction-working-directory.ts'

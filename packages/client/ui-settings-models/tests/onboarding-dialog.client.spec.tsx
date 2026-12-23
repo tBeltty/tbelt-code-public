@@ -119,9 +119,10 @@ function harness(options: {
       cancel: vi.fn(() => Promise.resolve(remoteOk(undefined))),
     },
     llm: {
-      listProviders: () => options.providersFailure !== undefined
-        ? Promise.resolve(remoteFail(options.providersFailure))
-        : Promise.resolve(remoteOk(usable ? [{ id: 'openai', name: 'openai' }] : [])),
+      listProviders: () => {
+        if (options.providersFailure !== undefined) return Promise.resolve(remoteFail(options.providersFailure))
+        return Promise.resolve(remoteOk(usable ? [{ id: 'openai', name: 'openai' }] : []))
+      },
       listConfigurableProviders: () => Promise.resolve(remoteOk(
         usable
           ? [{ provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'] }]

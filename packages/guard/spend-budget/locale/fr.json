@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Limites de dépenses",
+    "description": "Estimez les dépenses de modèles d'après les prix catalogue et refusez tout nouvel appel au modèle dès qu'une limite de session ou mensuelle est atteinte."
+  }
+}

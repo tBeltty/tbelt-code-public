@@ -1,6 +1,6 @@
 /**
  * The terminal app's command-line provider: it parses `--resume`, `--continue`,
- * `--cwd` and `--help`, then publishes {@link TERMINAL_STARTUP_SERVICE}. The terminal
+ * `--cwd` and `--help`, then publishes the `terminalStartup` service. The terminal
  * runner is an ordinary consumer whose lazy config waits for that service.
  * @module @deepseek-ai/dsh-terminal-app
  */
@@ -9,7 +9,6 @@ import { Command } from 'commander'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { parseCmdline } from '@deepseek-ai/dsh-cmdline'
-import * as hooksClaudeCode from '@deepseek-ai/dsh-hooks-claude-code'
 import { orcaHooksConfigPath, processProbe } from './orca-hooks.ts'
 
 /** Stable Cordis plugin name. */
@@ -29,9 +28,9 @@ export const Config: z<Config> = z.object({
 })
 
 /** Service provided by this plugin and injected by the terminal runner. */
-export const TERMINAL_STARTUP_SERVICE = 'terminalStartup'
+const TERMINAL_STARTUP_SERVICE = 'terminalStartup'
 
-/** What the runner row reads from {@link TERMINAL_STARTUP_SERVICE}. */
+/** What the runner row reads from the `terminalStartup` service. */
 export interface TerminalStartupValues {
   /** Session id or unique id prefix to reopen; absent for a new session. */
   resume: string | undefined
@@ -72,12 +71,32 @@ Examples:
 }
 
 /**
+ * Mount the bridge that runs Orca's status hooks, when this process runs in an Orca pane.
+ *
+ * The bridge loads on demand, so a terminal outside Orca never evaluates it. It only reports status: a
+ * bridge that cannot be found, imported or mounted is logged and the terminal starts without it, and
+ * Cordis contains a failure inside the mounted bridge. The bridge waits for its services, so its
+ * activation is not awaited.
+ * @param ctx - plugin context that owns the bridge.
+ */
+async function mountOrcaHooks(ctx: Context): Promise<void> {
+  try {
+    const configPath = orcaHooksConfigPath(processProbe())
+    if (configPath === undefined) return
+    ctx.plugin(await import('@deepseek-ai/dsh-hooks-claude-code'), { configPath })
+  } catch (error: unknown) {
+    ctx.logger.warn(`terminal-app: Orca status hooks are unavailable: ${String(error)}`)
+  }
+}
+
+/**
  * Parse and provide the terminal invocation as an ordinary Cordis service.
  * `--resume` together with `--continue` is a usage error, so on rejection (and
  * on `--help`) nothing is provided.
  * @param ctx - plugin context carrying the command line.
  */
-export function apply(ctx: Context, config: Config): void {
+export async function apply(ctx: Context, config: Config): Promise<void> {
+  if (config.orcaHooks !== 'off') await mountOrcaHooks(ctx)
   const program = terminalCommand()
   program.action((directory: string | undefined) => {
     const options = program.opts<TerminalOptions>()
@@ -103,6 +122,4 @@ export function apply(ctx: Context, config: Config): void {
     } satisfies TerminalStartupValues)
   })
   parseCmdline(ctx, program)
-  const orcaHooks = config.orcaHooks !== 'off' ? orcaHooksConfigPath(processProbe()) : undefined
-  if (orcaHooks !== undefined) ctx.plugin(hooksClaudeCode, { configPath: orcaHooks })
 }

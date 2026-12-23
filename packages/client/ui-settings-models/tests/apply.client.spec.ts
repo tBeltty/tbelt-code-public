@@ -94,7 +94,7 @@ describe('ui-settings-models apply', () => {
     expect(providerEntry.component).toBe(ProviderOnboardingDialog)
     expect(providerEntry.options).toMatchObject({ id: 'provider-onboarding', order: 0 })
     const providerInjected = (
-      providerEntry.inject as unknown as () => import('../src/client/ProviderOnboardingDialog.tsx').ProviderOnboardingInjected
+      providerEntry.inject as () => import('../src/client/ProviderOnboardingDialog.tsx').ProviderOnboardingInjected & Record<string, unknown>
     )()
     expect(providerInjected.hooks.models).toBe(injected.controller.store)
     expect(typeof providerInjected.operations.storeCredential).toBe('function')

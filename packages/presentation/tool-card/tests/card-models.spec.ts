@@ -277,6 +277,13 @@ describe('terminalCardModel', () => {
     expect(isSettledPersistentShellCall(settled('bash', persistent, 'x', undefined, { parentCallId: 'p' }))).toBe(false)
   })
 
+  it('reads a Bash result without a description as one-shot once it records an absolute cwd', () => {
+    const oneShot = settled('bash', { command: 'ls' }, 'x\n[exit code: 1]', { cwd: '/work' })
+    expect(terminalCardModel(oneShot)?.card).toMatchObject({ cwd: '/work', output: 'x', exitCode: 1 })
+    expect(isSettledPersistentShellCall(oneShot)).toBe(false)
+    expect(isSettledPersistentShellCall(settled('pwsh', { command: 'ls' }, 'x', { cwd: '/work' }))).toBe(true)
+  })
+
   it('keeps spilled output generic because its footer can hide the exit marker', () => {
     const spilled = formatSpillNotice({ kind: 'exact', count: 9000 }, {
       locator: SpillLocator('/spill/shell.txt'), retrievalHint: 'Read the saved text.',

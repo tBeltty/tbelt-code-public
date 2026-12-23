@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS } from './experimental-package-policy.ts'
+import { ACCEPTED_EXPERIMENTAL_USES, EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS, type AcceptedExperimentalUse } from './experimental-package-policy.ts'
 import { verifyDefaultProductIsolation } from './verify-default-product-isolation.ts'
 import { writeFixtureFile as write } from './fixture-file.ts'
 
@@ -103,6 +103,75 @@ describe('default product isolation', () => {
     write(root, 'packages/experimental/prototype/cordis.patch.yml', [{ name: experimental }])
 
     expect(verifyDefaultProductIsolation(root)).toMatchObject({ failures: [], packageCount: 6, configCount: 2 })
+  })
+
+  describe('accepted experimental use', () => {
+    const bridge = '@deepseek-ai/dsh-hooks-claude-code'
+    const accepted: AcceptedExperimentalUse = {
+      package: bridge, consumer: core, loadPoints: [`${core} dependencies`, 'packages/core/core/src/index.ts'],
+      reason: 'Fixture use.', since: '2026-10-09',
+    }
+    const rejected = (origin: string, name: string): string =>
+      `${origin} -> ${name}: default product must not include experimental packages`
+
+    /** A product whose core package loads the bridge at both accepted points. */
+    function bridged(): string {
+      const root = fixture()
+      write(root, 'packages/experimental/hooks-claude-code/package.json', { name: bridge })
+      write(root, 'packages/experimental/hooks-claude-code/src/index.ts', 'import \'./config.ts\'\n')
+      write(root, 'packages/experimental/hooks-claude-code/src/config.ts', 'export {}\n')
+      manifest(root, 'packages/core/core/package.json', { dependencies: { [bridge]: 'workspace:*' } })
+      write(root, 'packages/core/core/src/index.ts', `export const load = () => import('${bridge}')\n`)
+      return root
+    }
+
+    it('passes at its exact load points and fails without the entry', () => {
+      const root = bridged()
+      expect(verifyDefaultProductIsolation(root, [accepted]).failures).toEqual([])
+      expect(verifyDefaultProductIsolation(root, []).failures.sort()).toEqual([
+        rejected(`${core} dependencies`, bridge), rejected('packages/core/core/src/index.ts', bridge),
+      ].sort())
+    })
+
+    it('rejects any other experimental package at the same load points', () => {
+      const root = bridged()
+      manifest(root, 'packages/core/core/package.json', { dependencies: { [bridge]: 'workspace:*', [experimental]: 'workspace:*' } })
+      write(root, 'packages/core/core/src/index.ts', `import '${experimental}'\nexport const load = () => import('${bridge}')\n`)
+      expect(verifyDefaultProductIsolation(root, [accepted]).failures.sort()).toEqual([
+        rejected(`${core} dependencies`, experimental), rejected('packages/core/core/src/index.ts', experimental),
+      ].sort())
+    })
+
+    it('rejects the accepted package at another load point and through a subpath', () => {
+      const root = bridged()
+      manifest(root, 'apps/cli/package.json', { dependencies: { [core]: 'workspace:^', [bridge]: 'workspace:*' } })
+      write(root, 'packages/core/core/src/other.ts', `import '${bridge}'\n`)
+      write(root, 'packages/core/core/src/index.ts', `import '${bridge}/feature'\nexport const load = () => import('${bridge}')\n`)
+      expect(verifyDefaultProductIsolation(root, [accepted]).failures.sort()).toEqual([
+        rejected('@deepseek-ai/dsh dependencies', bridge), rejected('packages/core/core/src/other.ts', bridge),
+        rejected('packages/core/core/src/index.ts', `${bridge}/feature`),
+      ].sort())
+    })
+
+    it('rejects an experimental package that the accepted package brings', () => {
+      const root = bridged()
+      write(root, 'packages/experimental/hooks-claude-code/package.json', { name: bridge, peerDependencies: { [experimental]: 'workspace:*' } })
+      expect(verifyDefaultProductIsolation(root, [accepted]).failures).toEqual([rejected(`${bridge} peerDependencies`, experimental)])
+    })
+
+    it('reports a load point that nothing uses', () => {
+      const root = bridged()
+      write(root, 'packages/core/core/src/index.ts', 'export {}\n')
+      expect(verifyDefaultProductIsolation(root, [accepted]).failures).toEqual([
+        `packages/core/core/src/index.ts -> ${bridge}: accepted experimental use matches nothing; remove the load point`,
+      ])
+    })
+
+    it('accepts only the terminal status hooks in this repository', () => {
+      expect(ACCEPTED_EXPERIMENTAL_USES.map(use => `${use.consumer} -> ${use.package}`)).toEqual([
+        `@deepseek-ai/dsh-terminal-app -> ${bridge}`, `${bridge} -> @deepseek-ai/dsh-hook-protocol`,
+      ])
+    })
   })
 
   it('ignores dependency trees and directories whose names end in a source extension', () => {

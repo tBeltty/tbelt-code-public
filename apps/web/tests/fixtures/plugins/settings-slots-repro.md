@@ -10,4 +10,4 @@ These three opt-in client plugins contribute real rows to the General page. The 
 
 Each list includes an unbordered single row, a null registration, a Fragment with its own internal line between two rows, a row with its own bottom border, and a trailing null registration. Selecting the final row’s checkbox makes that registration return `null`. Checkboxes hold local React state only and never write product settings. Contributions and locale dictionaries follow the plugin effect lifetime.
 
-The fixtures preserve the production General stylesheet. They expose the difference between DOM parentage and `display: contents`; see the list item root documentation.
+The fixtures preserve the production General stylesheet. They expose the difference between DOM parentage and `display: contents`; see the [list item root documentation](../../../../../docs/subsystems/slots.md#list-item-roots).

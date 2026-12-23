@@ -759,20 +759,35 @@ class ResolutionRouter {
   }
 }
 
-function internalModules(): InternalModules {
+/**
+ * Read one Node internal module: through `--expose-internals` when the process runs with it, as Desktop's Electron
+ * runtime does, otherwise through the builtin addon, which accepts only the exact Electron builds it was compiled for.
+ */
+function requireInternal(id: string): unknown {
   const require = createRequire(import.meta.url)
+  if (process.execArgv.includes('--expose-internals')) {
+    try {
+      return require(id)
+    } catch (_error) {
+      // The flag is listed but not active in this thread; the addon reports its own failure.
+    }
+  }
   const addon = require('node-addon-require-builtin') as { requireBuiltin(moduleId: string): unknown }
-  const esmModule = addon.requireBuiltin('internal/modules/esm/loader') as {
+  return addon.requireBuiltin(id)
+}
+
+function internalModules(): InternalModules {
+  const esmModule = requireInternal('internal/modules/esm/loader') as {
     getOrInitializeCascadedLoader(): ModuleLoaderV1 | ModuleLoaderV2
   }
-  const cjsModule = addon.requireBuiltin('internal/modules/cjs/loader') as { Module: CommonJsModule }
-  const cjsHelpers = addon.requireBuiltin('internal/modules/helpers') as {
+  const cjsModule = requireInternal('internal/modules/cjs/loader') as { Module: CommonJsModule }
+  const cjsHelpers = requireInternal('internal/modules/helpers') as {
     getCjsConditions(): ReadonlySet<string>
   }
-  const esmUtils = addon.requireBuiltin('internal/modules/esm/utils') as {
+  const esmUtils = requireInternal('internal/modules/esm/utils') as {
     getDefaultConditions(): readonly string[]
   }
-  const esmResolve = addon.requireBuiltin('internal/modules/esm/resolve') as {
+  const esmResolve = requireInternal('internal/modules/esm/resolve') as {
     defaultResolve(
       specifier: string,
       context: { parentURL?: string; conditions?: readonly string[] },

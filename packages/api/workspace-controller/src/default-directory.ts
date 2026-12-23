@@ -31,6 +31,24 @@ export function validateDocumentsDirectory(directory: string, platform: NodeJS.P
 }
 
 /**
+ * Ask XDG for the Documents directory. `xdg-user-dir` itself answers the home
+ * directory for an account without a Documents directory or with it disabled;
+ * a host without that program gets the same answer.
+ * @param run - native command runner.
+ * @param home - the account's home directory.
+ * @param signal - caller lifetime and lookup deadline.
+ * @returns the command output, or the home directory when the program is not installed.
+ */
+async function xdgDocumentsDirectory(run: NativeCommandRunner, home: string, signal: AbortSignal): Promise<string> {
+  try {
+    return (await run('xdg-user-dir', ['DOCUMENTS'], signal, 'hidden')).stdout
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return home
+    throw error
+  }
+}
+
+/**
  * Resolve the first-use directory on the Host without creating files.
  * @param documentsDirectory - explicit deployment override for the system Documents directory.
  * @param signal - caller lifetime and lookup deadline.
@@ -64,16 +82,13 @@ export async function defaultWorkspaceDirectory(
         ], signal, 'hidden'))
         break
       case 'linux':
-        ({ stdout } = await run('xdg-user-dir', ['DOCUMENTS'], signal, 'hidden'))
+        stdout = await xdgDocumentsDirectory(run, internals.home ?? homedir(), signal)
         break
       default:
         throw new Error(`system Documents directory is unavailable on ${platform}`)
     }
     directory = stdout.replace(/[\r\n]+$/, '')
-    // XDG reports the home directory when this user directory is disabled.
-    if (directory === '' || (platform === 'linux' && paths.normalize(directory) === (internals.home ?? homedir()))) {
-      throw new Error('system Documents directory is unavailable')
-    }
+    if (directory === '') throw new Error('system Documents directory is unavailable')
   }
   directory = validateDocumentsDirectory(directory, platform)
   signal.throwIfAborted()

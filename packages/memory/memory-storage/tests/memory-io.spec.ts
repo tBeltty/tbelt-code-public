@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,9 +7,10 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { JsonStorageBackend } from '../../../storage/storage-json/src/index.ts'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import MemoryStorage, { GLOBAL_SCOPE_ID } from '../src/index.ts'
-import { parseFrontmatter } from '../src/frontmatter.ts'
-import { indexFilePath, scopeDirectory, topicFilePath } from '../src/markdown-files.ts'
+import MemoryStorage from '../src/index.ts'
+import { GLOBAL_SCOPE_ID } from '../src/scope.ts'
+import { parseFrontmatter, patchFrontmatterFields } from '../src/frontmatter.ts'
+import { indexFilePath, readTopicFileBody, scopeDirectory, topicFilePath } from '../src/markdown-files.ts'
 
 describe('MemoryStorage read/write API (real composition)', () => {
   let dshHome: string
@@ -177,6 +178,24 @@ describe('MemoryStorage read/write API (real composition)', () => {
     const projectEntries = ctx.memoryStorage.listEntries(GLOBAL_SCOPE_ID)
     expect(projectEntries).toHaveLength(1)
 
+    await fiber.dispose()
+  })
+
+  it('names the failure of a write it cannot place and of a topic file it cannot read', async () => {
+    const { ctx, fiber } = await harness()
+    await expect(ctx.memoryStorage.writeEntry({
+      name: 'topic-a', type: 'project', description: 'No project given.', projectScope: 'project', content: 'Body.',
+    })).rejects.toMatchObject({ name: 'MemoryStorageError', code: 'MEMORY_INVALID_SCOPE' })
+    await expect(ctx.memoryStorage.writeEntry({
+      name: 'topic-a', type: 'user', description: 'No body yet.', projectScope: 'global',
+    })).rejects.toMatchObject({ code: 'MEMORY_FILE_NOT_FOUND' })
+
+    await mkdir(join(scopeDir(), 'topics'), { recursive: true })
+    await writeFile(topicFilePath(scopeDir(), 'topic-b'), 'no frontmatter\n')
+    await expect(readTopicFileBody(scopeDir(), 'topic-b')).rejects.toMatchObject({ code: 'MEMORY_FILE_CORRUPT' })
+    const corrupt = expect.objectContaining({ code: 'MEMORY_FILE_CORRUPT' }) as Error
+    expect(() => patchFrontmatterFields('no frontmatter\n', {})).toThrow(corrupt)
+    expect(() => patchFrontmatterFields('---\nname: [\n---\nBody.\n', {})).toThrow(corrupt)
     await fiber.dispose()
   })
 

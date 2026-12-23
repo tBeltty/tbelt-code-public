@@ -29,7 +29,8 @@ function Editor(props: {
       {...shared} probe={{ settingsNs: 'llm-pi-ai' }} onBusyChange={() => {}}
       operations={{
         discoverModels: vi.fn(), describeCredential: vi.fn(), storeCredential: vi.fn(), removeCredential: vi.fn(), writeSettings: vi.fn(),
-        setDefaultModel: vi.fn(), signInFlows: vi.fn(), beginSignIn: vi.fn(), readSignIn: vi.fn(), answerSignIn: vi.fn(), cancelSignIn: vi.fn(),
+        setDefaultModel: vi.fn(), signInFlows: vi.fn(),
+        beginSignIn: vi.fn(), readSignIn: vi.fn(), answerSignIn: vi.fn(), cancelSignIn: vi.fn(),
       }}
     />
 }

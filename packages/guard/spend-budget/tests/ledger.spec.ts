@@ -5,16 +5,18 @@
  * durability across a remount, and the refused step.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
+import { Context, LoggerLevel } from '@deepseek-ai/cordis'
 import AgentRegistry, { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { LlmModelPricing } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
@@ -22,7 +24,8 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import SpendBudget, { SPEND_LIMIT_CODE } from '../src/index.ts'
+import SpendBudget from '../src/index.ts'
+import { SPEND_LIMIT_CODE } from '../src/limits.ts'
 import { PricedAdapter, type ScriptedResponse } from './fixtures/priced-adapter.ts'
 
 /** 1M input + 1M output tokens: $3 + $15 under {@link PRICE}. */
@@ -64,6 +67,7 @@ async function harness(options: {
   await ctx.plugin(StorageDomain, { backend: 'json' })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -217,10 +221,63 @@ describe('spend ledger', () => {
     const { ctx } = await harness({ root: await newRoot() })
     await expect(ctx.spendBudget.setMonthlyLimit(5)).rejects.toThrow(/not editable here/)
   })
+
+  it('reads an empty month before any request', async () => {
+    const { ctx } = await harness({ root: await newRoot() })
+    await expect(ctx.spendBudget.settledMonth()).resolves.toMatchObject({ monthly: { spentUsd: 0, unpricedCalls: 0 } })
+  })
+
+  it('counts a request as unpriced when the price lookup fails or the Session has no route', async () => {
+    const { ctx, adapter } = await harness({ root: await newRoot(), script: ['error'] })
+    const agent = await ctx.agentLoop.create(SessionId('lookup-fails'), { provider: 'mock', model: 'm' })
+    ctx.on('session/event', (_session, event) => {
+      if (event.type === 'request/context') vi.spyOn(adapter, 'resolveModel').mockRejectedValue(new Error('catalog offline'))
+    })
+    await runTurn(agent)
+    await ctx.spendBudget.whenSettled()
+    expect(ctx.spendBudget.summary(agent.session.id).session).toEqual({ spentUsd: 0, unpricedCalls: 1 })
+
+    const attempt = agent.session.snapshotEvents().find(event => event.type === 'assistant/attempt')
+    vi.restoreAllMocks()
+    const fresh = await ctx.agentLoop.create(SessionId('no-route'), { provider: 'mock', model: 'm' })
+    fresh.session.append('assistant/attempt', attempt!.data)
+    await ctx.spendBudget.whenSettled()
+    expect(ctx.spendBudget.summary(fresh.session.id).session).toEqual({ spentUsd: 0, unpricedCalls: 1 })
+  })
+
+  it('warns and keeps the conversation going when the spend cannot be stored', async () => {
+    const root = await newRoot()
+    const { ctx } = await harness({ root })
+    const warnings: unknown[] = []
+    ctx.logger.exporter({
+      levels: { default: LoggerLevel.WARN },
+      export: (message) => { if (message.type === 'warn') warnings.push(message.args[0]) },
+    })
+    const agent = await ctx.agentLoop.create(SessionId('unstored'), { provider: 'mock', model: 'm' })
+    // A file where the storage directory was makes every write fail.
+    await rm(root, { recursive: true, force: true })
+    await writeFile(root, '')
+    await runTurn(agent)
+    await ctx.spendBudget.whenSettled()
+    expect(warnings).toContainEqual(expect.stringContaining('could not record spend'))
+    expect(lastTurnEnd(agent)?.data).toMatchObject({ reason: { kind: 'completed' } })
+    await rm(root)
+    await mkdir(root)
+  })
+
+  it('stops at a Session that names itself as its parent', async () => {
+    const { ctx } = await harness({ root: await newRoot() })
+    const id = SessionId('own-parent')
+    const looped = await ctx.agents.create({
+      sessionId: id, meta: { origin: 'subagent', parentSession: id, delegationDepth: 1 }, agentOptions: { provider: 'mock', model: 'm' },
+    })
+    expect(ctx.spendBudget.summary(id).budgetSession).toBe(id)
+    await looped.dispose()
+  })
 })
 
 describe('spend guard', () => {
-  it('fails the turn before any request once the session limit is reached', async () => {
+  it('fails the turn before any request once the session limit is reached, and clearing the limit does not send its message', async () => {
     const { ctx, adapter } = await harness({ root: await newRoot() })
     const agent = await ctx.agentLoop.create(SessionId('guarded'), { provider: 'mock', model: 'm' })
     await runTurn(agent)
@@ -236,6 +293,7 @@ describe('spend guard', () => {
         error: {
           message: 'This session reached its spend limit: $18.00 spent of $10.00. Raise it with /budget <usd> or remove it with /budget off.',
           code: SPEND_LIMIT_CODE,
+          spendLimits: [{ scope: 'session', spentUsd: 18, limitUsd: 10 }],
         },
       },
     })

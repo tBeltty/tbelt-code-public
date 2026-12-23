@@ -39,8 +39,6 @@ const TOOL_TITLES = {
   'tool.title.inspectProviders': 'Inspect providers',
   'tool.title.queryRuntime': 'Query runtime',
   'tool.title.inspectPlugins': 'Inspect plugins',
-  'tool.title.workflow': 'Run workflow',
-  'tool.title.ralph': 'Run ralph loop',
   'tool.title.readEvent': 'Read event',
   'tool.title.searchEvents': 'Search events',
   'tool.title.traceEvent': 'Trace event',
@@ -105,6 +103,8 @@ const TERMINAL = {
   'turn.blocked': 'The turn was blocked',
   'turn.maxTokens': 'The reply reached the output limit',
   'turn.error': 'Error: {message}',
+  'turn.sessionSpendLimit': 'This session reached its spend limit: {spent} spent of {limit}. Raise it with /budget <usd> or remove it with /budget off.',
+  'turn.monthSpendLimit': 'This month reached its spend limit: {spent} spent of {limit} (UTC calendar month). Raise it with /budget month <usd> or remove it with /budget month off.',
   'tool.exit': 'exit {code}',
   'tool.signal': 'killed by {signal}',
   'tool.done': 'done',
@@ -434,6 +434,6 @@ export function t(key: CopyKey, params: CopyParams = {}): string {
  * @throws when the presenters grew a key this dictionary lacks, which the type check catches first.
  */
 export function copyKey(key: ToolTitleKey | ApprovalNeedKey | ApprovalChoiceKey): CopyKey {
-  if (!(key in COPY_EN)) throw new Error(`terminal copy lacks the key "${key}"`)
+  if (!(key in COPY_EN)) throw /* plain-error: the type check rejects a presenter key without copy, so this is a programming invariant. */ new Error(`terminal copy lacks the key "${key}"`)
   return key
 }

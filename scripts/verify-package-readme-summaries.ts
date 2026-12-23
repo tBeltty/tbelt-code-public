@@ -49,7 +49,7 @@ export function packageReadmeSummaryErrors(file: string, source: string): string
     ? 'docs/doc-writing/templates/'
     : `docs/doc-writing/templates/${kind}.md`
   return [
-    `${file}: Summary has ${String(words)} words; the limit is ${String(MAX_PACKAGE_README_SUMMARY_WORDS)}. Read docs/doc-writing/SKILL.md and ${template} before rewriting it.`,
+    `${file}: Summary has ${String(words)} words; the limit is ${String(MAX_PACKAGE_README_SUMMARY_WORDS)}. Read docs/doc-writing/references/style.md and ${template} before rewriting it.`,
   ]
 }
 

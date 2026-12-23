@@ -1,8 +1,8 @@
 /**
  * Quick comprehensive documentation-standard tests: the reference example
- * stays valid, the consolidated `doc-writing` skill carries no stale copied
- * website values or prototype-era language, and the kind system maps each
- * label to exactly one skill template. Session release records match the
+ * stays valid, the writing guides in `docs/doc-writing/` carry no
+ * prototype-era language, and the kind system maps each label to exactly one
+ * template. Session release records match the
  * writer bound, bilingual counterpart, and evidence links. These run in `pnpm run test` and
  * `pnpm run test:docs` to guard the standard between heavier corpus gates.
  * @module scripts/doc-standard.spec
@@ -63,6 +63,8 @@ const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/client/store': 'Browser-side state primitives; plain function/type exports.',
   'packages/client/web': 'Browser application boot library; exports the app entry and static module table.',
   'packages/core/scope': 'Scoped-context primitives; exports functions and types without a plugin entry.',
+  'packages/core/session': 'Session types, type guards, validators, and pure log functions; dsh-session-store provides ctx.sessions.',
+  'packages/core/session-data': 'Session data interfaces, the array-backed implementation, and the abstract ctx.sessionData service; dsh-session-store and the provider plugins register everything.',
   'packages/experimental/webworker-packer': 'Build-time VFS image packer and command library.',
   'packages/experimental/webworker-runtime': 'Browser worker runtime library with explicit host entry points.',
   'packages/experimental/hook-protocol': 'Shared wire-protocol library between the hook bridges.',
@@ -103,6 +105,8 @@ const PACKAGE_LIBRARIES: Readonly<Record<string, string>> = {
   'packages/util/lazy-require': 'Caller-relative CommonJS-compatible dependency loader.',
   'packages/util/native-command': 'Host-side subprocess runner utility.',
   'packages/util/output-retention': 'Zero-dependency retention utility.',
+  'packages/util/bwrap': 'Bubblewrap argument and diagnostic library consumed by sandbox-local.',
+  'packages/util/file-operations': 'Shared file-operation rules and FileSystem methods for providers; no plugin entry.',
   'packages/util/package-manifest': 'Shared package manifest declarations with type-only exports.',
   'packages/util/plugin-detail': 'Plugin detail document library.',
   'packages/util/project-root': 'Zero-dependency upward marker-directory search utility.',
@@ -305,10 +309,9 @@ describe('Session format release authority', () => {
   })
 })
 
-describe('doc-writing skill consolidation', () => {
+describe('documentation writing guides', () => {
   it('carries no prototype-era language', () => {
     const files = [
-      'docs/doc-writing/SKILL.md',
       'docs/doc-writing/references/metadata-links-i18n.md',
       'docs/doc-writing/references/structure-hierarchy.md',
       'docs/doc-writing/references/style.md',
@@ -320,21 +323,14 @@ describe('doc-writing skill consolidation', () => {
     }
   })
 
-  it('keeps the reference example linked from the skill', () => {
-    const skill = readFileSync(resolve(root, 'docs/doc-writing/SKILL.md'), 'utf8')
-    expect(skill).toContain('session-persistence-jsonl/README.md')
-  })
-
   it('defines controlled English as a precision-preserving review discipline', () => {
-    const skill = readFileSync(resolve(root, 'docs/doc-writing/SKILL.md'), 'utf8')
     const style = readFileSync(resolve(root, 'docs/doc-writing/references/style.md'), 'utf8')
-    expect(skill).toContain('references/style.md#controlled-technical-english')
     expect(style).toContain('not certified ASD-STE100 compliance')
     expect(style).toContain('review prompts, not mechanical gates')
     expect(style).toContain('Never remove or strengthen `must`, `may`, `never`')
   })
 
-  it('maps every kind label to exactly one skill template that exists', () => {
+  it('maps every kind label to exactly one template that exists', () => {
     const templateFiles = globSync('docs/doc-writing/templates/*.md', { cwd: root }).map(path => path.split(sep).join('/')).sort()
     const registered = Object.values(KIND_TEMPLATES).sort()
     expect(templateFiles).toEqual(registered)

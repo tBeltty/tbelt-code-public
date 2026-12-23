@@ -38,7 +38,7 @@ Start with the subsystem reference for the shared query vocabulary, then the des
 
 The default Web and Desktop use this shared query, index, and export infrastructure. The [experimental model-facing tools](../experimental/tool-session-query/README.md) are a separate optional consumer.
 
-- Session Query subsystem reference — logical records, filters, search pages, lineage, bounded reads, and event relationships.
+- [Session Query subsystem reference](../../docs/subsystems/session-query.md) — logical records, filters, search pages, lineage, bounded reads, and event relationships.
 - Session query relationship tracing — trace semantics and the validation boundary.
 - SQLite FTS5 session search — search semantics, reconciliation, and the tokenizer decision.
 

@@ -1,19 +1,7 @@
 /**
- * Direct mdast→React markdown renderer. Replaces the react-markdown /
- * remark-rehype pipeline with one switch over parsed nodes so streaming can
- * cache frozen blocks as React elements; the rendered DOM is pinned
- * byte-for-byte by `tests/fixtures/markdown-dom` and must not drift.
- *
- * External links reject executable and embedded-document protocols; settled
- * local file links use an explicit owner callback. Images additionally require
- * absolute HTTP(S), raw HTML renders as literal text (no HTML enters the
- * DOM), and KaTeX runs without trusted commands. Fragment-only URLs are not
- * absolute, so footnote references and back-references render as plain
- * text rather than in-page links.
- *
- * Merge-extensible node unions fall through the documented default (render
- * nothing) rather than ending in assertNever: grammars registered elsewhere
- * may add node types this renderer has no mapping for.
+ * Renders parsed Markdown directly so streaming can reuse settled blocks. Keep raw HTML literal, disable
+ * trusted KaTeX commands and require absolute HTTP(S) images. Unknown extension nodes render nothing.
+ * @see [Rendering agent output](../../../README.md#rendering-agent-output)
  */
 
 import type { HTMLAttributes } from 'react'
@@ -21,13 +9,13 @@ import { Fragment, createElement, useCallback, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import clsx from 'clsx'
 import type * as Md from 'mdast'
-import type {} from 'mdast-util-math'
 import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { CodeBlock } from './CodeBlock.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
 import { isExplicitFilePath, parseFileLink } from './file-link.ts'
 import { renderTexToReact } from './katex.tsx'
+import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
 import { useMarkdownDelegate, type MarkdownCodeBlockSlots } from './MarkdownDelegate.tsx'
 import { HoverCard } from '../HoverCard.tsx'
@@ -457,25 +445,25 @@ function MarkdownFenceSeat({ lang, meta, code, streaming, labels }: {
   readonly labels: MarkdownCodeLabels
 }): ReactNode {
   const { renderCode, codeRunner } = useMarkdownDelegate()
+  const block = useCallback(({ actions, footer }: MarkdownCodeBlockSlots): ReactNode => (
+    <CodeBlock
+      // CodeBlock's display trim removes one trailing newline; feeding the bare value would
+      // make that trim eat a REAL trailing blank line inside the fence instead.
+      code={`${code}\n`}
+      lang={lang}
+      streaming={streaming}
+      copyLabel={labels.copyLabel}
+      copiedLabel={labels.copiedLabel}
+      toolbarLabels={labels.toolbarLabels}
+      actions={actions}
+      footer={footer}
+    />
+  ), [code, lang, streaming, labels])
   if (renderCode !== undefined) {
     // The seat box spaces the fence among its siblings, so the delegate's blocks carry no margins of their own.
     return <div className={css.fenceSeat}>{renderCode({ lang: lang.toLowerCase(), code, streaming, meta })}</div>
   }
   if (!streaming && codeRunner !== undefined && codeRunner.accepts(lang)) {
-    const block = ({ actions, footer }: MarkdownCodeBlockSlots): ReactNode => (
-      <CodeBlock
-        // CodeBlock's display trim removes one trailing newline; feeding the bare value would
-        // make that trim eat a REAL trailing blank line inside the fence instead.
-        code={`${code}\n`}
-        lang={lang}
-        streaming={streaming}
-        copyLabel={labels.copyLabel}
-        copiedLabel={labels.copiedLabel}
-        toolbarLabels={labels.toolbarLabels}
-        actions={actions}
-        footer={footer}
-      />
-    )
     const Runner = codeRunner.Component
     return <Runner code={code} lang={lang} renderBlock={block} />
   }
@@ -549,11 +537,8 @@ function renderTable(node: Md.Table, key: Key, context: MarkdownRenderContext): 
   const align = node.align ?? null
   const [headRow, ...bodyRows] = node.children
   const columns = align === null ? headRow?.children.length ?? 0 : align.length
-  // Four or more columns read as a comparison matrix: the block keeps the
-  // table at natural width and exposes the stable `md-table-wide` hook so a
-  // hosting layout (the chat transcript) can widen it past the message
-  // column. Narrower tables — and any table inside a blockquote — fill the
-  // column and wrap instead (deepsuite chat TableWrapper parity).
+  // The stable `md-table-wide` hook lets hosts style comparison tables.
+  // Narrower tables and tables inside blockquotes use the fill layout.
   const wide = columns >= 4 && context.inBlockquote !== true
   return (
     // On hover-capable inputs, wide tables rest with overflow-x hidden (the

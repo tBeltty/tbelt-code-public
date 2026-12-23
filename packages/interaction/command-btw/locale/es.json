@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Comando de pregunta aparte",
+    "description": "Haga una pregunta con /btw sin interrumpir al agente y pásele el intercambio como contexto."
+  }
+}

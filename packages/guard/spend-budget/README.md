@@ -55,7 +55,7 @@ A subagent session's spend and limit belong to the top session of its subagent l
 
 ### What a reached limit does
 
-Before every model step the guard waits for pending accounting and compares spend with the limits. When spend is at or above a limit, the step does not start: no model request is sent, the turn ends with an error whose code is `SPEND_LIMIT`, and the Web chat shows it on its failed-turn line, for example:
+Before every model step the guard waits for pending accounting and compares spend with the limits. When spend is at or above a limit, the step does not start: no model request is sent, the turn ends with an error whose code is `SPEND_LIMIT`, and the Web chat and the terminal client show it on the failed-turn line in the language of the app. The recorded message is in English, for example:
 
 ```text
 This session reached its spend limit: $2.03 spent of $2.00. Raise it with /budget <usd> or remove it with /budget off.
@@ -65,7 +65,9 @@ This session reached its spend limit: $2.03 spent of $2.00. Raise it with /budge
 This month reached its spend limit: $20.10 spent of $20.00 (UTC calendar month). Raise it with /budget month <usd>, remove it with /budget month off, or change the monthlyLimitUsd setting.
 ```
 
-When both limits are reached, both sentences appear, session first. The user message that started a refused turn is not added to the model-visible conversation.
+When both limits are reached, both sentences appear, session first.
+
+The message the person sent goes back to the text box it came from, with its attachments, and is not added to the model-visible conversation. It leaves the queue, so neither raising or removing the limit nor restarting the application sends it; it runs when the person sends it again. Messages that were waiting behind it stay in the queue.
 
 ### Service API
 
@@ -74,7 +76,7 @@ When both limits are reached, both sentences appear, session first. The user mes
 | `summary(session)` | Synchronous spend, limit, and unpriced-call count for the session's budget session and for the current UTC month (`SpendSummary`). Reflects settled accounting. |
 | `whenSettled()` | Resolves once no accounting job is pending, including jobs started while waiting. |
 | `setSessionLimit(session, limitUsd \| undefined)` | Durably sets or clears the budget session's limit; rejects a negative or non-finite value with `RangeError`. |
-| `setMonthlyLimit(limitUsd \| undefined)` | Writes `monthlyLimitUsd` into this plugin's profile entry through Settings, updating the live value without a remount; clearing removes the profile value. Throws when no Settings service or profile entry exists, or when Settings refuses the write. |
+| `setMonthlyLimit(limitUsd \| undefined)` | Writes `monthlyLimitUsd` into this plugin's profile entry through Settings, updating the live value without a remount; clearing removes the profile value. Throws `SPEND_LIMIT_NOT_EDITABLE` when no Settings service or profile entry exists, and Settings' own error when it refuses the write. |
 
 ### Remote API
 
@@ -87,7 +89,7 @@ The service is also the `spendBudget` Typert Remote namespace, which the Web and
 
 The client edits `monthlyLimitUsd` through the `spend-budget` settings namespace and the session limit through `/budget`; the Remote carries no writes.
 
-`findBreaches`, `spendLimitMessage`, `usageCostUsd`, `settlementUsage`, `utcMonthOf`, and `formatUsd` are exported pure helpers.
+The `@deepseek-ai/dsh-spend-budget/cost` module exports the pure helpers `usageCostUsd`, `settlementUsage`, `utcMonthOf`, and `formatUsd`.
 
 -----
 
@@ -107,7 +109,7 @@ The service listens to the host `session/event` feed, which fires only for appen
 
 ### Guard
 
-The `agent/pre-step` listener throws `LlmError(message, 'SPEND_LIMIT')`. The agent loop records any thrown pre-step error on the turn's `turn/end` reason as `{ kind: 'error', error: { message, code } }`; a `{ kind: 'reject' }` decision would instead end the turn as `blocked`, which no client displays.
+The `agent/pre-step` listener throws `InputRefusedError(message, 'SPEND_LIMIT', { spendLimits })`. The agent loop records any thrown pre-step error on the turn's `turn/end` reason as `{ kind: 'error', error: { message, code, spendLimits } }`; a `{ kind: 'reject' }` decision would instead end the turn as `blocked`, which no client displays. For this error class the loop also lists the person's claimed messages as [refused](../../core/agent-loop/README.md#returned-input) instead of returning them to the queue.
 
 ### Source map
 
@@ -129,7 +131,7 @@ The `agent/pre-step` listener throws `LlmError(message, 'SPEND_LIMIT')`. The age
 
 - [`/budget` command](../command-budget/README.md) — the human-facing view and editor for both limits.
 - [Token meter](../../llm/token-meter/README.md) — the usage accounting these prices are applied to.
-- Storage subsystem — the domain mechanism the ledger uses.
+- [Storage subsystem](../../../docs/subsystems/storage.md#declaring-a-domain) — the domain mechanism the ledger uses.
 - [Settings package](../../settings/settings/README.md) — how `monthlyLimitUsd` is edited and persisted.
 
 -----

@@ -1,13 +1,7 @@
 /**
- * Register the DeepSeek Search and Fetch APIs in `ctx.web` as `deepseek-search-api`
- * and `deepseek-fetch-api`. Each operation is one direct API request without an
- * auxiliary model request. `web.searchProvider` and `web.fetchProvider` select them. Each capability follows the
- * DeepSeek API-key credential of the conversation: every operation sends the API key of the DeepSeek API-key route
- * to that route's origin, or `DEEPSEEK_API_KEY` to the official base without that route. An operation that needs a
- * mounted route whose settings do not resolve fails instead of changing its endpoint or credential. A capability with
- * its own `*BaseURL` or `*ApiKeyEnv` uses only that endpoint and key instead
- * ([rationale](../../../../docs/decisions/implemented/architecture/2026-10-29-web-provider-selection.md#credential-resolution)).
- * Both providers report themselves not ready when their next operation would have no credential.
+ * Registers direct DeepSeek search and fetch requests. Bind each credential to its deployment and fail if
+ * the selected route cannot resolve. Explicit endpoint or key overrides bypass the billing selection.
+ * @see [Authentication](../README.md#authentication)
  * @module @deepseek-ai/dsh-web-deepseek-api
  */
 import { FiberState, type Context, type Volatile } from '@deepseek-ai/cordis'
@@ -20,8 +14,9 @@ import type {} from '@deepseek-ai/dsh-llm'
 import { deepSeekApiKeyConfigured, resolveDeepSeekApiKey } from '@deepseek-ai/dsh-llm-deepseek'
 import {
   plainOptions as plainOfficialOptions, resolveAdapterOptions as resolveOfficialOptions, type Config as OfficialRouteConfig,
-} from '@deepseek-ai/dsh-llm-deepseek-api-key'
+} from '@deepseek-ai/dsh-llm-deepseek-api-key/config'
 import type { Session } from '@deepseek-ai/dsh-session'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import type {} from '@deepseek-ai/dsh-web'
 import { DeepSeekFetchApiProvider } from './fetch.ts'
 import {
@@ -289,11 +284,6 @@ function officialRoute(ctx: Context): { baseURL: string; apiKeyEnv: CredentialRe
     const resolved = resolveOfficialOptions(plainOfficialOptions(config), launchEnvironmentOf(ctx))
     return { baseURL: resolved.baseURL, apiKeyEnv: resolved.apiKeyEnv }
   } catch (error: unknown) { return { invalid: errorMessage(error) } }
-}
-
-/** The message of a thrown value. */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /**

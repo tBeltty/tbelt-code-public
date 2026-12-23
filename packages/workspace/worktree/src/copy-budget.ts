@@ -103,7 +103,7 @@ async function measureCopySize(
     if (stats.isDirectory()) {
       try {
         for (const name of await readdir(current)) pending.push(join(current, name))
-      } catch {
+      } catch (_unreadable) {
         // An unreadable directory has nothing measurable; the copy reports it.
       }
       continue

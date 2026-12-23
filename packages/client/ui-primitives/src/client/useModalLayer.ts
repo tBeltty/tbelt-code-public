@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { observeComposition } from './keyboard-composition.ts'
 import { focusWithoutRing } from './focus.ts'
+import { holdOpenModal } from './open-modals.ts'
 
 /** Active menu popups, including search controls outside the menu's ARIA row group. */
 export const menuPopupSelector = '[data-menu-popup], [role="menu"]'
@@ -41,6 +42,7 @@ const focusable = 'button:not(:disabled), input:not(:disabled), textarea:not(:di
  * Automatic entry and return focus omit outlines; keyboard traversal retains its indicators.
  * Controls mounted with the dialog use data-modal-autofocus for initial focus;
  * React autoFocus runs before this layer can capture the invoking control.
+ * A mounted Toast moves to the top edge while a layer is active.
  * Local menus handle their Escape during capture before this bubble listener.
  * @param dialog - mounted dialog element.
  * @param open - whether this layer is active.
@@ -67,6 +69,7 @@ export function useModalLayer(dialog: RefObject<HTMLElement | null>, open: boole
     layers.set(document, stack)
     const layer = { element, close: () => { close.current() } }
     stack.push(layer)
+    const release = holdOpenModal()
     const initial = element.querySelector<HTMLElement>('[data-modal-autofocus]')
       ?? element.querySelector<HTMLElement>(focusable) ?? element
     if (!element.contains(document.activeElement)) focusWithoutRing(initial)
@@ -95,6 +98,7 @@ export function useModalLayer(dialog: RefObject<HTMLElement | null>, open: boole
     document.addEventListener('keydown', keydown)
     return () => {
       composition.dispose()
+      release()
       const wasTop = stack.at(-1) === layer
       stack.splice(stack.indexOf(layer), 1)
       document.removeEventListener('keydown', keydown)

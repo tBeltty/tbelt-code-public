@@ -2,6 +2,8 @@
 import { readFile } from 'node:fs/promises'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, expect, it } from 'vitest'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { apply, inject } from '../src/index.ts'
 
@@ -14,6 +16,8 @@ afterEach(async () => {
 
 it('registers user-run command guidance only while mounted', async () => {
   ctx = new Context()
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   const mounted = ctx.plugin({ apply, inject })
   await mounted.await()

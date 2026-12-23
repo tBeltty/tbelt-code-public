@@ -4,7 +4,8 @@
  * monthly limit set through Settings and then reached fails the next turn with the refusal on its durable
  * `turn/end` reason, the text the Web chat shows on its failed-turn line;
  * Settings changes the limit without a remount, and both the limit and the
- * ledger survive a restart.
+ * ledger survive a restart. The refused message returns to the person: neither
+ * a higher limit nor a restart sends it.
  */
 
 import { readdirSync, readFileSync } from 'node:fs'
@@ -14,7 +15,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { SPEND_LIMIT_CODE } from '../src/index.ts'
+import { SPEND_LIMIT_CODE } from '../src/limits.ts'
 import { PricedAdapter } from './fixtures/priced-adapter.ts'
 import { createSpendProfile, type SpendProfile } from './fixtures/profile.ts'
 
@@ -45,12 +46,19 @@ async function start(): Promise<{ ctx: Context; adapter: PricedAdapter }> {
   return { ctx, adapter }
 }
 
-async function runTurn(agent: Agent): Promise<void> {
-  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+/** Text of every user message the model received. */
+function admitted(agent: Agent): string[] {
+  return agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user'
+    ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : [])
+    : [])
+}
+
+async function runTurn(agent: Agent, text = 'go'): Promise<void> {
+  agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
   await agent.whenIdle()
 }
 
-it('refuses a model step past the monthly limit with a visible turn failure', { timeout: 60_000 }, async () => {
+it('refuses a model step past the monthly limit with a visible turn failure and sends only the next message after a higher limit', { timeout: 60_000 }, async () => {
   profile = createSpendProfile(SPEND_ROW)
   const booted = await start()
   const agent = await booted.ctx.agentLoop.create(SessionId('composition'), { provider: 'mock', model: 'm' })
@@ -71,6 +79,7 @@ it('refuses a model step past the monthly limit with a visible turn failure', { 
         message: 'This month reached its spend limit: $18.00 spent of $10.00 (UTC calendar month). '
           + 'Raise it with /budget month <usd>, remove it with /budget month off, or change the monthlyLimitUsd setting.',
         code: SPEND_LIMIT_CODE,
+        spendLimits: [{ scope: 'month', spentUsd: 18, limitUsd: 10 }],
       },
     },
   })
@@ -96,4 +105,35 @@ it('refuses a model step past the monthly limit with a visible turn failure', { 
   await restarted.ctx.spendBudget.setMonthlyLimit(undefined)
   expect(restarted.ctx.spendBudget.summary(SessionId('composition')).monthly).toEqual({ spentUsd: 36, unpricedCalls: 0 })
   expect(readFileSync(profile.patchPath, 'utf8')).not.toContain('monthlyLimitUsd')
+})
+
+it('keeps a refused message out of the queue after a higher limit and after a restart', { timeout: 60_000 }, async () => {
+  profile = createSpendProfile(SPEND_ROW)
+  const booted = await start()
+  const agent = await booted.ctx.agentLoop.create(SessionId('refused'), { provider: 'mock', model: 'm' })
+  await booted.ctx.spendBudget.setMonthlyLimit(10)
+  await runTurn(agent, 'first')
+  await runTurn(agent, 'over the limit')
+  expect(booted.ctx.sessionProjections.getProjections(agent.session, ['inbox']).values.inbox).toMatchObject({ 'next-turn': [], 'next-step': [], 'refused': [{ content: [{ type: 'text', text: 'over the limit' }] }] })
+
+  await booted.ctx.spendBudget.setMonthlyLimit(100)
+  await agent.whenIdle()
+  expect(booted.adapter.requests).toBe(1)
+
+  await booted.ctx.spendBudget.whenSettled()
+  await booted.ctx.fiber.dispose()
+  const restarted = await start()
+  const { agent: resumed } = await restarted.ctx.agents.resume({
+    resumeSessionId: SessionId('refused'), agentOptions: { provider: 'mock', model: 'm' },
+  })
+  await resumed.whenIdle()
+  expect(restarted.adapter.requests).toBe(0)
+  const inbox = () => restarted.ctx.sessionProjections.getProjections(resumed.session, ['inbox']).values.inbox
+  expect(inbox()).toMatchObject({ 'next-turn': [], 'next-step': [], 'refused': [{ content: [{ type: 'text', text: 'over the limit' }] }] })
+
+  await runTurn(resumed, 'over the limit')
+  expect(restarted.adapter.requests).toBe(1)
+  expect(admitted(resumed)).toEqual(['first', 'over the limit'])
+  expect(inbox()).toEqual({ 'next-turn': [], 'next-step': [] })
+  await restarted.ctx.spendBudget.whenSettled()
 })

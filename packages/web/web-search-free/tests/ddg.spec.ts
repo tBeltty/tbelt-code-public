@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as plugin from '@deepseek-ai/dsh-web-search-free'
-import { DDG_PROVIDER_ID, DuckDuckGoSearchProvider } from '@deepseek-ai/dsh-web-search-free'
-import { htmlText, mapDuckDuckGoPage, resultUrl } from '../src/ddg.ts'
+import { DDG_PROVIDER_ID, DuckDuckGoSearchProvider, htmlText, mapDuckDuckGoPage, resultUrl } from '../src/ddg.ts'
 
 const options = { url: 'https://ddg.test/html/', userAgent: 'Mozilla/5.0 (compatible; test)', minIntervalMs: 0, snippetChars: 40 }
 
@@ -92,7 +91,7 @@ describe('DuckDuckGoSearchProvider', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
     await expect(new DuckDuckGoSearchProvider(options).search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
     const broken = { ok: true, status: 200, text: () => Promise.reject(new Error('reset')) }
-    vi.stubGlobal('fetch', vi.fn(async () => broken as unknown as Response))
+    vi.stubGlobal('fetch', vi.fn(async () => broken))
     await expect(new DuckDuckGoSearchProvider(options).search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_PROVIDER_ERROR' })
   })
 

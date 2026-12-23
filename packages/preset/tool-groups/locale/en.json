@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool groups",
+    "description": "Keep named groups of tools out of the request until the model enables them."
+  }
+}

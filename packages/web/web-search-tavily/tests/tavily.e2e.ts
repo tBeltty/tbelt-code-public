@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TavilySearchProvider, TAVILY_DEFAULT_BASE_URL, TAVILY_DEFAULT_SEARCH_DEPTH } from '@deepseek-ai/dsh-web-search-tavily'
+import { TavilySearchProvider, TAVILY_DEFAULT_BASE_URL, TAVILY_DEFAULT_SEARCH_DEPTH } from '../src/provider.ts'
 
 /**
  * Real-API smoke for the Tavily search provider. Self-skips without

@@ -19,6 +19,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const en = {
   'menu.addToChat': 'Add to chat',
   'menu.addToChatFailed': 'Couldn’t add file. Return to the chat and try again.',
+  'drop.reference': 'Reference this session',
+  'drop.referenceFailed': 'Couldn’t reference this session. Try again.',
   'section.files': 'Files & folders',
   'section.subagents': 'Subagents',
   'section.sessions': 'Sessions',
@@ -40,6 +42,8 @@ export const en = {
 export const es = {
   'menu.addToChat': 'Añadir al chat',
   'menu.addToChatFailed': 'No se pudo añadir el archivo. Vuelve al chat e inténtalo de nuevo.',
+  'drop.reference': 'Referenciar esta sesión',
+  'drop.referenceFailed': 'No se pudo referenciar esta sesión. Inténtalo de nuevo.',
   'section.files': 'Archivos y carpetas',
   'section.subagents': 'Subagentes',
   'section.sessions': 'Sesiones',
@@ -61,6 +65,8 @@ export const es = {
 export const el = {
   'menu.addToChat': 'Προσθήκη στη συνομιλία',
   'menu.addToChatFailed': 'Δεν ήταν δυνατή η προσθήκη του αρχείου. Επιστρέψτε στη συνομιλία και δοκιμάστε ξανά.',
+  'drop.reference': 'Αναφορά σε αυτή τη συνεδρία',
+  'drop.referenceFailed': 'Δεν ήταν δυνατή η αναφορά σε αυτή τη συνεδρία. Δοκιμάστε ξανά.',
   'section.files': 'Αρχεία και φάκελοι',
   'section.subagents': 'Υποπράκτορες',
   'section.sessions': 'Συνεδρίες',
@@ -82,6 +88,8 @@ export const el = {
 export const fr = {
   'menu.addToChat': 'Ajouter au chat',
   'menu.addToChatFailed': 'Impossible d’ajouter le fichier. Revenez au chat et réessayez.',
+  'drop.reference': 'Référencer cette session',
+  'drop.referenceFailed': 'Impossible de référencer cette session. Réessayez.',
   'section.files': 'Fichiers et dossiers',
   'section.subagents': 'Sous-agents',
   'section.sessions': 'Sessions',

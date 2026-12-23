@@ -19,12 +19,14 @@ import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { ToolCallId, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type { ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
-import * as sessionPlugin from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import * as sessionProjectionPlugin from '@deepseek-ai/dsh-session-projection'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import * as systemPromptPlugin from '@deepseek-ai/dsh-system-prompt'
+import * as nativeToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-native'
 import * as toolsPlugin from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as approvalPlugin from '@deepseek-ai/dsh-user-approval'
@@ -33,6 +35,8 @@ import type { PermissionRule } from '@deepseek-ai/dsh-permission-rules'
 
 let context: Context | undefined
 let root: string | undefined
+/** How often the fixture tool of each booted composition ran. */
+const runCounts = new WeakMap<Context, { value: number }>()
 
 afterEach(async () => {
   await context?.fiber.dispose()
@@ -42,15 +46,16 @@ afterEach(async () => {
 })
 
 /** Boot a real Loader composition: session, tools, approval, and the permission engine over a given rule table. */
-async function boot(rules: PermissionRule[]): Promise<Context> {
+async function boot(rules: PermissionRule[], approval = true): Promise<Context> {
   root = await mkdtemp(join(tmpdir(), 'dsh-risk-tiering-'))
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
-    "- name: '@deepseek-ai/dsh-session'",
+    "- name: '@deepseek-ai/dsh-session-store'",
     "- name: '@deepseek-ai/dsh-session-projection'",
     "- name: '@deepseek-ai/dsh-system-prompt'",
     "- name: '@deepseek-ai/dsh-tools'",
-    "- name: '@deepseek-ai/dsh-user-approval'",
+    "- name: '@deepseek-ai/dsh-tool-registry-native'",
+    ...approval ? ["- name: '@deepseek-ai/dsh-user-approval'"] : [],
     "- name: '@deepseek-ai/dsh-permission-rules'",
     '  config:',
     `    rules: ${JSON.stringify(rules)}`,
@@ -58,23 +63,26 @@ async function boot(rules: PermissionRule[]): Promise<Context> {
   ].join('\n'))
   const ctx = context = new Context()
   ctx.baseUrl = pathToFileURL(root).href + '/'
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-session', sessionPlugin],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
     ['@deepseek-ai/dsh-session-projection', sessionProjectionPlugin],
     ['@deepseek-ai/dsh-system-prompt', systemPromptPlugin],
     ['@deepseek-ai/dsh-tools', toolsPlugin],
+    ['@deepseek-ai/dsh-tool-registry-native', nativeToolRegistryPlugin],
     ['@deepseek-ai/dsh-user-approval', approvalPlugin],
     ['@deepseek-ai/dsh-permission-rules', permissionRulesPlugin],
   ])
-  ctx.loader.internal = {
+  const internal: Pick<NonNullable<typeof ctx.loader.internal>, 'version' | 'import'> = {
     version: 'v2',
     async import(specifier: string) {
       if (!modules.has(specifier)) throw new Error('Unexpected Loader import: ' + specifier)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof ctx.loader.internal>
+  }
+  ctx.loader.internal = internal as NonNullable<typeof ctx.loader.internal>
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await ctx.loader.await()
 
@@ -88,15 +96,15 @@ async function boot(rules: PermissionRule[]): Promise<Context> {
       return [{ type: 'text', text: `ran: ${command}` }]
     },
   }))
-  ;(ctx as unknown as { runCount: () => number }).runCount = () => runCount.value
+  runCounts.set(ctx, runCount)
   return ctx
 }
 
 /** A fake Agent whose real Session (owned by the booted composition) starts inside an open turn. */
-function agentWithOpenTurn(ctx: Context, id: string): Agent {
-  const session = ctx.sessions.create(SessionId(id))
+async function agentWithOpenTurn(ctx: Context, id: string): Promise<Agent> {
+  const session = await createLiveSession(ctx, { id: SessionId(id) })
   session.append('turn/start', { turn: 1 })
-  return { id: session.id, session, ctx, inject: () => {} } as unknown as Agent
+  return { id: session.id, session, ctx, inject: (_message: UserMessage) => {} } as Agent
 }
 
 let callCounter = 0
@@ -111,7 +119,7 @@ function call(ctx: Context, args: unknown, agent?: Agent) {
 }
 
 function runCount(ctx: Context): number {
-  return (ctx as unknown as { runCount: () => number }).runCount()
+  return runCounts.get(ctx)!.value
 }
 
 function permissionDecisions(agent: Agent): SessionEvent[] {
@@ -148,7 +156,7 @@ describe('risk-tiered ask gating — real composition', () => {
   it('NEGATIVE CONTROL: an irreversible-tier ask asks again on a second identical call in the same session', async () => {
     const ctx = await boot([IRREVERSIBLE_ASK_RULE])
     const answerer = countingAnswerer(ctx)
-    const agent = agentWithOpenTurn(ctx, 'irreversible-session')
+    const agent = await agentWithOpenTurn(ctx, 'irreversible-session')
 
     const first = await call(ctx, { command: 'git push --force origin main' }, agent)
     const second = await call(ctx, { command: 'git push --force origin main' }, agent)
@@ -167,7 +175,7 @@ describe('risk-tiered ask gating — real composition', () => {
     const defaultRiskRule: PermissionRule = ruleWithoutRisk
     const ctx = await boot([defaultRiskRule])
     const answerer = countingAnswerer(ctx)
-    const agent = agentWithOpenTurn(ctx, 'default-risk-session')
+    const agent = await agentWithOpenTurn(ctx, 'default-risk-session')
 
     await call(ctx, { command: 'git push --force origin main' }, agent)
     await call(ctx, { command: 'git push --force origin main' }, agent)
@@ -178,7 +186,7 @@ describe('risk-tiered ask gating — real composition', () => {
   it('NEGATIVE CONTROL: the always-on destructive-command classifier asks again on a second identical call, with no rule involved', async () => {
     const ctx = await boot([])
     const answerer = countingAnswerer(ctx)
-    const agent = agentWithOpenTurn(ctx, 'destructive-session')
+    const agent = await agentWithOpenTurn(ctx, 'destructive-session')
 
     const first = await call(ctx, { command: 'rm -rf /' }, agent)
     const second = await call(ctx, { command: 'rm -rf /' }, agent)
@@ -191,7 +199,7 @@ describe('risk-tiered ask gating — real composition', () => {
   it('POSITIVE CASE: a reversible-tier ask is not re-prompted on a second identical call in the same session', async () => {
     const ctx = await boot([REVERSIBLE_ASK_RULE])
     const answerer = countingAnswerer(ctx)
-    const agent = agentWithOpenTurn(ctx, 'reversible-session')
+    const agent = await agentWithOpenTurn(ctx, 'reversible-session')
 
     const first = await call(ctx, { command: 'npm test --watch=false' }, agent)
     const second = await call(ctx, { command: 'npm test --watch=false' }, agent)
@@ -206,11 +214,20 @@ describe('risk-tiered ask gating — real composition', () => {
     expect(decisions[1]?.data).toMatchObject({ outcome: 'allow' })
   })
 
+  it('a reversible-tier grant covers only its own call, and each granted call of a session is remembered', async () => {
+    const ctx = await boot([REVERSIBLE_ASK_RULE])
+    const answerer = countingAnswerer(ctx)
+    const agent = await agentWithOpenTurn(ctx, 'reversible-two-calls-session')
+    for (const command of ['npm test a', 'npm test b', 'npm test a', 'npm test b']) await call(ctx, { command }, agent)
+    expect(runCount(ctx)).toBe(4)
+    expect(answerer.calls).toBe(2)
+  })
+
   it('a reversible-tier grant does not leak across sessions', async () => {
     const ctx = await boot([REVERSIBLE_ASK_RULE])
     const answerer = countingAnswerer(ctx)
-    const agentA = agentWithOpenTurn(ctx, 'reversible-session-a')
-    const agentB = agentWithOpenTurn(ctx, 'reversible-session-b')
+    const agentA = await agentWithOpenTurn(ctx, 'reversible-session-a')
+    const agentB = await agentWithOpenTurn(ctx, 'reversible-session-b')
 
     await call(ctx, { command: 'npm test --watch=false' }, agentA)
     await call(ctx, { command: 'npm test --watch=false' }, agentB)
@@ -222,7 +239,7 @@ describe('risk-tiered ask gating — real composition', () => {
     const ctx = await boot([REVERSIBLE_ASK_RULE])
     let rejectFirst = true
     ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>(rejectFirst ? 'rejected' : 'allowed-once'))
-    const agent = agentWithOpenTurn(ctx, 'reversible-reject-session')
+    const agent = await agentWithOpenTurn(ctx, 'reversible-reject-session')
 
     const first = await call(ctx, { command: 'npm test --watch=false' }, agent)
     rejectFirst = false
@@ -231,5 +248,23 @@ describe('risk-tiered ask gating — real composition', () => {
     expect(first.isError).toBe(true)
     expect(second.isError).toBe(false)
     expect(runCount(ctx)).toBe(1)
+  })
+
+  it('a reversible-tier ask denies when it is cancelled, when nobody answers, and without an approval service or an agent', async () => {
+    const ctx = await boot([REVERSIBLE_ASK_RULE])
+    const agent = await agentWithOpenTurn(ctx, 'reversible-unanswered-session')
+    const refusal = async (on: Context, caller?: Agent): Promise<string> => {
+      const result = await call(on, { command: 'npm test --watch=false' }, caller)
+      return result.isError ? result.error.message : 'ran'
+    }
+    expect(await refusal(ctx, agent)).toContain('no approval channel is available')
+    ctx.on('approval/request', () => Promise.resolve<ApprovalOutcome>('cancelled'))
+    expect(await refusal(ctx, agent)).toContain('was cancelled')
+    expect(await refusal(ctx)).toContain('safe to remember')
+    expect(runCount(ctx)).toBe(0)
+    await ctx.fiber.dispose()
+    if (root !== undefined) await rm(root, { recursive: true, force: true })
+    const silent = await boot([REVERSIBLE_ASK_RULE], false)
+    expect(await refusal(silent, await agentWithOpenTurn(silent, 'reversible-no-service-session'))).toContain('safe to remember')
   })
 })

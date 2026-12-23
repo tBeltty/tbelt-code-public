@@ -367,6 +367,19 @@ describe('runtime resolution', { concurrent: false }, () => {
     expect(await importFrom('@deepseek-ai/dsh-core', parent)).toMatchObject({ marker: 1 })
   })
 
+  it('uses the builtin addon when --expose-internals is listed but inactive', async () => {
+    const f = fixture()
+    const resolution = await resolutionOf(f)
+    const argv = [...process.execArgv]
+    process.execArgv.push('--expose-internals')
+    try {
+      registrations.push(installRuntimeInterception(resolution))
+    } finally {
+      process.execArgv.splice(0, process.execArgv.length, ...argv)
+    }
+    expect(createRequire(join(f.profile.dir, 'entry.cjs'))('@deepseek-ai/dsh-core')).toEqual({ marker: 1 })
+  })
+
   it('routes a scoped CommonJS package through its containing node_modules directory', async () => {
     const f = fixture('@scope/tools')
     const registration = installRuntimeInterception(await resolutionOf(f))

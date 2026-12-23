@@ -84,7 +84,10 @@ function requireInternal(id: string): unknown {
 }
 
 function loadNodeInternals(): NativeAccess {
-  const realm = requireInternal('internal/bootstrap/realm') as { internalBinding(id: 'modules'): PackageBinding }
+  // Without a usable addon, --expose-internals still offers the binding through Node's test module, which prints a warning.
+  const realm = (requireInternal('internal/bootstrap/realm') ?? requireInternal('internal/test/binding')) as {
+    internalBinding(id: 'modules'): PackageBinding
+  }
   const esm = requireInternal('internal/modules/esm/loader') as {
     getOrInitializeCascadedLoader(): NativeAccess['esmLoader']
   }

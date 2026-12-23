@@ -52,7 +52,7 @@ async function setup(
   ctx.loader.builtins.include = Include
   await mountAgentLoopTestDependencies(ctx, { systemPrompt })
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions') })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await ctx.plugin(TestSessionQuery)
   const presets = await ctx.plugin(AgentPresets, { default: 'coding' })
   const unregister = new Map<string, () => Promise<void>>()
@@ -296,7 +296,7 @@ describe('continuable child presets', () => {
     const system = JSON.stringify(adapter.requests[0]?.messages.filter(message => message.role === 'system'))
     expect(system).toContain('Historical child persona.')
     expect(system).toContain('Keep project policy.')
-    expect(system).toContain('You are an AI agent powered by DeepSeek Harness.')
+    expect(system).toContain('You are an AI agent powered by tBelt Code.')
     expect(system).not.toContain('Deployment persona.')
   })
 

@@ -56,7 +56,7 @@ The `uiResponsive` service contributes one root standard-source entry through `c
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Web Client Slots — the standard props every Slot component receives.
+- [Web Client Slots](../../../docs/subsystems/slots.md#framework-provided-hooks) — the standard props every Slot component receives.
 - [ui-primitives](../ui-primitives/README.md) — the `isMobileDevice()` classification.
 - [Client test runtime](../../test-support/client-runtime/README.md) — `responsiveHooks()` for hand-built props.
 

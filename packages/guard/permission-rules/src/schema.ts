@@ -10,7 +10,17 @@
  */
 
 import type { Volatile } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import z from '@deepseek-ai/schemastery'
+
+/** A rule table the engine cannot enforce; the message names the rule and the field to correct. */
+export class PermissionRulesError extends HarnessError {
+  /** @param message - the refused rule and why. */
+  constructor(message: string) {
+    super(message, 'PERMISSION_RULES_INVALID_TABLE')
+    this.name = 'PermissionRulesError'
+  }
+}
 
 /** Every accepted rule outcome. */
 export const RULE_OUTCOMES = ['deny', 'ask', 'allow'] as const
@@ -193,11 +203,11 @@ export function validateRuleTable(rules: readonly PermissionRule[]): void {
   const priorityOwners = new Map<number, number>()
   rules.forEach((rule, index) => {
     if (!Number.isInteger(rule.priority)) {
-      throw new Error(`permission-rules: rule[${index}].priority must be an integer (got ${rule.priority})`)
+      throw new PermissionRulesError(`permission-rules: rule[${index}].priority must be an integer (got ${rule.priority})`)
     }
     const owner = priorityOwners.get(rule.priority)
     if (owner !== undefined) {
-      throw new Error(
+      throw new PermissionRulesError(
         `permission-rules: rule[${owner}] and rule[${index}] both declare priority ${rule.priority} — `
         + 'precedence between them is undefined; assign distinct priorities',
       )
@@ -206,18 +216,19 @@ export function validateRuleTable(rules: readonly PermissionRule[]): void {
 
     const toolReason = validateGlobPattern(rule.match.tool)
     if (toolReason !== undefined) {
-      throw new Error(`permission-rules: rule[${index}].match.tool ("${rule.match.tool}") is not a valid pattern: ${toolReason}`)
+      throw new PermissionRulesError(`permission-rules: rule[${index}].match.tool ("${rule.match.tool}") is not a valid pattern: ${toolReason}`)
     }
     if (rule.match.commandPattern !== undefined) {
       const commandReason = validateGlobPattern(rule.match.commandPattern)
       if (commandReason !== undefined) {
-        throw new Error(`permission-rules: rule[${index}].match.commandPattern ("${rule.match.commandPattern}") is not a valid pattern: ${commandReason}`)
+        // The pattern can hold a secret, and startup diagnostics print this message.
+        throw new PermissionRulesError(`permission-rules: rule[${index}].match.commandPattern is not a valid pattern: ${commandReason}`)
       }
     }
     if (rule.match.agent !== undefined) {
       const agentReason = validateGlobPattern(rule.match.agent)
       if (agentReason !== undefined) {
-        throw new Error(`permission-rules: rule[${index}].match.agent ("${rule.match.agent}") is not a valid pattern: ${agentReason}`)
+        throw new PermissionRulesError(`permission-rules: rule[${index}].match.agent ("${rule.match.agent}") is not a valid pattern: ${agentReason}`)
       }
     }
   })

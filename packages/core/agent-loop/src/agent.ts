@@ -17,7 +17,7 @@ import type {
   PreStepDecision,
   RequestErrorAction,
 } from '@deepseek-ai/dsh-agent'
-import { AgentModel, agentEvents, assembleContextFor } from '@deepseek-ai/dsh-agent'
+import { AgentModel, InputRefusedError, agentEvents, assembleContextFor } from '@deepseek-ai/dsh-agent'
 import type { GenerateOptions, LlmCallConfig, Message, PreparedLlmCall } from '@deepseek-ai/dsh-llm'
 import {
   LlmError,
@@ -30,7 +30,8 @@ import { assertNever, deepFreeze } from '@deepseek-ai/dsh-util-values'
 import type { Scope } from '@deepseek-ai/dsh-scope'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import type { EpochHeader, RequestContext, Session, SessionId, SessionSeq, TurnEndReason, UserMessage } from '@deepseek-ai/dsh-session'
-import { canonicalHeader, headerEquals, ToolCallRecovery } from '@deepseek-ai/dsh-session'
+import { ToolCallRecovery } from '@deepseek-ai/dsh-session'
+import { canonicalHeader, headerEquals } from '@deepseek-ai/dsh-session-store'
 import { renderContextSections } from '@deepseek-ai/dsh-system-prompt'
 import type { PromptAssembly } from '@deepseek-ai/dsh-system-prompt'
 import { ToolBatchExecutionError } from '@deepseek-ai/dsh-tools'
@@ -394,9 +395,10 @@ export class ReactLoopAgent implements Agent {
             : { message: errorChain(error), code: 'UNKNOWN' },
         }
         : { kind: 'aborted', reason: cause }
-      // Before `turn/end` settles the claim, the inbox returns it unless the queue was cleared.
+      // Before `turn/end` settles the claim, the inbox returns it unless the queue was cleared
+      // or a policy refused it.
       try {
-        this.inbox.returnClaims()
+        this.inbox.returnClaims(cause === undefined && error instanceof InputRefusedError)
       } catch (returnError: unknown) {
         // kick() contains only reported failures; the original error is in `turn/end`.
         this.throwError(returnError)

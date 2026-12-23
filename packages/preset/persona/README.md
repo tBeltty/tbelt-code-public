@@ -40,7 +40,7 @@ Mount this row inside a preset composition to give that preset’s sessions thei
 | `complete` | `false` | Use only the rendered prefix as the system prompt; ignore the suffix |
 | `includeRuntimeContext` | `true` | Include optional runtime context for this agent scope; false suppresses optional contributions without disabling their owning services; required contributions remain |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-persona) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Persona behavior
 
@@ -82,8 +82,8 @@ Prefix and suffix are independent section names. This row registers both, so an 
 Read these pages when the package-level contract is not enough; they move from the preset composition to the prompt registry this row feeds.
 
 - [agent-presets package](../agent-preset-registry/README.md) — the preset composition this row mounts into.
-- System prompt subsystem — sections, assembly, and the persona values this row configures.
-- Generated configuration catalog — every accepted config field and its source declaration.
+- [System prompt subsystem](../../../docs/subsystems/system-prompt.md) — sections, assembly, and the persona values this row configures.
+- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-persona) — every accepted config field and its source declaration.
 
 -----
 
@@ -94,7 +94,7 @@ Read these pages when the package-level contract is not enough; they move from t
 
 #### What the model sees
 
-The `deployment:persona-prefix` section at order `0` carries this row’s `prefix`; `deployment:persona-suffix` at order `10200` carries its `suffix`, after first-party guidance. Both replace their deployment defaults and resolve prompt variables. Complete mode selects only the rendered prefix for admission; changing into or out of it appends a notice superseding earlier instructions. Earlier system messages retain their positions until compaction. Runtime context remains enabled by default. With `includeRuntimeContext: false`, required context such as the current working directory and subagent identity remains; optional context is omitted.
+The `deployment:persona-prefix` section at order `0` carries this row’s `prefix`; `deployment:persona-suffix` at order `10200` carries its `suffix`, after first-party guidance. Both replace their deployment defaults and resolve prompt variables. Complete mode selects only the rendered prefix for admission; changing into or out of it appends a notice superseding earlier instructions. Earlier system messages retain their positions until compaction. Runtime context remains enabled by default. With `includeRuntimeContext: false`, only context marked as required in this scope remains. The [working directory](../../context/working-directory-context/README.md#use-this-package) is required by default.
 
 #### Token effect
 

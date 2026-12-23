@@ -7,9 +7,9 @@ import { fixture } from './fixture.ts'
 const SKILL = 'official-plugins'
 const NOTION = '@deepseek-ai/dsh-notion'
 const LINEAR = '@deepseek-ai/dsh-linear'
-const ALL_APPS = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources; or a task needs Notion or Linear. Not a request to develop DSH, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
-const LINEAR_ONLY = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources; or a task needs Linear. Not a request to develop DSH, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
-const NO_APP = 'Check DSH’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources. Not a request to develop DSH, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
+const ALL_APPS = 'Check tBelt Code’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources; or a task needs Notion or Linear. Not a request to develop tBelt Code, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
+const LINEAR_ONLY = 'Check tBelt Code’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources; or a task needs Linear. Not a request to develop tBelt Code, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
+const NO_APP = 'Check tBelt Code’s plugins when the user asks how to do something in this app, whether it can, or says a capability is missing or should change: input, thinking or title display, session search, terminals, worktrees, desktop control, automation, access, approvals, badges or signatures, plugin sources. Not a request to develop tBelt Code, even in its repo: load before reading files. Not for other tasks or quoted wishes.'
 const WITHOUT_NOTION = ALL_APPS.replace('Notion or ', '')
 const CONNECTORS = [NOTION, LINEAR]
 
@@ -30,8 +30,10 @@ describe('the official-plugins catalog entry', () => {
     expect(await entry(f)).toBe(ALL_APPS)
     // tool-skill's default `catalogDescriptionMaxLength` is 500; a longer entry would lose the exclusions at its end.
     expect(ALL_APPS.length).toBeLessThanOrEqual(500)
-    expect(ALL_APPS).toHaveLength(442)
-    expect(NO_APP).toHaveLength(408)
+    expect(ALL_APPS).toHaveLength(456)
+    expect(NO_APP).toHaveLength(422)
+    // Only the connectors' records compose the entry, so the lookup reads no other bundle.
+    expect(f.manager.listBundles).toHaveBeenCalledExactlyOnceWith({ names: CONNECTORS })
   })
 
   it.each([

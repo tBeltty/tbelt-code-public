@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, toNamespacedPath } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ModuleLoader } from '@deepseek-ai/cordis-plugin-loader'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PackageManifests } from '../src/package-manifest.ts'
 
 const require = createRequire(import.meta.url)
@@ -427,6 +427,23 @@ describe('package manifest reader parity', { concurrent: false }, () => {
       process.execArgv.splice(0, process.execArgv.length, ...argv)
     }
     expect(importerRequire.resolve('pkg')).toBe(join(f.dir, 'b.cjs'))
+  })
+
+  it('reads the package binding from the internal test module when the realm is unavailable', async () => {
+    const f = fixture()
+    file(f.manifest, '{"type":"commonjs"}')
+    expect(reader.read(f.manifest).type).toBe('commonjs')
+    const requireBuiltin = addon.requireBuiltin.bind(addon)
+    const realm = requireBuiltin('internal/bootstrap/realm')
+    const spy = vi.spyOn(addon, 'requireBuiltin').mockImplementation((id) => {
+      if (id === 'internal/bootstrap/realm') throw new Error('unsupported Electron runtime fingerprint')
+      return id === 'internal/test/binding' ? realm : requireBuiltin(id)
+    })
+    cleanup.push(() => { spy.mockRestore() })
+    file(f.manifest, '{"type":"module"}')
+    await f.invalidate(f.manifest)
+    expect(spy).toHaveBeenCalledWith('internal/test/binding')
+    expect(reader.read(f.manifest).type).toBe('module')
   })
 
   it('keeps readers replaced after installation when disposed', async () => {

@@ -4,7 +4,7 @@
  * The month is re-read when the section mounts and after each save.
  */
 
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { SpendMonthReading } from '@deepseek-ai/dsh-api-remotes/client'
 import { formatNumber, SettingsForm, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CommonKeyOf, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -35,7 +35,7 @@ function usd(amount: number, tag: string): string {
  * @returns the section.
  */
 export function SpendingSection(props: InjectFace<SpendingSectionInjected>) {
-  const { t, readMonth } = props
+  const { t, readMonth, edit, resetField } = props
   const state = props.useSpendingLimit(snapshot => snapshot)
   const [month, setMonth] = useState<SpendMonthReading | undefined>(undefined)
   const fieldId = useId()
@@ -45,14 +45,15 @@ export function SpendingSection(props: InjectFace<SpendingSectionInjected>) {
     void readMonth().then((next) => { if (live && next !== undefined) setMonth(next) })
     return () => { live = false }
   }, [readMonth, state.saving])
+  const editLimit = useCallback((text: string) => { edit('monthlyLimitUsd', text) }, [edit])
+  const resetLimit = useCallback(() => { resetField('monthlyLimitUsd') }, [resetField])
   const monthly = month?.monthly
   return (
     <div className={styles['section']}>
       <h2 className={styles['title']}>{t('spendingTitle')}</h2>
       <p className={styles['intro']}>{t('spendingIntro')}</p>
-      {monthly === undefined
-        ? null
-        : (
+      {monthly !== undefined
+        && (
           <div className={styles['spendMonth']}>
             <span className={styles['spendMonthLabel']}>{t('spendingMonth')}</span>
             <span className={styles['spendMonthValue']}>
@@ -77,8 +78,7 @@ export function SpendingSection(props: InjectFace<SpendingSectionInjected>) {
           placeholder={t('spendingMonthlyLimitPlaceholder')} numeric
           overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('spendingMonthlyLimitInvalid')}
           disabled={!state.writable || state.saving} {...state.monthlyLimitUsd}
-          onEdit={(text) => { props.edit('monthlyLimitUsd', text) }}
-          onReset={() => { props.resetField('monthlyLimitUsd') }}
+          onEdit={editLimit} onReset={resetLimit}
         />
       </SettingsForm>
       <p className={styles['spendHint']}>{t('spendingSessionHint')}</p>

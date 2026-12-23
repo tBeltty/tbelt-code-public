@@ -67,9 +67,10 @@ function services(list: SessionListPort | Cell<SessionListPort>, binding: Sessio
   const create = vi.fn((_options: { cwd?: string }) => Promise.resolve(binding.sessionId))
   const cell = list instanceof Cell ? list : new Cell(list)
   const remote = fakeRemote()
+  const fakes = fakeServices()
   const ports: ClientServicesPort = {
     ...remote,
-    ...fakeServices(),
+    ...fakes,
     sessions: fakeSessions({
       list: cell,
       create,
@@ -79,7 +80,7 @@ function services(list: SessionListPort | Cell<SessionListPort>, binding: Sessio
       },
     }),
   }
-  return { ports, released, retained, create, remote, jobs: ports.jobs as unknown as ReturnType<typeof fakeServices>['jobs'] }
+  return { ports, released, retained, create, remote, jobs: fakes.jobs }
 }
 
 afterEach(() => { setCopyLocale('en') })
@@ -98,7 +99,7 @@ describe('runTerminal', () => {
       const s = services(listOf(row('s1')), binding)
       const namespaces = saved === undefined ? [] : [{ ns: 'locale', schema: {}, value: { preference: saved }, secrets: [], revision: 1 }]
       vi.mocked(s.remote.remote.settings.describe).mockResolvedValue({
-        ok: true, value: { writable: true, namespaces: namespaces as never },
+        ok: true, value: { writable: true, namespaces },
       })
       const r = rig({ languageEnvironment: { LANG: 'es_ES.UTF-8' } })
       const run = await runTerminal(s.ports, r.env, { continueLatest: false, resume: 's1' })
@@ -116,7 +117,9 @@ describe('runTerminal', () => {
     ]) {
       const r = rig()
       change(r)
-      await expect(runTerminal(services(listOf(), binding).ports, r.env, { continueLatest: false })).rejects.toThrow('needs an interactive terminal')
+      await expect(runTerminal(services(listOf(), binding).ports, r.env, { continueLatest: false })).rejects.toMatchObject({
+        code: 'TERMINAL_CLIENT_NOT_INTERACTIVE', message: expect.stringContaining('needs an interactive terminal') as string,
+      })
       expect(r.stdout.text).toBe('')
     }
   })
@@ -187,7 +190,9 @@ describe('runTerminal', () => {
   it('fails with the reason when no session matches, before touching the terminal', async () => {
     const { binding } = fakeBinding()
     const r = rig()
-    await expect(runTerminal(services(listOf(), binding).ports, r.env, { resume: 'zz', continueLatest: false })).rejects.toThrow('No session matches "zz"')
+    await expect(runTerminal(services(listOf(), binding).ports, r.env, { resume: 'zz', continueLatest: false })).rejects.toMatchObject({
+      code: 'TERMINAL_CLIENT_SESSION_NOT_FOUND', message: expect.stringContaining('No session matches "zz"') as string,
+    })
     await expect(runTerminal(services(listOf(), binding).ports, r.env, { continueLatest: true })).rejects.toThrow('No earlier session was found in /work/app')
     expect(r.stdin.rawModes).toEqual([])
     expect(r.stdout.text).toBe('')
@@ -327,7 +332,7 @@ describe('runTerminal', () => {
       const t = twoSessions()
       const r = rig()
       await runTerminal(t.ports, r.env, { resume: 'aaaa', continueLatest: false })
-      const retain = t.ports.sessions.retain
+      const retain = t.ports.sessions.retain.bind(t.ports.sessions)
       t.ports.sessions.retain = (target, options) => (target === idB
         ? { sessionId: target, ready: Promise.reject(new Error('cannot open')), release: () => { t.released.push(target) } }
         : retain(target, options))

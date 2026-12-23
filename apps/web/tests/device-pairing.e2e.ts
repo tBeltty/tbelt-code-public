@@ -118,7 +118,7 @@ it('lets a paired mobile browser approve another device and keeps denied or canc
     await owner.goto(scaffold.authenticatedUrl)
     await owner.waitForFunction(() => '__DSH_BOOT__' in window)
     expect((await owner.context().cookies()).some(cookie => cookie.name.startsWith('dsh-auth-') && cookie.httpOnly)).toBe(true)
-    await openSettings(owner, 'zh')
+    await openSettings(owner)
     const navigation = owner.getByRole('dialog', { name: '设置', exact: true })
       .getByRole('button', { name: '远程连接', exact: true })
     await expect.poll(() => navigation.count()).toBe(1)
@@ -200,7 +200,7 @@ it('lets a paired mobile browser approve another device and keeps denied or canc
     expect((await applicant.reload())?.status()).toBe(200)
     await applicant.waitForFunction(() => '__DSH_BOOT__' in window)
 
-    await openSettings(applicant, 'zh')
+    await openSettings(applicant)
     await applicant.getByRole('dialog', { name: '设置', exact: true })
       .getByRole('button', { name: '远程连接', exact: true }).click()
     const mobileSection = applicant.getByRole('region', { name: '远程连接', exact: true })
@@ -349,7 +349,7 @@ it('keeps one Remote connection panel, its QR invitation, and login link while a
   try {
     const owner = await browser.newPage({ locale: EN_BROWSER_LOCALE, viewport: { width: 1440, height: 1000 } })
     await owner.goto(fixture.authenticatedUrl)
-    await openSettings(owner, 'zh')
+    await openSettings(owner)
     const navigation = owner.getByRole('dialog', { name: '设置', exact: true })
       .getByRole('button', { name: '远程连接', exact: true })
     await expect.poll(() => navigation.count()).toBe(1)

@@ -7,7 +7,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SearchApiKey } from '@deepseek-ai/dsh-web'
+import { SearchApiKey } from '@deepseek-ai/dsh-web/provider'
 import {
   ExaSearchProvider,
   EXA_DEFAULT_BASE_URL,
@@ -15,13 +15,6 @@ import {
   EXA_DEFAULT_SEARCH_TYPE,
 } from './provider.ts'
 
-export {
-  EXA_DEFAULT_BASE_URL,
-  EXA_DEFAULT_HIGHLIGHTS_PER_RESULT,
-  EXA_DEFAULT_SEARCH_TYPE,
-  EXA_PROVIDER_ID,
-  ExaSearchProvider,
-} from './provider.ts'
 export type { ExaSearchProviderOptions } from './provider.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -31,7 +24,7 @@ export const name = 'web-search-exa'
 export const inject = ['web']
 
 /** Credential reference the key is read from when config carries no literal. */
-export const EXA_API_KEY_REF = 'EXA_API_KEY'
+const EXA_API_KEY_REF = 'EXA_API_KEY'
 
 /** Plugin config (all optional — `apply` fills credential and constant defaults). */
 export interface Config {

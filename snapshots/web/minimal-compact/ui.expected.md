@@ -1,6 +1,7 @@
 - banner:
   - navigation "Session hierarchy": "Remember the project requirements: imple"
   - text: Minimal mode
+  - button "Show this session’s artifacts"
   - button "Session panel"
   - button "More actions"
   - tablist:
@@ -35,4 +36,5 @@
 - button "Send message" [disabled]
 - button "2 turns 2 steps"
 - button "28 tok · Cache hit 0%": 28 tokCache hit 0%
+- button "This session $0.00 · This month $0.00 · 2 calls used a model with no price and are not counted": $0.00
 - button "0% of context used": 0%

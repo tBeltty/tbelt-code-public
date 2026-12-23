@@ -5,6 +5,7 @@
 
 import { homedir } from 'node:os'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
+import { WorktreeServiceError } from './errors.ts'
 
 /** Milliseconds a git child gets to exit after termination starts. */
 const TERMINATE_GRACE_MS = 2_000
@@ -30,13 +31,13 @@ export interface GitResult {
 }
 
 /** A git command that exited nonzero when success was required. */
-export class GitCommandError extends Error {
+export class GitCommandError extends WorktreeServiceError {
   /**
    * @param args - the git arguments that failed.
    * @param result - the settled command facts.
    */
   constructor(readonly args: readonly string[], readonly result: GitResult) {
-    super(`git ${args.join(' ')} failed (exit ${result.exitCode}): ${result.stderr.trim()}`)
+    super(`git ${args.join(' ')} failed (exit ${result.exitCode}): ${result.stderr.trim()}`, 'WORKTREE_COMMAND_FAILED')
     this.name = 'GitCommandError'
   }
 }
@@ -76,7 +77,10 @@ export class Git {
     })
     const outcome = await handle.done
     if (combined.aborted) {
-      throw new Error(`git ${args.join(' ')} ${timeout.aborted ? `timed out after ${this.limits.timeoutMs}ms` : 'was aborted'}`)
+      const command = `git ${args.join(' ')}`
+      throw timeout.aborted
+        ? new WorktreeServiceError(`${command} timed out after ${this.limits.timeoutMs}ms`, 'WORKTREE_TIMEOUT')
+        : new WorktreeServiceError(`${command} was aborted`, 'WORKTREE_ABORTED', { cause: signal.reason })
     }
     /* v8 ignore start -- collect-mode stdio always yields both readers. */
     const stdout = handle.collected.stdout?.readFrom(0).text ?? ''

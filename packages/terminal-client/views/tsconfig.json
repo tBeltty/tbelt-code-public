@@ -8,7 +8,7 @@
     "src"
   ],
   "references": [
-    { "path": "../../context/file-reference" },
+    { "path": "../../context/file-reference/tsconfig.host.json" },
     { "path": "../../presentation/approval" },
     { "path": "../../presentation/plan" },
     { "path": "../../presentation/tool-call" },

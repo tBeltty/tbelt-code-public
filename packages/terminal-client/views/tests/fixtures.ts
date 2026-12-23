@@ -67,7 +67,7 @@ export function turnEnd(reason: SessionEvent<'turn/end'>['data']['reason'], turn
 /** An event of a type the views read without declaring it, such as `turn/start` or a workflow event. */
 export function wireEvent(type: string, data: unknown, time?: number): SessionEvent {
   const stamp = next()
-  return { type, ...stamp, ...time === undefined ? {} : { time }, data } as unknown as SessionEvent
+  return { type, ...stamp, ...time === undefined ? {} : { time }, data } as SessionEvent
 }
 
 /** A live chunk; text deltas may omit the chunk index, which the views do not read. */

@@ -26,6 +26,7 @@ The boot group launches profile applications and manages their installed composi
 | [`config-editor`](config-editor/README.md) | Persists active profile configuration through Loader reconciliation | `configEditor` |
 | [`plugin-manager`](plugin-manager/README.md) | Manages current-profile plugins and bundle packages through shared CLI operations | `pluginManager` |
 | [`plugin-market`](plugin-market/README.md) | Reads the plugin indexes the user configures for Discover and the `plugin_market` tool | `pluginMarket` |
+| [`remote-config`](remote-config/README.md) | Retrieves and persists remote configuration | `remoteConfig` |
 
 <a id="related-documentation"></a>
 ## Related documentation
@@ -35,7 +36,7 @@ The boot group launches profile applications and manages their installed composi
 - [dsh-home-paths](../util/home-paths/README.md) — the harness-home resolver both packages build on.
 - [dsh-cmdline](cmdline/README.md) — how an app owns its flag family instead of the launcher.
 
-- Profile management — service methods and result records.
+- [Profile management](../../docs/subsystems/boot.md) — service methods and result records.
 
 <a id="dev-note"></a>
 ## Dev Note

@@ -1,0 +1,12 @@
+[
+  {
+    "file": "packages/guard/destructive-command-policy/src/windows-programs.ts",
+    "literal": "tsc",
+    "reason": "An entry in a list of program names that the command classifier compares with text. It starts nothing."
+  },
+  {
+    "file": "packages/guard/destructive-command-policy/tests/fixtures/powershell-listed.ts",
+    "literal": "pytest -q; tsc --noEmit",
+    "reason": "An example command line that the classifier tests read as text. They start nothing."
+  }
+]

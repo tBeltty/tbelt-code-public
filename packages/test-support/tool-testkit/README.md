@@ -56,7 +56,7 @@ Register the returned definition through the caller's tool registry and mount a 
 ## Further Exploration
 
 - [Tools package](../../core/tools/README.md) — tool definitions, registry, and execution policy.
-- Testing policy — choosing verification for production behavior.
+- [Testing policy](../../../docs/testing.md) — choosing verification for production behavior.
 - [Test-support group map](../README.md) — sibling test utilities.
 
 -----

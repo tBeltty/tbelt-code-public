@@ -14,7 +14,7 @@ import type { FlowUi } from './ui.ts'
  * @returns settles when the person finished or left the screen.
  */
 export async function runDefaultModel(remote: RemotePort, ui: FlowUi): Promise<void> {
-  const catalog = await remoteValue(ui, message => t('picker.loadFailed', { message }), () => remote.session.modelCatalog())
+  const catalog = await remoteValue(ui, message => t('picker.loadFailed', { message }), () => remote.models.catalog())
   if (catalog === undefined) return
   const items = modelItems(catalog)
   if (items.length === 0) {

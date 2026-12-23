@@ -20,6 +20,7 @@ import { expect, test } from 'vitest'
 import { parse } from 'acorn'
 import { lowerModuleSource } from '../../src/compile/transform.ts'
 import { LOWERING_VERSION, WRAPPER_PARAMS } from '../../src/image-layout.ts'
+import { createAlsRuntime } from '../../src/polyfill/async-context/als-runtime.ts'
 
 /**
  * Lower one probe module the way the packer does — the transform's only caller.
@@ -535,17 +536,33 @@ function recordingAls(): { als: Record<string, unknown>; calls: string[] } {
 }
 
 {
-  // Statement-position `yield*` desugars into a forwarding loop.
+  // `yield*` keeps the native delegation in every position; the runtime wraps
+  // its operand and `resume` unwraps the token it completes with.
   const code = transformModule(
-    'export async function* outer(inner) { yield* inner\nyield "tail" }\n',
+    [
+      'export async function* outer(inner) { yield* inner\nyield "tail" }',
+      'export async function* value(inner) { const got = yield* inner\nyield `got:${got}` }',
+      'export async function* minified(first, second) { first&&(yield*await first),yield*second }',
+      'export async function* guarded(inner) { try { yield* inner } catch (reason) { yield `caught:${reason.message}` } }',
+      '',
+    ].join('\n'),
     'probe.js',
   )
   parsesAsScript('yield* rewrite', code)
-  const { als } = recordingAls()
-  const outer = runBody(code, () => ({}), als).outer as (inner: unknown) => AsyncGenerator<unknown, void, unknown>
-  const collected: unknown[] = []
-  for await (const value of outer(['a', 'b'])) collected.push(value)
-  check('yield* forwards inner values then continues', collected, ['a', 'b', 'tail'])
+  contains('yield* delegates through the runtime', code, '__als.resume(yield* __als.delegate(inner))')
+  type Generate = (...inner: unknown[]) => AsyncGenerator<unknown, void, unknown>
+  const { outer, value, minified, guarded } = runBody(code, () => ({}), { ...createAlsRuntime() }) as Record<string, Generate>
+  const collect = async (source: AsyncIterable<unknown>): Promise<unknown[]> => {
+    const values: unknown[] = []
+    for await (const item of source) values.push(item)
+    return values
+  }
+  const finish = async function* (): AsyncGenerator<string, string> { yield 'a'; return 'z' }
+  const failing = async function* (): AsyncGenerator<string> { yield 'a'; throw new Error('boom') }
+  check('yield* forwards inner values then continues', await collect(outer!(['a', 'b'])), ['a', 'b', 'tail'])
+  check('yield* evaluates to the returned value', await collect(value!(finish())), ['a', 'got:z'])
+  check('yield* runs inside a larger expression', await collect(minified!(Promise.resolve(['a']), ['b'])), ['a', 'b'])
+  check('yield* rethrows the inner failure', await collect(guarded!(failing())), ['a', 'caught:boom'])
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +584,7 @@ const lineCount = (text: string): number => text.split('\n').length
       source: 'export const f = async (src) => {\n  for await (const x of src) {\n    use(x)\n  }\n  done()\n}\n',
     },
     {
-      label: 'yield* (statement desugared)',
+      label: 'yield*',
       source: 'export async function* f(inner) {\n  yield* inner\n  after()\n}\n',
     },
     { label: 'export * with following lines', source: "export * from 'p'\nconst tail = 1\nexport { tail }\n" },
@@ -595,21 +612,6 @@ refuses(
   'import attributes are refused',
   "import data from './d.json' with { type: 'json' }\n",
   'import attributes',
-)
-refuses(
-  'value-position yield* is refused',
-  'export async function* f(inner) { const v = yield* inner\nuse(v) }\n',
-  'yield* is only supported as a statement',
-)
-refuses(
-  'assignment around yield* is refused, never silently dropped',
-  'export async function* f(inner) { let v\nv = yield* inner\nuse(v) }\n',
-  'yield* is only supported as the whole statement expression',
-)
-refuses(
-  'a call around yield* is refused, never silently dropped',
-  'export async function* f(inner) { use(yield* inner) }\n',
-  'yield* is only supported as the whole statement expression',
 )
 refuses(
   'already-lowered source is refused',

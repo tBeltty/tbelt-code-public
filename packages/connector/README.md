@@ -23,24 +23,19 @@ Each application plugin in this group is installed into a profile to use one thi
 | Package | Role | ctx key |
 |---|---|---|
 | [`cli-account/`](cli-account/README.md) | Holds the vendor CLIs and accounts CLI app plugins register: gives the model each CLI's absolute path in runtime context, runs each plugin's account operations one at a time, and shows the account on the Plugins page | `ctx.cliAccounts` |
-| `feishu/` | The Feishu plugin: installs the official `lark-cli`, gives the model its absolute path, registers its embedded skills, and runs the account operations the Plugins page drives | registers on `ctx.cliAccounts` and `ctx.skills` |
-| `tencent-meeting/` | The Tencent Meeting plugin: installs the official `tmeet`, gives the model its absolute path, registers its skill, and runs the account operations the Plugins page drives | registers on `ctx.cliAccounts` and `ctx.upstreamSkills` |
-| `dingtalk/` | The DingTalk plugin: downloads the pinned official `dws` and its skills, gives the model the absolute path of `dws`, registers its skill, and runs the account operations the Plugins page drives | registers on `ctx.cliAccounts` and `ctx.skills` |
 | [`upstream-skills/`](upstream-skills/README.md) | Holds the entry skills CLI app plugins register: downloads the upstream files each entry indexes from a pinned commit of the vendor's GitHub repository, verifies and caches them, and lists the entry skill over them | `ctx.upstreamSkills` |
 | [`linear/`](linear/README.md) | Registers Linear's hosted MCP server with OAuth through the shared MCP manager, adds the Linear plugin naming guidance, and shows its account on the plugin page | registers on `ctx.mcpManager`, `ctx.systemPrompt`, and `ctx.mcpAccounts` |
 | [`notion/`](notion/README.md) | Registers Notion's hosted MCP server with OAuth through the shared MCP manager, adds the Notion plugin naming guidance, and shows its account on the plugin page | registers on `ctx.mcpManager`, `ctx.systemPrompt`, and `ctx.mcpAccounts` |
-| `tencent-docs/` | Registers Tencent Docs' hosted MCP server with OAuth through the shared MCP manager, adds the Tencent Docs plugin naming guidance, and shows its account on the plugin page | registers on `ctx.mcpManager`, `ctx.systemPrompt`, and `ctx.mcpAccounts` |
-| `wecom/` | The WeCom plugin: installs the official `wecom-cli`, gives the model its absolute path, registers its skills, and runs the authorization operations the Plugins page drives | registers on `ctx.cliAccounts` and `ctx.upstreamSkills` |
 
 -----
 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Skill subsystem reference — the registry and provider contract that connector skills use.
+- [Skill subsystem reference](../../docs/subsystems/skills.md) — the registry and provider contract that connector skills use.
 - [System prompt](../core/system-prompt/README.md) — the registry that orders and renders runtime context.
 - [Connector account surfaces](../client/ui-connector-account/README.md) — the Plugins page registry where CLI app plugins show their accounts.
-- MCP subsystem reference — the MCP packages that connector servers use.
+- [MCP subsystem reference](../../docs/subsystems/mcp.md) — the MCP packages that connector servers use.
 - [MCP manager](../mcp/mcp-manager/README.md) — plugin-registered servers, status, and OAuth authorization.
 
 -----

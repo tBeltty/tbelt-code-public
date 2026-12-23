@@ -17,6 +17,15 @@ function definitions(dark: boolean): Map<string, string> {
   return new Map(rules.filter(rule => rule.selectors.includes(selector)).flatMap(rule => rule.declarations))
 }
 
+/** Read the two opaque color notations of design-platform.css: `rgb(r, g, b)` and `#rrggbb`. */
+function parseColor(value: string): Rgb | undefined {
+  const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(value)
+  if (rgb !== null) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+  const hex = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value)
+  if (hex !== null) return [Number.parseInt(hex[1]!, 16), Number.parseInt(hex[2]!, 16), Number.parseInt(hex[3]!, 16)]
+  return undefined
+}
+
 function resolveColor(palette: Map<string, string>, name: string): Rgb {
   const seen = new Set<string>()
   let current = name
@@ -29,9 +38,9 @@ function resolveColor(palette: Map<string, string>, name: string): Rgb {
       current = reference
       continue
     }
-    const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(value)
-    expect(rgb, `${name}: ${current} = ${value}`).not.toBeNull()
-    return [Number(rgb![1]), Number(rgb![2]), Number(rgb![3])]
+    const rgb = parseColor(value)
+    expect(rgb, `${name}: ${current} = ${value}`).toBeDefined()
+    return rgb!
   }
   throw new Error(`Unresolved color ${name}: ${current}`)
 }
@@ -85,14 +94,15 @@ it.each([false, true])('defines the approved light static steps in the dark=%s p
   expect(resolveColor(palette, '--dsw-static-neutral-bluish-310')).toEqual([202, 210, 219])
 })
 
+// The tBelt dark palette restates the platform's blue-tinted ramp in neutral greys.
 it('resolves the dark artwork colors through the actual static palette', () => {
   expect(illustrationColors(definitions(true))).toEqual({
-    background: [44, 44, 46],
-    backing: [67, 69, 74],
-    detail: [129, 133, 140],
-    inset: [67, 69, 74],
-    shadow: [67, 69, 74],
-    surface: [97, 102, 107],
+    background: [28, 28, 28],
+    backing: [51, 51, 51],
+    detail: [140, 140, 140],
+    inset: [51, 51, 51],
+    shadow: [51, 51, 51],
+    surface: [92, 92, 92],
   })
 })
 

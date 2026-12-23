@@ -275,6 +275,16 @@ describe('agent file editor', () => {
     expect(state().editor).toBeNull()
   })
 
+  it('reports an agent file it cannot read without opening the editor', async () => {
+    const { controller, remote, state } = fixture()
+    remote.agentPresets.readFile.mockResolvedValueOnce({ ok: false, error: { message: 'no such file' } } as never)
+    await controller.editAgent('mine')
+    expect(state()).toMatchObject({ error: 'no such file', editor: null })
+    remote.agentPresets.readFile.mockRejectedValueOnce(new Error('offline'))
+    await controller.editAgent('mine')
+    expect(state()).toMatchObject({ error: 'offline', editor: null })
+  })
+
   it('keeps a refused removal open and closes the editor without saving', async () => {
     const { controller, remote, state } = fixture()
     await controller.editAgent('mine')
@@ -282,6 +292,9 @@ describe('agent file editor', () => {
     await controller.deleteAgent()
     await controller.deleteAgent()
     expect(state().editor).toMatchObject({ saving: false, error: 'busy' })
+    remote.agentPresets.deleteFile.mockRejectedValueOnce(new Error('offline'))
+    await controller.deleteAgent()
+    expect(state().editor).toMatchObject({ saving: false, error: 'offline' })
     controller.closeAgent()
     expect(state().editor).toBeNull()
   })

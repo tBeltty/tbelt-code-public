@@ -8,12 +8,6 @@ export type TeamKey = keyof typeof en
 
 /** English dictionary and key source. */
 export const en = {
-  'progress.completed': '{count} completed',
-  'progress.active': '{count} in progress',
-  'progress.pending': '{count} pending',
-  'list.more': 'Show {count} more',
-  'list.less': 'Show less',
-  'list.foldName': '{label} (shared tasks)',
   'command.title': 'Agent teamwork',
   'command.running': 'Running',
   'command.done': 'Completed',
@@ -30,10 +24,7 @@ export const en = {
   'disable.cancel': 'Cancel',
   'disable.confirm': 'Disable',
   'disable.close': 'Close',
-  loading: 'Loading task board…',
-  unavailable: 'Task board is unavailable',
   failure: 'Invalid persisted task record: {message}',
-  empty: 'No shared tasks yet. Create them through the conversation.',
   tasks: 'Shared tasks',
   owner: 'Owner',
   unowned: 'Unowned',
@@ -47,12 +38,6 @@ export const en = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
-  'progress.completed': '{count} completado',
-  'progress.active': '{count} en progreso',
-  'progress.pending': '{count} pendiente',
-  'list.more': 'Mostrar {count} más',
-  'list.less': 'Mostrar menos',
-  'list.foldName': '{label} (tareas compartidas)',
   'command.title': 'Colaboración entre agentes',
   'command.running': 'En ejecución',
   'command.done': 'Completado',
@@ -69,10 +54,7 @@ export const es = {
   'disable.cancel': 'Cancelar',
   'disable.confirm': 'Confirmar desactivación',
   'disable.close': 'Cerrar',
-  loading: 'Cargando tablero de tareas…',
-  unavailable: 'El tablero de tareas no está disponible',
   failure: 'Registro de tarea persistente no válido: {message}',
-  empty: 'Aún no hay tareas compartidas. Créelos a través de la conversación.',
   tasks: 'Tareas compartidas',
   owner: 'propietario',
   unowned: 'Sin dueño',
@@ -85,12 +67,6 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
-  'progress.completed': '{count} terminé',
-  'progress.active': '{count} en cours',
-  'progress.pending': '{count} en attente',
-  'list.more': 'Afficher {count} de plus',
-  'list.less': 'Afficher moins',
-  'list.foldName': '{label} (tâches partagées)',
   'command.title': 'Collaboration entre agents',
   'command.running': 'En cours',
   'command.done': 'Terminé',
@@ -107,10 +83,7 @@ export const fr = {
   'disable.cancel': 'Annuler',
   'disable.confirm': 'Confirmer la désactivation',
   'disable.close': 'Fermer',
-  loading: 'Chargement du tableau des tâches…',
-  unavailable: 'Le tableau des tâches n’est pas disponible',
   failure: 'Enregistrement de tâche persistant non valide : {message}',
-  empty: "Aucune tâche partagée pour l'instant. Créez-les à travers la conversation.",
   tasks: 'Tâches partagées',
   owner: 'Propriétaire',
   unowned: 'Sans propriétaire',
@@ -123,12 +96,6 @@ export const fr = {
 
 /** Greek dictionary, checked against the English keys. */
 export const el = {
-  'progress.completed': '{count} ολοκληρώθηκαν',
-  'progress.active': '{count} σε εξέλιξη',
-  'progress.pending': '{count} σε αναμονή',
-  'list.more': 'Εμφάνιση {count} ακόμη',
-  'list.less': 'Εμφάνιση λιγότερων',
-  'list.foldName': '{label} (κοινές εργασίες)',
   'command.title': 'Ομαδική εργασία πρακτόρων',
   'command.running': 'Σε εκτέλεση',
   'command.done': 'Ολοκληρώθηκε',
@@ -145,10 +112,7 @@ export const el = {
   'disable.cancel': 'Ακύρωση',
   'disable.confirm': 'Απενεργοποίηση',
   'disable.close': 'Κλείσιμο',
-  loading: 'Φόρτωση πίνακα εργασιών…',
-  unavailable: 'Ο πίνακας εργασιών δεν είναι διαθέσιμος',
   failure: 'Μη έγκυρη αποθηκευμένη εγγραφή εργασίας: {message}',
-  empty: 'Δεν υπάρχουν κοινές εργασίες ακόμη. Δημιουργήστε τις μέσα από τη συζήτηση.',
   tasks: 'Κοινές εργασίες',
   owner: 'Κάτοχος',
   unowned: 'Χωρίς κάτοχο',

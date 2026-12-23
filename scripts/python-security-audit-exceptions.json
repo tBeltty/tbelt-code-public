@@ -1,0 +1,12 @@
+{
+  "exceptions": [
+    {
+      "id": "GHSA-rr9w-vmjp-9cg9",
+      "package": "pillow",
+      "version": "13.0.0",
+      "accepted": "2026-12-22",
+      "reviewBy": "2027-01-21",
+      "reason": "ImageMath integer division or modulo of INT32_MIN by -1 stops the Python process, and no Pillow release fixes it: 13.0.0 is the newest. No code in this repository and no other package in the bundled Python runtime imports ImageMath, so opening, converting or rendering a user's image never reaches it. A script that someone writes for the bundled interpreter can still call it; the crash then ends that script's own process and discloses or changes no data."
+    }
+  ]
+}

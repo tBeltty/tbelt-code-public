@@ -98,7 +98,7 @@ A non-empty body replaces the prefix of the base preset’s persona row, or adds
 
 - [Scope](../../core/scope/README.md) — Registration isolation.
 - [Agent](../../core/agent/README.md) — Session runtime.
-- Cordis — Plugin configuration and lifecycle.
+- [Cordis](../../../docs/cordis-primer.md) — Plugin configuration and lifecycle.
 
 <a id="model-experience"></a>
 ## Model Experience

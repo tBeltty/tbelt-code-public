@@ -49,17 +49,23 @@ export function findConcreteTermViolations(file: string, source: string): Concre
   return violations
 }
 
-function trackedFiles(repoRoot: string): string[] {
+/**
+ * Name the repository areas that a tracked-file list lacks, so a truncated list cannot pass as a clean scan.
+ * @param files - repository-relative tracked paths.
+ * @param requireInstructions - also require the instruction files, which the public repository omits.
+ * @returns the missing files and directory prefixes.
+ */
+export function missingRepositoryAreas(files: readonly string[], requireInstructions: boolean): readonly string[] {
+  const areas = ['packages/', 'docs/', 'vendor/', ...requireInstructions ? ['AGENTS.md', 'docs/decisions/archived/'] : []]
+  return areas.filter(area => !files.some(file => area.endsWith('/') ? file.startsWith(area) : file === area))
+}
+
+function trackedFiles(repoRoot: string, requireInstructions: boolean): string[] {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })
     .split('\0')
     .filter(file => file !== '')
-  if (!files.includes('AGENTS.md')
-    || !files.some(file => file.startsWith('packages/'))
-    || !files.some(file => file.startsWith('docs/'))
-    || !files.some(file => file.startsWith('vendor/'))
-    || !files.some(file => file.startsWith('docs/decisions/archived/'))) {
-    throw new Error('verify-concrete-terms: tracked-file discovery omitted a required repository area')
-  }
+  const missing = missingRepositoryAreas(files, requireInstructions)
+  if (missing.length > 0) throw new Error(`verify-concrete-terms: tracked-file discovery omitted ${missing.join(', ')}`)
   return files
 }
 
@@ -77,9 +83,9 @@ export function readTrackedSource(repoRoot: string, file: string): string | unde
   return stat.isFile() ? readFileSync(path, 'utf8') : undefined
 }
 
-function scanRepository(repoRoot: string): ConcreteTermViolation[] {
+function scanRepository(repoRoot: string, requireInstructions: boolean): ConcreteTermViolation[] {
   const violations: ConcreteTermViolation[] = []
-  for (const file of trackedFiles(repoRoot)) {
+  for (const file of trackedFiles(repoRoot, requireInstructions)) {
     const source = readTrackedSource(repoRoot, file)
     if (source === undefined) continue
     violations.push(...findConcreteTermViolations(file, source))
@@ -90,7 +96,7 @@ function scanRepository(repoRoot: string): ConcreteTermViolation[] {
 const invokedPath = process.argv[1]
 const isMain = invokedPath !== undefined && import.meta.url === pathToFileURL(resolve(invokedPath)).href
 if (isMain) {
-  const violations = scanRepository(root)
+  const violations = scanRepository(root, process.argv.includes('--require-instructions'))
   if (violations.length === 0) {
     console.log(`verify-concrete-terms: maintained tracked files contain no ${blockedTerm}.`)
   } else {

@@ -1,7 +1,8 @@
 import type { HTMLAttributes } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
+import { holdOpenModal } from './open-modals.ts'
 import { menuPopupSelector } from './useModalLayer.ts'
 import css from './ImageLightbox.module.css'
 
@@ -36,6 +37,8 @@ export function ImageLightbox({ src, alt, labels, onClose, contextMenuProps }: {
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(holdOpenModal, [])
 
   useEffect(() => {
     restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null

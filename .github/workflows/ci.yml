@@ -42,12 +42,16 @@ jobs:
       - name: No telemetry by default
         run: scripts/check-no-default-telemetry.sh
 
+      # Typecheck, tests and builds run here, so nothing may require them locally.
+      - name: No rule requires local CI
+        run: scripts/check-no-local-ci.sh --self-test && scripts/check-no-local-ci.sh
+
       - name: Exact workspace ranges
         run: scripts/check-workspace-ranges.sh
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.24.0'
 
       # Every locale dictionary must declare the keys English declares. Only
       # the compiler is installed; the check reads dictionaries from the AST.
@@ -59,11 +63,47 @@ jobs:
           node scripts/verify-locale-parity.ts
 
   primary:
-    name: Quality gate (Linux)
+    # One standard runner cannot hold the whole gate within its time limit, so
+    # the gate runs as upstream's lanes, one runner each. The typecheck lane
+    # generates Typert first; the coverage shards skip the merged threshold report.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: static
+            command: pnpm run check:ci:static
+          - lane: typecheck and lint
+            command: pnpm run typecheck && pnpm run check:ci:lint:contracts-ready
+          - lane: coverage 1/4
+            shard: 1/4
+            command: pnpm run check:ci:coverage-shard
+          - lane: coverage 2/4
+            shard: 2/4
+            command: pnpm run check:ci:coverage-shard
+          - lane: coverage 3/4
+            shard: 3/4
+            command: pnpm run check:ci:coverage-shard
+          - lane: coverage 4/4
+            shard: 4/4
+            command: pnpm run check:ci:coverage-shard
+          - lane: build
+            command: pnpm run check:ci:build
+          - lane: snapshot
+            command: pnpm run check:ci:snapshot
+    name: Quality gate (${{ matrix.lane }})
     if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
+    env:
+      DSH_COVERAGE_SHARD: ${{ matrix.shard }}
+      # Coverage instrumentation slows the subprocess and daemon specs past the default test timeout.
+      DSH_COVERAGE_TEST_TIMEOUT_MS: '90000'
     steps:
+      # Specs that place sockets and sandboxes under tmpdir() need a runner-owned directory, not /tmp.
+      - name: Use runner-owned temporary storage
+        run: |
+          echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - name: Install bubblewrap
@@ -76,14 +116,90 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.24.0'
           cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The Web replay snapshots drive a real browser. The runner image already has its libraries, from its own Chrome.
+      - name: Install the snapshot browser
+        if: matrix.lane == 'snapshot'
+        run: timeout 180 pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install chromium
+
+      - name: Quality gate
+        run: ${{ matrix.command }}
+
+      # These specs read the built packages and skip themselves on an unbuilt checkout, as in the coverage shards.
+      - name: Built-package tests
+        if: matrix.lane == 'build'
+        env:
+          DSH_REQUIRE_BUILT_CLI_SMOKE: '1'
+        run: >-
+          pnpm exec vitest run
+          apps/cli/tests/lazy-search-startup.compat.spec.ts
+          packages/client/ui-react/tests/client-bundle.client.spec.ts
+          packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts
+          packages/client/ui-sidebar-terminal/tests/bundle-split.client.spec.ts
+          packages/client/ui-trajectory/tests/client-bundle.client.spec.ts
+          packages/experimental/webworker-packer/tests/image-loadable.spec.ts
+          packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts
+
+  packaged:
+    # The gate above reads the source tree and built workspaces, where a preset can
+    # name a plugin path that the installed packages do not export. This job packs
+    # and installs the Desktop runtime, boots it, loads every agent preset it ships
+    # and reopens a stored Session under each. Desktop release runs the same check
+    # before it builds an installer.
+    name: Packaged runtime and agent presets
+    if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare and check the packaged runtime
+        env:
+          DSH_DESKTOP_APP_ID: ${{ vars.DSH_DESKTOP_APP_ID }}
+        run: |
+          printf 'DSH_DESKTOP_APP_ID=%s\n' "$DSH_DESKTOP_APP_ID" > apps/desktop/.env.linux
+          pnpm --filter @deepseek-ai/dsh-desktop run prepare:package linux-x64
+
+  audit:
+    name: Dependency security audit
+    if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+
+      # Reads only the lockfile and the registry advisories, so it needs no
+      # install and runs next to the quality gate instead of before it.
       - name: Dependency security audit
         run: pnpm run security:audit
 
-      - name: Quality gate
-        run: pnpm run check:ci:linux-primary
+      # Reports its own result when the npm audit fails.
+      - name: Python dependency security audit
+        if: ${{ !cancelled() }}
+        run: pnpm run security:audit:python
+
+  python:
+    name: Python
+    if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
+    uses: ./.github/workflows/python.yml

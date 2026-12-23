@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import * as commandBudget from '../src/index.ts'
-import { BUDGET_USAGE, describeSummary, parseBudgetInput } from '../src/index.ts'
+import { BUDGET_USAGE, describeSummary, parseBudgetInput } from '../src/input.ts'
 
 describe('parseBudgetInput', () => {
   it('reads the summary, session, and monthly forms', () => {

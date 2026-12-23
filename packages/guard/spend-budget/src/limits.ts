@@ -43,6 +43,7 @@ export function spendLimitMessage(breaches: readonly SpendLimitBreach[]): string
       case 'month':
         return `This month reached its spend limit: ${figures} (UTC calendar month). `
           + 'Raise it with /budget month <usd>, remove it with /budget month off, or change the monthlyLimitUsd setting.'
+      /* v8 ignore next 2 -- closed-union exhaustiveness guard */
       default:
         return assertNever(breach.scope, 'spend limit scope')
     }

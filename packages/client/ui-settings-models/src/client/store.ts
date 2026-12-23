@@ -246,15 +246,16 @@ export class ModelsSettingsStore {
       ...rows.map(row => row.apiKeyEnv ?? deriveKeyRef(row.entry.provider)),
       ...rows.flatMap(row => row.entry.nativeAuth?.env ?? []),
     ])]
-    let credentials: Record<string, CredentialInfo> = {}
+    const credentials: Record<string, CredentialInfo> = {}
     let credentialError: string | null = null
-    if (refs.length > 0) {
-      const response = await this.ctx.remote.credentials.describe(refs)
+    // credentials.describe accepts at most 64 references per request.
+    for (let index = 0; index < refs.length; index += 64) {
+      const response = await this.ctx.remote.credentials.describe(refs.slice(index, index + 64))
       // Credential state is an enrichment for the Models page: a failure
       // degrades the badge instead of failing the load. The onboarding
       // projection below retains the failure distinction.
-      if (response.ok) credentials = response.value
-      else credentialError = response.error.message
+      if (response.ok) Object.assign(credentials, response.value)
+      else { credentialError = response.error.message; break }
     }
     if (generation !== this.generation) return
     this.store.update((s) => {
@@ -320,7 +321,7 @@ export type OnboardingReadiness =
   | { kind: 'choose-provider' }
   | {
     kind: 'unavailable'
-    reason: 'load-failed' | 'settings-read-only'
+    reason: 'load-failed' | 'credentials-unavailable' | 'settings-read-only'
   }
 
 /**
@@ -328,8 +329,9 @@ export type OnboardingReadiness =
  * by the Models page. The step exists to leave the user with a model to talk
  * to, so ANY usable provider ends it, model-agnostically — no route is
  * named or preferred. When none exists and settings are writable, the step
- * offers a provider picker; a read-only settings document cannot be repaired
- * by prompting, so it is reported as unavailable instead.
+ * offers a provider picker. A read-only settings document cannot be repaired
+ * by prompting, and a failed credential read leaves it unknown whether an active
+ * route has its key, so both are reported as unavailable instead.
  * @param state - current shared Models join snapshot.
  * @returns the onboarding state without reading a parallel fact source.
  */
@@ -344,6 +346,14 @@ export function onboardingReadiness(state: ModelsSettingsState): OnboardingReadi
     }
   }
   if (state.rows.some(providerUsable)) return { kind: 'provider-ready' }
+  // The key an active route names may be stored; the failed read cannot tell.
+  if (state.credentialError !== null
+    && state.rows.some(row => row.entry.active && row.credential === undefined)) {
+    return {
+      kind: 'unavailable',
+      reason: 'credentials-unavailable',
+    }
+  }
   if (!state.writable) {
     return {
       kind: 'unavailable',

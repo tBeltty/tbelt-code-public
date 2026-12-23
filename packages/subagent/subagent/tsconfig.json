@@ -66,6 +66,9 @@
       "path": "../../util/time"
     },
     {
+      "path": "../../util/values"
+    },
+    {
       "path": "../../interaction/permission-presets"
     },
     {
@@ -73,6 +76,9 @@
     },
     {
       "path": "../../session/working-directory"
+    },
+    {
+      "path": "../../experimental/exec-host-policy"
     }
   ]
 }

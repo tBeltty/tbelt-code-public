@@ -14,8 +14,9 @@ import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import TokenMeter from '@deepseek-ai/dsh-token-meter'
-import { clearNow, ManualClearError } from '@deepseek-ai/dsh-command-clear'
+import { ManualClearError } from '@deepseek-ai/dsh-command-clear'
 import * as commandClear from '@deepseek-ai/dsh-command-clear'
+import { clearNow } from '../src/clear.ts'
 
 const contexts: Context[] = []
 
@@ -244,7 +245,7 @@ describe('/clear real composition', () => {
     seedTurn(agent, 'one')
     // The agent-loop context does not inject `tokenMeter`, so a read through it throws in the app.
     const strictCtx = new Proxy(agent.ctx, {
-      get(target, prop, receiver) {
+      get(target, prop, receiver): unknown {
         if (prop === 'tokenMeter') throw new Error('cannot get property "tokenMeter" without inject')
         return Reflect.get(target, prop, receiver)
       },

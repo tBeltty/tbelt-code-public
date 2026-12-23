@@ -56,6 +56,7 @@ function fixture(prepareStream?: <Item>(stream: RemoteStream<Item>) => void, inp
     result: vi.fn<TerminalRemote['result']>(streamMethod<TerminalRemote['result']>(async function* () {
       yield { state: 'exited', exitCode: 0, output: 'done', truncated: false }
     })),
+    handBack: vi.fn<TerminalRemote['handBack']>(async () => success('returned')),
     watch: vi.fn<TerminalRemote['watch']>(streamMethod<TerminalRemote['watch']>(async function* (_session, signal) {
       yield* rosterFrames
       await new Promise<void>((resolve) => {
@@ -277,6 +278,18 @@ it('renames an existing terminal, skips unchanged names, and exposes rename fail
   await model.dispose()
   await model.rename('Ignored')
   expect(remote.rename).toHaveBeenCalledTimes(2)
+})
+
+it('asks the Host to hand an Agent terminal back and leaves the attachment alone when the request fails', async () => {
+  const { model, remote } = fixture()
+  await connected(model)
+  vi.mocked(remote.handBack).mockResolvedValueOnce(success('needs-confirmation'))
+  expect(await model.handBack(false)).toBe('needs-confirmation')
+  expect(await model.handBack(true)).toBe('returned')
+  expect(vi.mocked(remote.handBack).mock.calls).toEqual([[sessionId, info.id, false], [sessionId, info.id, true]])
+  vi.mocked(remote.handBack).mockResolvedValueOnce(failure('hand-back refused'))
+  await expect(model.handBack(true)).rejects.toThrow('hand-back refused')
+  expect(model.state.getSnapshot()).toMatchObject({ phase: 'connected', writable: true })
 })
 
 it('classifies a discovery carrier failure as disconnected and supports explicit retry', async () => {

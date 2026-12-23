@@ -1,6 +1,6 @@
 // SecretKeyInput: write-only API-key control shared by every place a key is entered.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from './Button.tsx'
 import css from './SecretKeyInput.module.css'
 import { StateDot } from './StateDot.tsx'
@@ -53,7 +53,7 @@ export interface SecretKeyInputProps {
  * @returns the status row, the locked notice, or the input.
  */
 export function SecretKeyInput(props: SecretKeyInputProps) {
-  const { configured, value, labels } = props
+  const { configured, value, labels, onChange } = props
   const [replacing, setReplacing] = useState(false)
   const typed = useRef(false)
   const previous = useRef(value)
@@ -64,6 +64,12 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
     previous.current = value
     typed.current = false
   }, [value])
+  const replace = useCallback(() => { setReplacing(true) }, [])
+  const cancel = useCallback(() => {
+    typed.current = true
+    onChange('')
+    setReplacing(false)
+  }, [onChange])
 
   if (props.lockedLabel !== undefined) {
     return (
@@ -78,7 +84,7 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
       <div className={css.row} data-state="configured">
         <StateDot state="done" />
         <span className={css.status} role="status">{labels.configured}</span>
-        <Button size="sm" variant="outline" disabled={props.disabled} onClick={() => { setReplacing(true) }}>
+        <Button size="sm" variant="outline" disabled={props.disabled} onClick={replace}>
           {labels.replace}
         </Button>
       </div>
@@ -100,7 +106,7 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
         disabled={props.disabled}
         onChange={(event) => {
           typed.current = true
-          props.onChange(event.target.value)
+          onChange(event.target.value)
         }}
       />
       {configured
@@ -109,11 +115,7 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
             size="sm"
             variant="ghost"
             disabled={props.disabled}
-            onClick={() => {
-              typed.current = true
-              props.onChange('')
-              setReplacing(false)
-            }}
+            onClick={cancel}
           >
             {labels.cancel}
           </Button>

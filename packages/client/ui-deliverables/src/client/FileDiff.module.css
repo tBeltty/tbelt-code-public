@@ -28,6 +28,12 @@
 .add .sign, .del .sign { color: var(--diff-marker); }
 .context .text { color: var(--dsw-alias-label-secondary); }
 .empty { background: var(--diff-empty-fill); }
-/* Comment gutter: the new-side number cell positions the add button, shown on row hover or focus. */
+/* Comment gutter: the new-side number cell positions the add button, shown on row hover or focus, and always on devices without hover. */
 .commentable { position: relative; }
-.line:hover [data-diff-comment-add], .sideLine:hover [data-diff-comment-add], .cell:hover [data-diff-comment-add], .commentable:focus-within [data-diff-comment-add] { display: block; }
+.commentable:focus-within [data-diff-comment-add] { display: block; }
+@media (hover: hover) {
+  .line:hover [data-diff-comment-add], .sideLine:hover [data-diff-comment-add], .cell:hover [data-diff-comment-add] { display: block; }
+}
+@media (hover: none) {
+  .commentable [data-diff-comment-add] { display: block; }
+}

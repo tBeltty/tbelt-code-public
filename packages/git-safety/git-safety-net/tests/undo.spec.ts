@@ -20,10 +20,12 @@ import { FsError } from '@deepseek-ai/dsh-fs'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import * as GitSafetyNet from '@deepseek-ai/dsh-git-safety-net'
-import { undo } from '@deepseek-ai/dsh-git-safety-net'
+import { undo } from '../src/undo.ts'
 
 const contexts: Context[] = []
 const roots: string[] = []
+/** Matches any checkpoint commit id. */
+const anySha: unknown = expect.any(String)
 
 afterEach(async () => {
   for (const ctx of contexts.splice(0)) await ctx.fiber.dispose()
@@ -100,7 +102,7 @@ describe('undo()', () => {
     expect(outcome).toEqual({
       kind: 'reverted',
       turn: 1,
-      files: [{ relPath: 'tracked.txt', fromCheckpointSha: expect.any(String) as unknown }],
+      files: [{ relPath: 'tracked.txt', fromCheckpointSha: anySha }],
     })
     expect(await readFile(filePath, 'utf8')).toBe('original\n')
   })
@@ -141,7 +143,7 @@ describe('undo()', () => {
     expect(outcome).toEqual({
       kind: 'reverted',
       turn: 2,
-      files: [{ relPath: 'other.txt', fromCheckpointSha: expect.any(String) as unknown }],
+      files: [{ relPath: 'other.txt', fromCheckpointSha: anySha }],
     })
     // Turn 2's checkpoint is reverted; turn 1's edit to tracked.txt is untouched.
     expect(await readFile(otherPath, 'utf8')).toBe('other-original\n')

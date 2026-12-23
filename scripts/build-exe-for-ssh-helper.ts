@@ -6,8 +6,9 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { build } from 'tsdown'
 import { create as createTar } from 'tar'
+import { implementationArgs, resolveCompiler } from './typescript-compiler.ts'
 import { verifyRuntimeClosure } from './verify-runtime-closure.ts'
-import { pnpmInvocation, restoreLegacyHoists } from './executable-packaging.ts'
+import { MACOS_X64_UNSUPPORTED, pnpmInvocation, restoreLegacyHoists } from './executable-packaging.ts'
 import { materializeStagedLinks, deduplicateStagedWorkspacePackages } from './build-exe-for-python-sdk-staging.ts'
 import { resolveLinuxNodePtyAddon } from './executable-native-pty.ts'
 import { artifactManifestSchema, fileDigest, payloadFiles, SSH_HELPER_TARGETS, verifyPayload, type SshHelperTarget } from './ssh-helper/artifact.ts'
@@ -23,10 +24,13 @@ interface Manifest { name: string; version: string; license?: string; dependenci
 
 async function manifest(path: string): Promise<Manifest> { return JSON.parse(await readFile(path, 'utf8')) as Manifest }
 
+/** Environment of every build command: each one runs as it does in CI. */
+const buildEnvironment: NodeJS.ProcessEnv = { ...process.env, CI: 'true' }
+
 async function run(command: string, args: string[]): Promise<void> {
   console.log(`ssh-helper build: ${[command, ...args].join(' ')}`)
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(command, args, { cwd: root, stdio: 'inherit', env: { ...process.env, CI: 'true' } })
+    const child = spawn(command, args, { cwd: root, stdio: 'inherit', env: buildEnvironment })
     child.once('error', reject)
     child.once('close', (code, signal) => {
       if (code === 0 && signal === null) resolve()
@@ -39,7 +43,8 @@ async function pnpm(...args: string[]): Promise<void> { const [command, argv] = 
 
 async function compileRuntime(dependencies: Readonly<Record<string, string>>): Promise<void> {
   await pnpm('exec', 'tsx', 'native/system/scripts/build.ts')
-  await pnpm('exec', 'tsc', '-b', closureDirectory, 'native/system/packages/entry')
+  // Resolved in the environment of the build commands, so this step and the package scripts they run start the same compiler.
+  await run(process.execPath, implementationArgs(resolveCompiler(buildEnvironment), ['-b', closureDirectory, 'native/system/packages/entry']))
   const names = new Set([closureName, ...Object.keys(dependencies)])
   for (const path of globSync(['packages/*/*/package.json', 'vendor/*/package.json', 'vendor/im/*/package.json'], { cwd: root }).sort()) {
     if (!names.has((await manifest(join(root, path))).name)) continue
@@ -111,12 +116,15 @@ export async function buildSshHelper(argv: string[]): Promise<void> {
   } })
   const host = `node24-${process.platform === 'darwin' ? 'macos' : process.platform}-${process.arch}`
   const selected = values.target ?? host
+  if (selected === 'node24-macos-x64') throw new Error(MACOS_X64_UNSUPPORTED)
   if (!SSH_HELPER_TARGETS.some(target => target === selected)) throw new Error(`Unsupported SSH helper target: ${selected}`)
   if (!values['dry-run'] && selected !== host) throw new Error(`SSH helper target ${selected} requires its native host; current host is ${host}`)
   const target = selected as SshHelperTarget
   const definition = await manifest(join(root, closureDirectory, 'package.json'))
   const closure = await verifyRuntimeClosure(root, `${closureDirectory}/package.json`, false)
-  if (closure.failures.length > 0) throw new Error(`SSH helper runtime dependencies are incomplete:\n${closure.failures.join('\n')}`)
+  // Only packages named in the manifest are compiled and restored after the deploy, so transitive ones must be named too.
+  const missing = [...closure.failures, ...closure.undeclaredPackages]
+  if (missing.length > 0) throw new Error(`SSH helper runtime dependencies are incomplete:\n${missing.join('\n')}`)
   const output = resolve(root, values.output ?? 'dist-exe/ssh-helper')
   if (values['dry-run']) {
     console.log(`SSH helper ${target}: ${values['skip-build'] ? 'reuse built modules' : 'compile runtime'} -> deploy ${closureName} -> pkg --sea -> handshake -> ${output}`)
@@ -165,7 +173,7 @@ export async function buildSshHelper(argv: string[]): Promise<void> {
     await verifyPayload(product)
     await mkdir(output, { recursive: true })
     const archive = join(output, `dsh-ssh-helper-${definition.version}-${target.slice('node24-'.length)}.tar.gz`)
-    await createTar({ cwd: temporary, file: archive, gzip: true, portable: true }, ['dsh-ssh-helper'])
+    await createTar({ cwd: temporary, file: archive, gzip: true, portable: true, strict: true }, ['dsh-ssh-helper'])
     await writeFile(`${archive}.sha256`, `${await fileDigest(archive)}  ${basename(archive)}\n`)
     console.log(`SSH helper archive: ${archive}`)
   } finally {

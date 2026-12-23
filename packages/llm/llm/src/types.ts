@@ -44,6 +44,16 @@ export type {
   UserMessage,
 } from './message.ts'
 
+/** One spending limit that stopped a model step, with the figures of that moment. */
+export interface ReachedSpendLimit {
+  /** Which limit is reached. */
+  readonly scope: 'session' | 'month'
+  /** Spend in US dollars when the step was refused. */
+  readonly spentUsd: number
+  /** The reached limit in US dollars. */
+  readonly limitUsd: number
+}
+
 /** Serializable provider or transport failure facts; policy decides whether they are retryable. */
 export interface LlmFailure {
   /** Human-readable provider or transport failure. */
@@ -63,6 +73,12 @@ export interface LlmFailure {
    * selected occurrences in an `image/offload` event and retries the step.
    */
   readonly offloadImages?: number
+  /**
+   * With code `SPEND_LIMIT`: the reached limits, for clients that state the
+   * refusal in the person's language. Records written before this field have
+   * only the English `message`.
+   */
+  readonly spendLimits?: readonly ReachedSpendLimit[]
 }
 
 /** Plain text visible to the end user. */
@@ -197,14 +213,14 @@ export interface TokenUsage {
 
 /**
  * Request price of one ordered image occurrence under one exact model route's
- * request projection. Every occurrence resolves to the pair the wire actually
- * carries: provider visual tokens for a retained image, plus the model-visible
+ * request projection. The adapter estimates the visual tokens for a retained
+ * image from provider rules or a heuristic and supplies the model-visible
  * text sent with or instead of it (request-preview handle, offload placeholder,
- * or text-only substitution). The caller prices `text` with its own text
- * estimator so provider pricing never fixes a text tokenization.
+ * or text-only substitution). The caller adds its own estimate for this text
+ * to the estimated visual tokens.
  */
 export interface LlmImageRequestPrice {
-  /** Provider visual tokens for the retained request image; 0 when only text represents this occurrence. */
+  /** Estimated visual tokens for a retained image, or 0 when only text represents this occurrence. */
   visualTokens: number
   /** Model-visible text sent for this occurrence, to be priced by the caller's text estimator. */
   text: string

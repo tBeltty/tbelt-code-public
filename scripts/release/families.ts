@@ -348,6 +348,12 @@ export abstract class ReleaseFamily {
    * `undefined` for a family that publishes no executable.
    */
   abstract readonly installedEntry: InstalledEntry | undefined
+
+  /**
+   * Whether the family's installed package publishes `docs/`, a tree only a complete build
+   * stages into `apps/cli/docs`; packing the package without one is refused.
+   */
+  readonly requiresStagedDshDocs: boolean = false
 }
 
 /** Release packages and apps: one shared version across the whole family. */
@@ -437,6 +443,8 @@ class DshFamily extends ReleaseFamily {
   }
 
   readonly installedEntry = { packageName: '@deepseek-ai/dsh', binPath: 'lib/bin.js' }
+
+  override readonly requiresStagedDshDocs: boolean = true
 }
 
 /** `vendor/*` and `vendor/im/*`: every package keeps its own version line, so every package has its own tag. */

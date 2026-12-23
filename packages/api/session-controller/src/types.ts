@@ -1,13 +1,12 @@
 /** Browser-safe request, result, and lifecycle vocabulary for the Session Remote service. */
 
 import type {} from '@deepseek-ai/dsh-agent/types'
-import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/types'
 import type {
   ImageAttachmentLimits, ImageAttachmentRef, ImageMediaType,
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
-import type { LlmModelBadge, TextBlock } from '@deepseek-ai/dsh-llm'
+import type { TextBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionOrigin, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
@@ -84,62 +83,6 @@ export interface ModelSelection {
   readonly provider: string
   readonly model: string
   readonly reasoningEffort?: string
-}
-
-/** One adapter-owned reasoning effort for an exact model route. */
-export interface ModelReasoningEffort {
-  readonly id: string
-  readonly name: string
-  readonly description?: string
-}
-
-/** Selectable reasoning metadata for one exact model route. */
-export interface ModelReasoning {
-  readonly efforts: readonly ModelReasoningEffort[]
-  readonly defaultEffort?: string
-}
-
-/** Published list price of one model route, in US dollars per million tokens. */
-export interface ModelPricing {
-  readonly input: number
-  readonly output: number
-  readonly cacheRead?: number
-  readonly cacheWrite?: number
-}
-
-/** One model displayed inside its provider group. */
-export interface ModelCatalogModel {
-  readonly id: string
-  readonly name: string
-  readonly description?: string
-  readonly reasoning?: ModelReasoning
-  /** Advertised price when the provider adapter knows it; absent means unknown. */
-  readonly pricing?: ModelPricing
-  /** Provider-authored label shown beside the name; display data only. */
-  readonly badge?: LlmModelBadge
-}
-
-/** One provider and its successfully loaded model catalog. */
-export interface ModelProviderGroup {
-  readonly id: string
-  readonly name: string
-  readonly models: readonly ModelCatalogModel[]
-}
-
-/** One provider whose model catalog lookup failed. */
-export interface ModelCatalogFailure {
-  readonly id: string
-  readonly name: string
-  readonly message: string
-}
-
-/** Host-generation model catalog and the default used by unconfigured Sessions. */
-export interface ModelCatalog {
-  readonly default: ModelSelection
-  /** Provider routes with at least one currently available catalog model. */
-  readonly routableProviders: readonly string[]
-  readonly groups: readonly ModelProviderGroup[]
-  readonly failures: readonly ModelCatalogFailure[]
 }
 
 /** One client-requested mutation of a still-pending queue item. */
@@ -325,8 +268,6 @@ export interface SessionForkRequest {
   readonly atSeq?: number
   /** False asks the Host to check for required migration before forking. Defaults to true. */
   readonly allowMigration?: boolean
-  /** Durable classification of the child; omission creates an ordinary Session. */
-  readonly origin?: 'side'
 }
 
 /** Identity of a newly forked Session. */
@@ -376,6 +317,17 @@ export interface SessionUpdateQueueValue {
   readonly accepted: true
 }
 
+/** Claim on one message a policy refused, made by the page that returns it to its text box. */
+export interface SessionClaimRefusedRequest {
+  readonly sessionId: SessionId
+  readonly messageId: MessageId
+}
+
+/** Whether the claiming page has the message; false while another connected page has it. */
+export interface SessionClaimRefusedFrame {
+  readonly granted: boolean
+}
+
 /** Active-turn cancellation request. */
 export interface SessionCancelRequest {
   readonly sessionId: SessionId
@@ -384,21 +336,6 @@ export interface SessionCancelRequest {
 /** Receipt after cancellation is admitted to the live Agent. */
 export interface SessionCancelValue {
   readonly accepted: true
-}
-
-/** Request to open one path prepared by a Session-aware caller on the Host desktop. */
-export interface SessionOpenWorkspacePathRequest {
-  /** File-manager navigation when requested; omission uses the default application. */
-  readonly action?: 'reveal'
-  /** Registered application identifier; ignored for reveal. Omission preserves the operating system default. */
-  readonly application?: string
-  /** Path after best-effort Session workspace resolution, in Host filesystem syntax. */
-  readonly path: string
-}
-
-/** Confirmation that the Host handed a workspace path to its native opener. */
-export interface SessionOpenWorkspacePathValue {
-  readonly opened: true
 }
 
 /** Client-minted prompt identity used to reconcile optimistic and durable messages. */
@@ -589,18 +526,21 @@ export interface SessionControlBaseline {
 }
 
 /**
- * Projection changes caused by one committed Session event; the Host emits one
- * update per event that changed at least one client-visible projection view.
+ * Projection changes published for one driven Session event: the Host emits one
+ * update per driven event that publishes at least one client-visible view; a
+ * batch append publishes only at the log's end, carrying the batch's final values.
  */
 export interface SessionProjectionUpdate {
   readonly sessionId: SessionId
-  /** Seq of the committed event that caused every listed change. */
+  /** Seq of the driven event: the log watermark every listed value reflects through. */
   readonly seq: number
   /**
-   * One entry per client-visible key whose view the event changed, in
+   * One entry per client-visible key whose view the event published, in
    * registration order without duplicate keys, with the key's new value as
-   * `val`. A key absent from `changes` is unchanged; unlike a baseline, absence
-   * does not mean an absent capability.
+   * `val`: a key appears when its view changed by `Object.is` since the prior
+   * publication, or when the unit is compared for the first time. A key absent
+   * from `changes` is unchanged; unlike a baseline, absence does not mean an
+   * absent capability.
    */
   readonly changes: readonly { readonly key: string; readonly val: SessionProjectionValue }[]
 }
@@ -663,7 +603,7 @@ export interface SessionWaitValue {
 }
 
 /**
- * One `session.events` page (or its deprecated `page` alias) with its inclusive cut:
+ * One `session.events` page with its inclusive cut:
  * the supplied `throughSeq`, otherwise the log end it was read at.
  */
 export interface SessionEventsPage extends SessionPage {
@@ -680,10 +620,10 @@ export type SessionEventFrame =
   | { readonly type: 'ready' }
   | SessionEventEntry
 
-/** Projection changes caused by one committed event of the observed Session. */
+/** Projection changes published for one driven event of the observed Session. */
 export type SessionProjectionChange = { readonly type: 'projection' } & Omit<SessionProjectionUpdate, 'sessionId'>
 
-/** Subscription readiness without a baseline, followed by one change frame per committed event. */
+/** Subscription readiness without a baseline, followed by one change frame per driven event. */
 export type SessionProjectionFrame =
   | { readonly type: 'ready' }
   | SessionProjectionChange
@@ -729,6 +669,3 @@ declare module '@deepseek-ai/cordis' {
 
 /** JSON-compatible projection value accepted by list consumers. */
 export type SessionProjectionValue = JsonValue
-
-/** Application metadata returned by the serving desktop for one file. */
-export type SessionWorkspacePathApplication = NativeFileApplication

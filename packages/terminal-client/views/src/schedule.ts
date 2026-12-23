@@ -70,7 +70,7 @@ export function scheduleItems(rows: readonly ScheduleRow[], now: number): Picker
   // A follow-up with no readable time sorts last.
   const key = (moment: number): number => Number.isNaN(moment) ? Number.POSITIVE_INFINITY : moment
   return dated
-    .sort((a, b) => (key(a.moment) < key(b.moment) ? -1 : key(a.moment) > key(b.moment) ? 1 : 0))
+    .sort((a, b) => Number(key(a.moment) > key(b.moment)) - Number(key(a.moment) < key(b.moment)))
     .map(({ row, moment }) => ({
       value: row.id,
       label: oneLine(row.title),

@@ -23,6 +23,7 @@ const messages = z.array(z.custom<UserMessage>(
 const inboxProjectionSchema = z.object({
   'next-turn': messages,
   'next-step': messages,
+  refused: messages.optional(),
 }).readonly()
 
 /** Claims for an unopened step: the current batch, and the batch an interrupted turn left behind. */
@@ -37,10 +38,32 @@ const inboxStateSchema = z.object({
   claim: inboxClaimSchema,
 }).readonly()
 
-/** Pending queues and the claims for an unopened step. */
+/** Pending queues, refused messages, and the claims for an unopened step. */
 export type InboxProjectionState = z.infer<typeof inboxStateSchema>
 
 type InboxSplice = SessionEventMap['agent/inbox/spliced']
+
+/** Whether a person wrote this message; plugins and background work queue every other source. */
+function writtenByPerson(message: UserMessage): boolean {
+  return message.source.kind === 'user'
+}
+
+/** Drop the refused messages once the person sends another one. */
+function withoutRefused(queues: InboxState): InboxState {
+  if (queues.refused === undefined) return queues
+  return { 'next-turn': queues['next-turn'], 'next-step': queues['next-step'] }
+}
+
+/**
+ * Settle the claims of a turn that ended in failure. {@link ReactLoopInbox.returnClaims}
+ * has already queued the messages that wait for the next wake, so a claimed
+ * message from a person that is still unqueued was refused.
+ */
+function refuseUnqueued(queues: InboxState, claimed: readonly UserMessage[]): InboxState {
+  const settled = new Set([...queues['next-turn'], ...queues['next-step'], ...queues.refused ?? []].map(message => message.id))
+  const refused = claimed.filter(message => writtenByPerson(message) && !settled.has(message.id))
+  return refused.length === 0 ? queues : { ...queues, refused: [...queues.refused ?? [], ...refused] }
+}
 
 /** Apply a normalized splice and check message identities across both queues. */
 function spliceQueue(inbox: InboxState, splice: InboxSplice, removedCount: number) {
@@ -68,9 +91,15 @@ function foldInboxSplice(state: InboxProjectionState, event: SessionEvent<'agent
       || !Number.isSafeInteger(removedCount) || removedCount < 0 || start + removedCount > length) {
       throw new Error('invalid inbox splice')
     }
-    const { queues, removed } = spliceQueue(state.queues, splice, removedCount)
-    if (removed.length === 0) return { ...state, queues }
     const { claim } = state
+    const { queues: spliced, removed } = spliceQueue(state.queues, splice, removedCount)
+    if (removed.length === 0) {
+      // A returned claim is the same message again; only a new one replaces the refused text.
+      const claimed = new Set([...claim.pending, ...claim.interrupted].map(message => message.id))
+      const sent = inserted.some(message => writtenByPerson(message) && !claimed.has(message.id))
+      return { ...state, queues: sent ? withoutRefused(spliced) : spliced }
+    }
+    const queues = spliced
     // A removal without an outcome records a claim.
     if (outcome !== 'canceled') {
       return { queues, claim: { ...claim, pending: [...claim.pending, ...removed] } }
@@ -108,13 +137,19 @@ export const inboxProjectionDefinition = {
       case 'turn/end': {
         const { pending, interrupted } = state.claim
         if (pending.length === 0 && interrupted.length === 0) return state
-        return { ...state, claim: { pending: [], interrupted: event.data.reason.kind === 'interrupted' ? pending : [] } }
+        const { kind } = event.data.reason
+        return {
+          queues: kind === 'error' ? refuseUnqueued(state.queues, pending) : state.queues,
+          claim: { pending: [], interrupted: kind === 'interrupted' ? pending : [] },
+        }
       }
       case 'session/end-seed': {
-        // A fork inherits its parent's queue, never a claim the parent's turn left unopened.
+        // A fork inherits its parent's queue, never a claim the parent's turn left unopened
+        // or a message the parent's Session returned to its own text box.
         const { pending, interrupted } = state.claim
-        if (event.data.inherited !== true || (pending.length === 0 && interrupted.length === 0)) return state
-        return { ...state, claim: { pending: [], interrupted: [] } }
+        if (event.data.inherited !== true
+          || (pending.length === 0 && interrupted.length === 0 && state.queues.refused === undefined)) return state
+        return { queues: withoutRefused(state.queues), claim: { pending: [], interrupted: [] } }
       }
       default:
         // Other Session events leave the inbox unchanged.
@@ -125,7 +160,7 @@ export const inboxProjectionDefinition = {
     viewSchema: inboxProjectionSchema as unknown as z.ZodType<InboxWireState>,
     view: ({ queues }) => toInboxWireState(queues),
   },
-  stateVersion: 3,
+  stateVersion: 4,
 } satisfies ProjectionDefinition<'inbox', InboxProjectionState>
 
 /**
@@ -159,24 +194,26 @@ export class ReactLoopInbox implements InboxContract {
    * Return the batch claimed for an unopened step to the next-turn head when
    * the turn ends before `step/start`, unless {@link clear} discarded it.
    * Call before `turn/end` settles the claim.
+   * @param refused - whether the turn was refused: messages a person wrote then stay out of the
+   * queue, and `turn/end` lists them as refused instead.
    * @throws when the Session refuses the return; the claim stays settled by `turn/end`.
    */
-  returnClaims(): void {
-    if (!this.claimDiscarded) this.returnClaim('pending')
+  returnClaims(refused: boolean): void {
+    if (!this.claimDiscarded) this.returnClaim('pending', message => !refused || !writtenByPerson(message))
   }
 
   /** Return the claim an interrupted turn left for an unopened step; a no-op after a completed turn. */
   restoreInterrupted(): void {
-    this.returnClaim('interrupted')
+    this.returnClaim('interrupted', () => true)
   }
 
-  /** Prepend one claim list in order, skipping any occurrence already queued. */
-  private returnClaim(source: keyof InboxProjectionState['claim']): void {
+  /** Prepend the selected messages of one claim list in order, skipping any occurrence already queued. */
+  private returnClaim(source: keyof InboxProjectionState['claim'], returns: (message: UserMessage) => boolean): void {
     const state = this.readState()
     const claims = state.claim[source]
     if (claims.length === 0) return
     const queued = new Set([...state.queues['next-turn'], ...state.queues['next-step']].map(message => message.id))
-    this.splice('next-turn', 0, 0, claims.filter(message => !queued.has(message.id)))
+    this.splice('next-turn', 0, 0, claims.filter(message => returns(message) && !queued.has(message.id)))
   }
 
   /** Whether either pending-message list contains work. */

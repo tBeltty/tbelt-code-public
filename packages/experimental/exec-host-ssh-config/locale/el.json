@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Host εκτέλεσης από τη διαμόρφωση SSH",
+    "description": "Προσθέτει host εκτέλεσης από τα ψευδώνυμα Host του OpenSSH."
+  }
+}

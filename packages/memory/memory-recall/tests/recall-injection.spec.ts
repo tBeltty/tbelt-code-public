@@ -13,9 +13,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { agentEvents, type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { MessageSource } from '@deepseek-ai/dsh-llm'
-import MemoryStorage, { projectScopeId } from '@deepseek-ai/dsh-memory-storage'
-import { Session, SessionId, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import MemoryStorage from '@deepseek-ai/dsh-memory-storage'
+import { projectScopeId } from '@deepseek-ai/dsh-memory-storage/scope'
+import { SessionId, SESSION_FORMAT_VERSION, type Session } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
@@ -45,19 +47,23 @@ async function harness(config: memoryRecall.Config = {}): Promise<Context> {
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(MemoryStorage, { dshHome })
   await ctx.plugin(memoryRecall, config)
   return ctx
 }
 
-function fakeAgent(cwd?: string): Agent {
+async function fakeAgent(ctx: Context, cwd?: string): Promise<Agent> {
   const id = SessionId(`memory-recall-test-${Math.random().toString(36).slice(2)}`)
-  const session = Session.create(id, undefined, {
-    version: SESSION_FORMAT_VERSION,
+  const session: Session = await createUnpublishedSession(ctx, {
     id,
-    createdAt: Date.now(),
-    isSeeded: false,
-    ...cwd === undefined ? {} : { cwd },
+    header: {
+      version: SESSION_FORMAT_VERSION,
+      id,
+      createdAt: Date.now(),
+      isSeeded: false,
+      ...cwd === undefined ? {} : { cwd },
+    },
   })
   return { id, session, options: {} } as Agent
 }
@@ -90,7 +96,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       cwd,
     })
 
-    const decision = await runPreStep(ctx, fakeAgent(cwd))
+    const decision = await runPreStep(ctx, await fakeAgent(ctx, cwd))
     const message = recallMessage(decision)
     expect(message).toBeDefined()
 
@@ -112,7 +118,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       cwd,
     })
 
-    const decision = await runPreStep(ctx, fakeAgent(cwd))
+    const decision = await runPreStep(ctx, await fakeAgent(ctx, cwd))
     const message = recallMessage(decision)
     const text = message!.content.find(block => block.type === 'text') as { text: string }
 
@@ -124,13 +130,13 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
 
   it('injects nothing for a project/session with no stored memory entries', async () => {
     const ctx = await harness()
-    const decision = await runPreStep(ctx, fakeAgent('/repo/empty-project'))
+    const decision = await runPreStep(ctx, await fakeAgent(ctx, '/repo/empty-project'))
     expect(recallMessage(decision)).toBeUndefined()
   })
 
   it('injects nothing for a session with no cwd and no global entries', async () => {
     const ctx = await harness()
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     expect(recallMessage(decision)).toBeUndefined()
   })
 
@@ -143,7 +149,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       content: 'Keep responses short unless asked to elaborate.',
       projectScope: 'global',
     })
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     expect(recallMessage(decision)).toBeDefined()
   })
 
@@ -158,7 +164,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
         projectScope: 'global',
       })
     }
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     const message = recallMessage(decision)
     const text = message!.content.find(block => block.type === 'text') as { text: string }
     expect(text.text).toContain('[memory-recall]')
@@ -174,7 +180,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       content: 'Body.',
       projectScope: 'global',
     })
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     const message = recallMessage(decision)
     const text = message!.content.find(block => block.type === 'text') as { text: string }
     expect(text.text).not.toContain('[memory-recall]')
@@ -189,7 +195,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       content: 'The owner wants sole authorship credit on every commit.',
       projectScope: 'global',
     })
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     const message = recallMessage(decision)
     const source = message!.source as MemoryRecallSource
     expect(source.kind).toBe(MEMORY_RECALL_SOURCE_KIND)
@@ -212,7 +218,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       projectScope: 'project',
       projectRoot: '/repo/example-project',
     })
-    const decision = await runPreStep(ctx, fakeAgent('/repo/example-project'))
+    const decision = await runPreStep(ctx, await fakeAgent(ctx, '/repo/example-project'))
     const source = recallMessage(decision)!.source as MemoryRecallSource
     const projectSection = source.sections.find(section => section.name !== 'global')
     expect(projectSection?.name).toBe(`project:${projectScopeId('/repo/example-project')}`)
@@ -233,7 +239,7 @@ describe('memory-recall agent/pre-step injection (real composition)', () => {
       content: 'The owner wants sole authorship credit on every commit.',
       projectScope: 'global',
     })
-    const decision = await runPreStep(ctx, fakeAgent())
+    const decision = await runPreStep(ctx, await fakeAgent(ctx))
     const message = recallMessage(decision)!
     const ordinaryUserSource: MessageSource = { kind: 'user' }
     expect(message.source.kind).not.toBe(ordinaryUserSource.kind)

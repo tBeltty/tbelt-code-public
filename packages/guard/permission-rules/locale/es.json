@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Reglas de permisos",
+    "description": "Permita, rechace o consulte las llamadas a herramientas según la herramienta y el patrón del comando."
+  }
+}

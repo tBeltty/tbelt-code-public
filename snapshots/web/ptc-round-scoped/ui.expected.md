@@ -1,6 +1,7 @@
 - banner:
   - navigation "Session hierarchy": "Using ONE run_code program: run"
   - text: PTC mode
+  - button "Show this session’s artifacts"
   - button "Session panel"
   - button "More actions"
   - button "Open right sidebar"
@@ -17,7 +18,7 @@
 - button "Context injection skill-catalog"
 - button "Context injection time-context"
 - 'button "Think The user wants me to write a single `run_code` program that:"'
-- button "Run bash echo and catch missing file read 2 tool calls" [expanded]
+- button "Tool call ×2 Run bash echo and catch missing file read" [expanded]
 - button "Source code"
 - button "Bash Echo CODE_ROUND_OK" [expanded]
 - text: Done workspace echo CODE_ROUND_OK
@@ -40,4 +41,5 @@
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
 - button "17.5K tok · Cache hit 52%": 17.5K tokCache hit 52%
+- button "This session $0.00 · This month $0.00 · 2 calls used a model with no price and are not counted": $0.00
 - button "7% of context used": 7%

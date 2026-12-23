@@ -1,5 +1,6 @@
 {
   "meta": {
-    "title": "ui-primitives"
+    "title": "ui-primitives",
+    "description": "Provide the controls, icons, and Markdown and code components that browser plugins share."
   }
 }

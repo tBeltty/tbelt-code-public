@@ -2,8 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as plugin from '@deepseek-ai/dsh-web-search-free'
-import { EXA_FREE_PROVIDER_ID, ExaFreeSearchProvider } from '@deepseek-ai/dsh-web-search-free'
-import { mapExaText, parseMcpMessage } from '../src/exa.ts'
+import { EXA_FREE_DEFAULT_URL, EXA_FREE_PROVIDER_ID, ExaFreeSearchProvider, mapExaText, parseMcpMessage } from '../src/exa.ts'
 
 const options = { url: 'https://mcp.exa.test/mcp', count: 5, snippetChars: 60 }
 
@@ -122,7 +121,7 @@ describe('web-search-free plugin', () => {
     await ctx.plugin(WebRuntime)
     await ctx.plugin(plugin, {})
     await expect(ctx.web.search({ query: 'q' })).resolves.toMatchObject({ sources: [{ url: 'https://github.com/cordiverse/cordis' }, { url: 'https://b.test/page' }] })
-    expect(fetchMock.mock.calls[0]![0]).toBe(plugin.EXA_FREE_DEFAULT_URL)
+    expect(fetchMock.mock.calls[0]![0]).toBe(EXA_FREE_DEFAULT_URL)
     expect(sentArguments(fetchMock).numResults).toBe(5)
   })
 

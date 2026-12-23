@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CONNECTOR_BUNDLES, EXPERIMENTAL_BUNDLES, HIDDEN_BUNDLES, MORE_BUNDLES, OFFICIAL_CONNECTOR_CATALOG,
-  OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES,
+  OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES, RETIRED_BUNDLES,
 } from '../src/index.ts'
 
 describe('Official catalogs', () => {
@@ -40,15 +40,36 @@ describe('Optional Office bundle', () => {
   })
 })
 
+describe('Optional bundles', () => {
+  it('ship the DeepSeek chat import switched off', () => {
+    const chatImport = '@deepseek-ai/dsh-deepseek-chat-import'
+    expect(OPTIONAL_BUNDLES).toContain(chatImport)
+    for (const template of Object.values(PROFILE_TEMPLATES)) expect(template.bundles).not.toContain(chatImport)
+  })
+
+  it('are never retired, because app-boot removes a retired bundle from every profile', () => {
+    expect(OPTIONAL_BUNDLES.filter(name => RETIRED_BUNDLES.has(name))).toEqual([])
+  })
+})
+
 describe('Shipped profile templates', () => {
-  it('stack each mode bundle on base except the standalone minimal SDK', () => {
+  it('stack each mode bundle on base except the standalone minimal SDK and Computer Use MCP trees, and the preset roster on the SDK app', () => {
     expect(PROFILE_TEMPLATES).toEqual({
       acp: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'] },
       web: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] },
       headless: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] },
       sdk: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] },
+      'sdk-preset': { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app', '@deepseek-ai/dsh-sdk-preset'] },
       'sdk-minimal': { bundles: ['@deepseek-ai/dsh-sdk-minimal'] },
       terminal: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-terminal-app'] },
+      'cua-mcp': { bundles: ['@deepseek-ai/dsh-cua-mcp'] },
     })
+  })
+
+  it('keep every template bundle off the plugin manager page and out of the optional list', () => {
+    for (const name of Object.values(PROFILE_TEMPLATES).flatMap(template => template.bundles)) {
+      expect(HIDDEN_BUNDLES.has(name)).toBe(true)
+      expect(OPTIONAL_BUNDLES).not.toContain(name)
+    }
   })
 })

@@ -65,7 +65,7 @@ describe('guest script', () => {
 
   it('replaces a global the page predefined', async () => {
     const cancel = vi.fn(() => { throw new Error('hostile') })
-    ;(window as unknown as Record<string, unknown>).__tbeltElementPick = { cancel }
+    Object.assign(window, { __tbeltElementPick: { cancel } })
     document.body.innerHTML = '<p id="a">a</p>'
     const result = startPick(document.getElementById('a'))
     expect(cancel).toHaveBeenCalledOnce()

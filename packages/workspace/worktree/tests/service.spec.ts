@@ -4,9 +4,7 @@ import { lstat, mkdir, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GitCommandError } from '../src/git.ts'
-import {
-  GitUnavailableError, NotALinkedWorktreeError, NotARepositoryError, WorktreeDirtyError, WorktreeLockedError,
-} from '../src/index.ts'
+import { NotALinkedWorktreeError, WorktreeDirtyError } from '../src/index.ts'
 import { git, makeRepo, mount, put, scratchDir } from './support.ts'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -135,13 +133,18 @@ describe('create', () => {
   })
 
   it('reports a setup command that exits silently, and one the caller aborted', async () => {
-    const { repo } = await makeRepo(cleanups)
+    const { parent, repo } = await makeRepo(cleanups)
     const silent = await mount({ setup: [[process.execPath, '-e', 'process.exit(5)']] }, cleanups)
     expect((await silent.worktrees.create({ repoPath: repo, name: 'silent' })).warnings[0]).toMatch(/failed: exited 5$/)
-    const waiting = await mount({ setup: [[process.execPath, '-e', 'setTimeout(() => {}, 60000)']] }, cleanups)
+    const started = join(parent, 'setup-started')
+    const wait = `require('node:fs').writeFileSync(${JSON.stringify(started)}, ''); setTimeout(() => {}, 60000)`
+    const waiting = await mount({ setup: [[process.execPath, '-e', wait]] }, cleanups)
     const controller = new AbortController()
-    setTimeout(() => { controller.abort() }, 300)
-    const aborted = await waiting.worktrees.create({ repoPath: repo, name: 'aborted-setup', signal: controller.signal })
+    const creating = waiting.worktrees.create({ repoPath: repo, name: 'aborted-setup', signal: controller.signal })
+    // Abort only once the setup command runs: an earlier abort cancels the creation itself.
+    await vi.waitFor(() => lstat(started), { timeout: 30_000 })
+    controller.abort()
+    const aborted = await creating
     expect(aborted.warnings[0]).toContain('failed: was aborted')
   })
 
@@ -192,7 +195,7 @@ describe('create', () => {
   it('rejects a path outside any repository and a bare repository', async () => {
     const outside = await scratchDir('dsh-worktree-outside-', cleanups)
     const ctx = await mount({}, cleanups)
-    await expect(ctx.worktrees.create({ repoPath: outside })).rejects.toBeInstanceOf(NotARepositoryError)
+    await expect(ctx.worktrees.create({ repoPath: outside })).rejects.toMatchObject({ name: 'NotARepositoryError', code: 'WORKTREE_NOT_A_REPOSITORY' })
     const { repo } = await makeRepo(cleanups)
     const bare = join(outside, 'bare.git')
     git(outside, 'clone', '-q', '--bare', repo, bare)
@@ -213,7 +216,7 @@ describe('create', () => {
     const original = process.env.PATH
     process.env.PATH = '/nonexistent'
     try {
-      await expect(ctx.worktrees.list(repo)).rejects.toBeInstanceOf(GitUnavailableError)
+      await expect(ctx.worktrees.list(repo)).rejects.toMatchObject({ name: 'GitUnavailableError', code: 'WORKTREE_GIT_UNAVAILABLE' })
     } finally {
       process.env.PATH = original
     }
@@ -285,6 +288,7 @@ describe('remove', () => {
     await put(join(created.path, 'wip.txt'), 'w')
     const failure = await ctx.worktrees.remove({ path: created.path }).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(WorktreeDirtyError)
+    expect(failure).toMatchObject({ name: 'WorktreeDirtyError', code: 'WORKTREE_DIRTY' })
     expect((failure as WorktreeDirtyError).entries).toEqual(['?? wip.txt'])
     expect((await lstat(created.path)).isDirectory()).toBe(true)
     await ctx.worktrees.remove({ path: created.path, force: true })
@@ -294,12 +298,12 @@ describe('remove', () => {
   it('refuses the primary checkout, a non-worktree directory, and a locked worktree', async () => {
     const { repo } = await makeRepo(cleanups)
     const ctx = await mount({}, cleanups)
-    await expect(ctx.worktrees.remove({ path: repo })).rejects.toBeInstanceOf(NotALinkedWorktreeError)
+    await expect(ctx.worktrees.remove({ path: repo })).rejects.toMatchObject({ name: 'NotALinkedWorktreeError', code: 'WORKTREE_NOT_LINKED' })
     await expect(ctx.worktrees.remove({ path: join(repo, 'missing'), repoPath: repo })).rejects.toBeInstanceOf(NotALinkedWorktreeError)
     const created = await ctx.worktrees.create({ repoPath: repo, name: 'locked' })
     git(repo, 'worktree', 'lock', '--reason', 'in use', created.path)
     await expect(ctx.worktrees.remove({ path: created.path })).rejects.toThrow('is locked: in use')
-    await expect(ctx.worktrees.remove({ path: created.path })).rejects.toBeInstanceOf(WorktreeLockedError)
+    await expect(ctx.worktrees.remove({ path: created.path })).rejects.toMatchObject({ name: 'WorktreeLockedError', code: 'WORKTREE_LOCKED' })
     const bare = await ctx.worktrees.create({ repoPath: repo, name: 'locked-bare' })
     git(repo, 'worktree', 'lock', bare.path)
     await expect(ctx.worktrees.remove({ path: bare.path })).rejects.toThrow(/is locked$/)
@@ -351,6 +355,7 @@ describe('configuration', () => {
     const ctx = new (await import('@deepseek-ai/cordis')).Context()
     cleanups.push(() => ctx.fiber.dispose())
     await ctx.plugin((await import('@deepseek-ai/dsh-subprocess-local')).default)
-    await expect(ctx.plugin((await import('../src/index.ts')).default, config as Config)).rejects.toThrow(message)
+    await expect(ctx.plugin((await import('../src/index.ts')).default, config as Config))
+      .rejects.toMatchObject({ code: 'WORKTREE_INVALID_CONFIG', message: expect.stringContaining(message) as string })
   })
 })

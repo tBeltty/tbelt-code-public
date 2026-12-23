@@ -1,5 +1,5 @@
 /** General Settings controls for native agent notifications and sleep prevention in the Desktop application. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -12,6 +12,18 @@ export interface DesktopAttentionRowInjected {
   update(patch: Partial<DesktopAttentionSettings>): Promise<void>
 }
 
+/** The switch of one preference; `onToggle` receives the patch that changes only that preference. */
+function AttentionSwitch({ name, checked, disabled, label, onToggle }: {
+  name: keyof DesktopAttentionSettings
+  checked: boolean
+  disabled: boolean
+  label: string
+  onToggle: (patch: Partial<DesktopAttentionSettings>) => void
+}) {
+  const change = useCallback((next: boolean) => { onToggle({ [name]: next }) }, [onToggle, name])
+  return <Switch checked={checked} disabled={disabled} label={label} onChange={change} />
+}
+
 /**
  * Render the notification and keep-awake toggles.
  * @param props - accepted preferences, writer and localized copy.
@@ -22,12 +34,12 @@ export function DesktopAttentionRow({ useAttention, update, t }:
   const settings = useAttention(value => value)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  if (settings === undefined) return null
-  const toggle = (patch: Partial<DesktopAttentionSettings>): void => {
+  const toggle = useCallback((patch: Partial<DesktopAttentionSettings>): void => {
     setFailed(false)
     setBusy(true)
     void update(patch).catch(() => { setFailed(true) }).finally(() => { setBusy(false) })
-  }
+  }, [update])
+  if (settings === undefined) return null
   const rows = [
     { key: 'notifications', value: settings.notifications, title: t('attention.notifications.title'), description: t('attention.notifications.description') },
     { key: 'notifyWhenFocused', value: settings.notifyWhenFocused, title: t('attention.focused.title'), description: t('attention.focused.description') },
@@ -39,8 +51,7 @@ export function DesktopAttentionRow({ useAttention, update, t }:
         <div className={css.title}>{row.title}</div>
         <div className={css.description}>{row.description}</div>
       </div>
-      <Switch checked={row.value} disabled={busy} label={row.title}
-        onChange={(next) => { toggle({ [row.key]: next }) }} />
+      <AttentionSwitch name={row.key} checked={row.value} disabled={busy} label={row.title} onToggle={toggle} />
     </div>)}
     {failed && <div role="alert">{t('attention.error')}</div>}
   </>

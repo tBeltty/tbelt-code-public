@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Spend limits",
+    "description": "Estimate model spend from list prices and refuse further model calls once a session or monthly limit is reached."
+  }
+}

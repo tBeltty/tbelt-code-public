@@ -193,7 +193,7 @@ const harness = await vi.hoisted(async () => {
     set publishUpdate(value: (state: DesktopUpdateState) => DesktopUpdateState) { publishUpdate = value },
     dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn() },
     openExternal: vi.fn(async () => {}),
-    clipboardWrite: vi.fn<(text: string) => void>(),
+    clipboardWrite: vi.fn<(text: string) => Promise<void>>(async () => {}),
     protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
     applyRelease: vi.fn(() => { preparing.resolve(); return prepared.promise }),
     disableAllPlugins: vi.fn(async () => {
@@ -683,7 +683,7 @@ describe('desktop main startup', () => {
     const window = harness.windows[0]!
     expect(window.urls).toEqual(['dsh-app://app/'])
     if (platform === 'darwin') {
-      expect(window.options).toMatchObject({ titleBarStyle: 'hiddenInset', vibrancy: 'sidebar', backgroundColor: '#00000000' })
+      expect(window.options).toMatchObject({ titleBarStyle: 'hiddenInset', vibrancy: 'sidebar', backgroundColor: '#00000000', acceptFirstMouse: true })
     } else if (platform === 'win32') {
       expect(window.options).toMatchObject({ titleBarStyle: 'hidden', titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT } })
       expect(window.options).not.toHaveProperty('vibrancy')
@@ -1841,6 +1841,18 @@ describe('desktop main startup', () => {
     harness.prepared.reject(new Error('runtime resources missing'))
     await vi.waitFor(() => { expect(harness.clipboardWrite).toHaveBeenCalledOnce() })
     expect(harness.clipboardWrite).toHaveBeenCalledWith('crash report text')
+  })
+
+  it('does not confirm the copy when the system clipboard rejects the crash report', async () => {
+    const refusal = new Error('clipboard unavailable')
+    harness.clipboardWrite.mockRejectedValueOnce(refusal)
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 3 }).mockResolvedValue({ response: 0 })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.reject(new Error('runtime resources missing'))
+    await vi.waitFor(() => { expect(harness.dialog.showMessageBox).toHaveBeenCalledTimes(2) })
+    expect((harness.dialog.showMessageBox.mock.calls[1]![0] as MessageBoxOptions).detail).not.toContain(en.reportCopied)
+    expect(console.error).toHaveBeenCalledWith(refusal)
   })
 
   it.each(['preload', 'renderer'])('retains the document after a fatal %s failure and reports only the first error', async (kind) => {

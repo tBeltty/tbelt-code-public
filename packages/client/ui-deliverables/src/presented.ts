@@ -10,7 +10,8 @@ export const PRESENT_OPEN_PATH = '/api/present.open'
 export const PRESENT_HOST_PATH = '/api/present.host'
 
 /**
- * Browser-relative form of {@link PRESENT_OPEN_PATH}.
+ * Browser-relative form of {@link PRESENT_OPEN_PATH}; see
+ * scripts/verify-client-route-resolution.ts.
  */
 export const PRESENT_OPEN_ROUTE = PRESENT_OPEN_PATH.slice(1)
 

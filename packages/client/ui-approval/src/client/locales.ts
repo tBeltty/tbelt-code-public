@@ -17,11 +17,13 @@ export const en = {
   technical: 'Technical details',
   'technical.tool': 'Tool: {toolName}',
   reject: 'Reject',
+  rejectCountdown: 'Reject ({seconds}s)',
   allow: 'Allow',
   allowOnce: 'Allow once',
   allowSession: 'Allow for this session',
   allowMenu: 'More ways to allow',
-  allowAlways: 'Always allow',
+  rememberChoice: 'Remember my choice',
+  rememberChoiceForApp: 'Remember my choice for this app',
 } satisfies Record<string, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -38,11 +40,13 @@ export const es = {
   technical: 'Detalles técnicos',
   'technical.tool': 'Herramienta: {toolName}',
   reject: 'Rechazar',
+  rejectCountdown: 'Rechazar ({seconds}s)',
   allow: 'Permitir',
   allowOnce: 'Permitir una vez',
   allowSession: 'Permitir durante esta sesión',
   allowMenu: 'Más formas de permitir',
-  allowAlways: 'Permitir siempre',
+  rememberChoice: 'Recordar mi elección',
+  rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
 } satisfies Record<keyof typeof en, string>
 
 /** Greek dictionary, checked complete against the English key set. */
@@ -59,11 +63,13 @@ export const el = {
   technical: 'Τεχνικές λεπτομέρειες',
   'technical.tool': 'Εργαλείο: {toolName}',
   reject: 'Απόρριψη',
+  rejectCountdown: 'Απόρριψη ({seconds}s)',
   allow: 'Να επιτρέπεται',
   allowOnce: 'Να επιτραπεί μία φορά',
   allowSession: 'Να επιτραπεί για αυτή τη συνεδρία',
   allowMenu: 'Περισσότεροι τρόποι να επιτραπεί',
-  allowAlways: 'Να επιτρέπεται πάντα',
+  rememberChoice: 'Απομνημόνευση της επιλογής μου',
+  rememberChoiceForApp: 'Απομνημόνευση της επιλογής μου για αυτή την εφαρμογή',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -80,9 +86,11 @@ export const fr = {
   technical: 'Détails techniques',
   'technical.tool': 'Outil\u00a0: {toolName}',
   reject: 'Refuser',
+  rejectCountdown: 'Rejeter ({seconds}s)',
   allow: 'Autoriser',
   allowOnce: 'Autoriser une fois',
   allowSession: 'Autoriser pour cette session',
   allowMenu: 'Autres façons d’autoriser',
-  allowAlways: 'Toujours autoriser',
+  rememberChoice: 'Mémoriser mon choix',
+  rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
 } satisfies Record<keyof typeof en, string>

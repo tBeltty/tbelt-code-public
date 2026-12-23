@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Permission rules",
+    "description": "Allow, deny, or ask about tool calls by tool and by command pattern."
+  }
+}

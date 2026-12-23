@@ -62,6 +62,7 @@ The surfaces are built on one rule: neither keeps run state in component state, 
 | [`src/client/CordisDefineRow.tsx`](src/client/CordisDefineRow.tsx) | The read-only `cordis_define` card |
 | [`src/client/CordisRunRow.tsx`](src/client/CordisRunRow.tsx) | The `cordis_run` card and its business-view seat |
 | [`src/client/CordisActionRow.tsx`](src/client/CordisActionRow.tsx) | The `cordis_stop` / `cordis_undefine` rows |
+| [`src/client/CordisCallHeader.tsx`](src/client/CordisCallHeader.tsx) | The `DisclosureRow` header line of the started `cordis_run`, `cordis_stop`, and `cordis_undefine` cards |
 | [`src/client/card-model.ts`](src/client/card-model.ts) | Replay-stable view models derived from frozen call/result slices |
 | [`src/client/inventory.ts`](src/client/inventory.ts) | The single-flight inventory read and its reconnect handling |
 | [`src/client/status.ts`](src/client/status.ts) | The visible status readings over inventory and the page's live set |
@@ -84,8 +85,8 @@ Read these pages when the package-level contract is not enough. They move from t
 - [Client runner](../cordis-client-runner/README.md) — the browser face the panel reads and calls.
 - [Host runner](../cordis-host-runner/README.md) — the inventory and lifecycle verbs behind the panel.
 - [Tool package](../tool-cordis/README.md) — read-only runtime API discovery.
-- Extensions subsystem — the generated `ctx.dynamicCordisRunner` API and forwarded `cordis/*` events.
-- Slots subsystem — how slot-registered browser UI is owned by its package.
+- [Extensions subsystem](../../../docs/subsystems/extensions.md) — the generated `ctx.dynamicCordisRunner` API and forwarded `cordis/*` events.
+- [Slots subsystem](../../../docs/subsystems/slots.md) — how slot-registered browser UI is owned by its package.
 
 -----
 

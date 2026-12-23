@@ -1,4 +1,4 @@
-/** Require four complete, same-commit executable reports before publishing release assets. */
+/** Require a complete, same-commit executable report for every supported target before publishing release assets. */
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -27,7 +27,7 @@ async function report(path: string, manifest: ArtifactManifest, checks: readonly
 
 /**
  * Validate archives and their required native and SSH evidence, then write the release checksum list.
- * @param directory - downloaded artifacts from one successful four-target workflow run.
+ * @param directory - downloaded artifacts of every supported target from one successful workflow run.
  * @param version - version selected by the release tag.
  * @param commit - immutable source commit checked out by every build job.
  * @returns the exact archive and checksum files permitted for upload.

@@ -1,12 +1,12 @@
 Hover at 499ms: 0 tooltips
 Hover at 500ms:
-- tooltip "刷新"
+- tooltip "Refresh"
 Focus at 499ms: 0 tooltips
 Focus at 500ms:
-- tooltip "刷新"
+- tooltip "Refresh"
 failure: pending
-- button "刷新" [disabled]
-{"busy":"true","spinners":1,"cards":13,"skeletons":0,"alerts":[],"retry":0,"toasts":[]}
+- button "Refresh" [disabled]
+{"busy":"true","spinners":1,"cardsKept":true,"skeletons":0,"alerts":[],"retry":0,"toasts":[]}
 failure: settled
-- button "刷新"
-{"busy":"false","spinners":0,"cards":13,"skeletons":0,"alerts":[],"retry":0,"toasts":["刷新失败，请重试"]}
+- button "Refresh"
+{"busy":"false","spinners":0,"cardsKept":true,"skeletons":0,"alerts":[],"retry":0,"toasts":["Refresh failed. Please try again."]}

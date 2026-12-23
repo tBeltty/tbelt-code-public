@@ -23,7 +23,7 @@
   padding: 4px;
   overflow-y: auto;
   list-style: none;
-  border: 1px solid var(--dsw-alias-border-l3);
+  border: 0.5px solid var(--dsw-alias-border-l3);
   border-radius: var(--dsw-radius-lg);
 }
 
@@ -44,8 +44,10 @@
   cursor: pointer;
 }
 
-.providerItem:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .providerItem:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .providerItemActive {

@@ -37,8 +37,9 @@ function incompressible(size: number): Uint8Array {
   const data = new Uint8Array(size)
   let state = 123456789
   for (let index = 0; index < size; index++) {
-    state = (state * 1103515245 + 12345) >>> 0
-    data[index] = state & 0xff
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0
+    // The low bits of this generator repeat every 256 values, so take the high ones.
+    data[index] = state >>> 24
   }
   return data
 }
@@ -193,6 +194,19 @@ describe('ExportArchive.stream', () => {
     expect(record.rejected).toEqual([
       { name: 'chat_sessions/only.json', oversized: false, message: 'chat_sessions/only.json cannot be decompressed' },
     ])
+  })
+
+  it('reports a damaged entry that spans several slices once', async () => {
+    const size = LIMIT * 300
+    const archive = await openExportArchive(damagedZip({
+      'chat_sessions/big.json': new Uint8Array(0),
+      'chat_sessions/b.json': strToU8('{"id":"b"}'),
+    }, 'chat_sessions/big.json', incompressible(size)), size * 2, live())
+    const record = await pass(archive)
+    expect(record.rejected).toEqual([
+      { name: 'chat_sessions/big.json', oversized: false, message: 'chat_sessions/big.json cannot be decompressed' },
+    ])
+    expect(decode(record.delivered.get('chat_sessions/b.json'))).toBe('{"id":"b"}')
   })
 
   it('rejects an archive whose data record its directory does not list', async () => {

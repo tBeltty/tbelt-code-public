@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
-  CRASH_REPORTS_RETAINED, collectEnvironmentFacts, crashReportFileName, ERROR_SECTION_MAX_CHARS, pruneCrashReports, renderCrashReport, RendererConsoleTail,
-  writeCrashReport,
-  readOptionalText, type CrashReportInput, type EnvironmentSource,
+  CRASH_REPORTS_RETAINED, collectEnvironmentFacts, crashReportFileName, ERROR_SECTION_MAX_CHARS, pruneCrashReports,
+  readOptionalText, renderCrashReport, RendererConsoleTail, writeCrashReport,
+  type CrashReportInput, type EnvironmentSource,
 } from '../src/crash-report.ts'
 
 const roots: string[] = []

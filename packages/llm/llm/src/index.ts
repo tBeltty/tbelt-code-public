@@ -21,6 +21,7 @@ import type {
   LlmModelInfo,
   LlmResolvedModelInfo,
   LlmProviderInfo,
+  ReachedSpendLimit,
   ModelModality,
   StreamChunk,
   SystemPromptUpdate,
@@ -90,6 +91,8 @@ export interface LlmErrorOptions extends ErrorOptions {
   requestId?: ProviderRequestId
   /** Positive count of additional oldest retained image occurrences to offload; only with `IMAGE_OFFLOAD_REQUIRED`. */
   offloadImages?: number
+  /** The reached spending limits; only with `SPEND_LIMIT`. */
+  spendLimits?: readonly ReachedSpendLimit[]
 }
 
 /**
@@ -132,6 +135,7 @@ export class LlmError extends HarnessError {
       ...options?.providerRetryAfterMs === undefined ? {} : { providerRetryAfterMs: options.providerRetryAfterMs },
       ...options?.requestId === undefined ? {} : { requestId: options.requestId },
       ...options?.offloadImages === undefined ? {} : { offloadImages: options.offloadImages },
+      ...options?.spendLimits === undefined ? {} : { spendLimits: options.spendLimits },
     })
   }
 
@@ -347,9 +351,9 @@ export class LlmRuntime extends TypertRemoteService {
 
   /** Notify topology observers without letting one broken listener veto the commit. */
   private emitAdaptersUpdated(): void {
-    // Cordis emit uses Array.map: one synchronous throw starves later
-    // listeners. Registry notifications are non-vetoing, so contain each
-    // callback independently.
+    // `emit()` runs every listener but throws an AggregateError for any that
+    // fails. Registry notifications are non-vetoing: enumerate the callbacks so
+    // each failure stays contained and reported as this service's warning.
     for (const listener of this.ctx.events.dispatch('emit', ['llm/adapters-updated']) as Array<() => unknown>) {
       try {
         const returned = listener()

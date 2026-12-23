@@ -101,61 +101,47 @@
           # Subagent tools stay on the default model here: `modelSelectionSettings`
           # registers the tool in each agent's own scope, and `tool-groups` hides
           # tools through `tools.restrict()`, which never masks an agent's own scope.
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-                  backgroundMode: continuable
-              # Three named delegation roles over the same spawn backend, each with its
-              # own Agent Preset (packages/preset/agent-preset/presets/roles): Inspector
-              # cannot write or run shell commands and cannot delegate further; Coder is
-              # the unrestricted implementation role; Tester keeps the full toolset but
-              # runs one-shot with a depth of one.
-              - id: tool-subagent-inspector
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent_inspector
-                  agentPreset: inspector
-                  backgroundMode: continuable
-                  maxDepth: 0
-              - id: tool-subagent-coder
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent_coder
-                  agentPreset: coder
-                  backgroundMode: continuable
-              - id: tool-subagent-tester
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent_tester
-                  agentPreset: tester
-                  backgroundMode: one-shot
-                  maxDepth: 1
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              provider: spawn
+              toolName: subagent
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
+              backgroundMode: continuable
+          # Three named delegation roles over the same spawn backend, each with its
+          # own Agent Preset (packages/preset/agent-preset/presets/roles): Inspector
+          # cannot write or run shell commands and cannot delegate further; Coder is
+          # the unrestricted implementation role; Tester keeps the full toolset but
+          # runs one-shot with a depth of one.
+          - id: tool-subagent-inspector
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent_inspector
+              agentPreset: inspector
+              backgroundMode: continuable
+              maxDepth: 1
+          - id: tool-subagent-coder
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent_coder
+              agentPreset: coder
+              backgroundMode: continuable
+          - id: tool-subagent-tester
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent_tester
+              agentPreset: tester
+              backgroundMode: one-shot
+              maxDepth: 1
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
@@ -187,10 +173,7 @@
                   tools: [job_list, job_output, job_kill]
                 - name: agents
                   description: Delegate work to subagents and message them.
-                  tools: [subagent, subagent_fork, subagent_inspector, subagent_coder, subagent_tester, list_agents, send_message, interrupt_agent]
-                - name: workflow
-                  description: Run a scripted multi-agent workflow.
-                  tools: [workflow]
+                  tools: [subagent, subagent_fork, subagent_inspector, subagent_coder, subagent_tester, list_agents, send_message, interrupt_agent, wait_agent]
                 - name: memory
                   description: Save and recall facts across sessions.
                   tools: [remember_fact, recall_memory]

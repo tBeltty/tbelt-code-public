@@ -65,7 +65,7 @@ The provider registers one fixed candidate at `BUNDLED_SKILL_RANK` under the pro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Skill subsystem reference — the registry and provider contract this provider implements.
+- [Skill subsystem reference](../../../docs/subsystems/skills.md) — the registry and provider contract this provider implements.
 - [skill-filesystem package](../skill-filesystem/README.md) — the roots and frontmatter the guide describes.
 - [tool-skill package](../tool-skill/README.md) — how the guide reaches the session catalog and the model.
 

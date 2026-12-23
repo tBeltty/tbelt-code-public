@@ -18,6 +18,7 @@ import type {
   AssistantMessage, ContentBlock, LlmFailure, MessageId, SystemMessage, ToolCallBlock, ToolCallId, ToolResultMessage,
   UserMessage,
 } from '@deepseek-ai/dsh-llm'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
 import { normalizeSessionTitle } from '@deepseek-ai/dsh-session-title'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -44,9 +45,17 @@ const UNFINISHED_STATUS_CODES: ReadonlyMap<string, string> = new Map([
   ['WIP', 'DEEPSEEK_EXPORT_WIP'],
 ])
 
-/** A conversation file that cannot be imported; the message names the defect. */
-export class ExportConversationError extends Error {
+/** A conversation file that cannot be imported; code `DEEPSEEK_EXPORT_CONVERSATION_INVALID`, and the message names the defect. */
+export class ExportConversationError extends HarnessError {
   override readonly name = 'ExportConversationError'
+
+  /**
+   * @param message - English diagnostic naming the defect.
+   * @param options - underlying cause.
+   */
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, 'DEEPSEEK_EXPORT_CONVERSATION_INVALID', options)
+  }
 }
 
 /** Inputs that make conversion deterministic and pure. */
@@ -260,9 +269,9 @@ class LogBuilder {
     const text = lines.join('\n')
     // A user message without any content keeps one empty text block: the row
     // renders, and the request assembly drops it like any empty user message.
-    const content: ContentBlock[] = text.trim().length > 0
-      ? [...attachments, { type: 'text', text }]
-      : attachments.length > 0 ? attachments : [{ type: 'text', text: '' }]
+    const content = [...attachments]
+    if (text.trim().length > 0) content.push({ type: 'text', text })
+    else if (attachments.length === 0) content.push({ type: 'text', text: '' })
     return { id: brandString<MessageId>(this.id()), role: 'user', content, source: { kind: 'user' } }
   }
 

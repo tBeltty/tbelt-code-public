@@ -17,7 +17,8 @@ async function remove(ctx: PanelContext, ui: FlowUi, workspaceId: string, branch
   const inspected = await attempt(ui, failed, () => workspaces.inspectWorktree(workspaceId))
   if (inspected === undefined) return
   const dirty = inspected.value.uncommitted.length > 0
-  const question = dirty ? t('worktrees.removeForceAsk') : t('worktrees.removeAsk', { branch: branch === undefined ? '' : ` ${branch}` })
+  const branchLabel = branch === undefined ? '' : ` ${branch}`
+  const question = dirty ? t('worktrees.removeForceAsk') : t('worktrees.removeAsk', { branch: branchLabel })
   if (!await confirm(ui, question, t(dirty ? 'worktrees.removeForceYes' : 'worktrees.removeYes'))) return
   const removed = await attempt(ui, failed, () => workspaces.removeWorktree(workspaceId, dirty ? { force: true } : undefined))
   if (removed === undefined) return

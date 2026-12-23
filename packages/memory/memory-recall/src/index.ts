@@ -18,7 +18,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import {
   GLOBAL_SCOPE_ID, projectScopeId, resolveMemoryProjectRoot,
-} from '@deepseek-ai/dsh-memory-storage'
+} from '@deepseek-ai/dsh-memory-storage/scope'
 import type { MemoryEntryRecord } from '@deepseek-ai/dsh-memory-storage'
 import { Config, resolveConfig, type ResolvedConfig } from './config.ts'
 import { MEMORY_RECALL_SOURCE_KIND, type MemoryRecallEntry, type MemoryRecallSection, type MemoryRecallSource } from './types.ts'
@@ -27,7 +27,6 @@ export { Config }
 export const name = 'memory-recall'
 export const inject = ['memoryStorage']
 export type * from './types.ts'
-export { MEMORY_RECALL_SOURCE_KIND, isMemoryRecallSource } from './types.ts'
 
 /**
  * Untrusted-context framing, reused verbatim in substance from

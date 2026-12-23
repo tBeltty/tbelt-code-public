@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Application de terminal",
+    "description": "Exécutez des sessions dans un terminal : le Host de l'application web sans son serveur web ni ses plug-ins de navigateur, avec le client de terminal."
+  }
+}

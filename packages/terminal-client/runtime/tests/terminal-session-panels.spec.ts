@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TerminalSession } from '../src/terminal-session.ts'
 import type { TerminalSessionOptions } from '../src/terminal-session.ts'
+import { refusedMessages } from '../src/returned-messages.ts'
 import { fakeBinding, fakeDeps, fakeIo, plain, visible } from './fakes.ts'
 
 const ENTER = '\r'
@@ -8,7 +9,6 @@ const ESC = '\u001B'
 const TAB = '\t'
 const BACKSPACE = '\u007F'
 const flush = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
-type Mocked = ReturnType<typeof vi.fn>
 const ok = <T>(value: T) => Promise.resolve({ ok: true as const, value })
 const text = (value: string) => ({ type: 'text', text: value })
 
@@ -71,7 +71,7 @@ describe('TerminalSession panels', () => {
 
   it('runs a skill from /skills as a message', async () => {
     const deps = fakeDeps()
-    ;(deps.client.skills.list as Mocked).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review changes' }] }))
+    vi.mocked(deps.client.skills.list).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review changes' }] }))
     const { terminal, session } = open({ deps })
     terminal.handleInput(`/skills${ENTER}`)
     await flush()
@@ -84,13 +84,43 @@ describe('TerminalSession panels', () => {
 
   it('puts a command from /commands in the composer', async () => {
     const deps = fakeDeps()
-    ;(deps.client.commands.list as Mocked).mockImplementation(() => ok([{ name: 'review', description: 'Review changes' }]))
+    vi.mocked(deps.client.commands.list).mockImplementation(() => ok([{ name: 'review', description: 'Review changes' }]))
     const { terminal, io } = open({ deps })
     terminal.handleInput(`/commands${ENTER}`)
     await flush()
     terminal.handleInput(ENTER)
     await flush()
     expect(visible(io.text.slice(io.text.lastIndexOf('›')))).toContain('/review ')
+  })
+
+  it('opens an agent file in the editor and saves the new text', async () => {
+    const deps = fakeDeps()
+    const files = [{ id: 'reviewer', error: 'no description' }]
+    vi.mocked(deps.client.agentPresets.listFiles).mockImplementation(() => ok({ files }))
+    vi.mocked(deps.client.agentPresets.readFile).mockImplementation(id => ok({ id, text: 'old' }))
+    const { terminal, io } = open({ deps })
+    for (const keys of [`/agents${ENTER}`, ENTER, ENTER]) {
+      terminal.handleInput(keys)
+      await flush()
+    }
+    terminal.handleInput(`${BACKSPACE.repeat(3)}new${ENTER}`)
+    await flush()
+    expect(deps.client.agentPresets.writeFile).toHaveBeenCalledWith('reviewer', 'new')
+
+    let release: () => void = () => {}
+    vi.mocked(deps.client.agentPresets.readFile).mockImplementation(id => new Promise((resolve) => {
+      release = () => { resolve({ ok: true, value: { id, text: 'new' } }) }
+    }))
+    for (const keys of [`/agents${ENTER}`, ENTER, ENTER]) {
+      terminal.handleInput(keys)
+      await flush()
+    }
+    terminal.dispose()
+    const before = io.text
+    release()
+    await flush()
+    expect(io.text).toBe(before)
+    expect(deps.client.agentPresets.writeFile).toHaveBeenCalledTimes(1)
   })
 
   it('leaves for the copy a panel opens', async () => {
@@ -105,7 +135,7 @@ describe('TerminalSession panels', () => {
   it('draws nothing more once a panel finishes after the session closed', async () => {
     const { terminal, io, deps } = open()
     let release: () => void = () => {}
-    ;(deps.client.spendBudget.summary as Mocked).mockImplementation(() => new Promise((resolve) => {
+    vi.mocked(deps.client.spendBudget.summary).mockImplementation(() => new Promise((resolve) => {
       release = () => { resolve({ ok: true, value: { session: { spentUsd: 0, unpricedCalls: 0 }, month: '2026-10', monthly: { spentUsd: 0, unpricedCalls: 0 } } }) }
     }))
     terminal.handleInput(`/budget${ENTER}`)
@@ -120,7 +150,7 @@ describe('TerminalSession panels', () => {
 describe('TerminalSession references', () => {
   const rig = (files: { path: string; kind: 'file' | 'directory' }[] = [{ path: 'src/app.ts', kind: 'file' }]) => {
     const deps = fakeDeps()
-    ;(deps.client.fileReferences.list as Mocked).mockImplementation(() => ok(files))
+    vi.mocked(deps.client.fileReferences.list).mockImplementation(() => ok(files))
     return open({ deps })
   }
 
@@ -137,7 +167,7 @@ describe('TerminalSession references', () => {
 
   it('lists sessions beside files and leaves a directory open', async () => {
     const { terminal, io, deps } = rig([{ path: 'src', kind: 'directory' }])
-    ;(deps.client.sessionReferenceResolver.candidates as Mocked).mockImplementation(() => ok([
+    vi.mocked(deps.client.sessionReferenceResolver.candidates).mockImplementation(() => ok([
       { sessionId: 'session-other', label: 'Other work', mention: '@session-other' },
     ]))
     terminal.handleInput('@')
@@ -156,14 +186,14 @@ describe('TerminalSession references', () => {
     await flush()
     expect(visible(empty.io.text)).toContain('Nothing matches @zz.')
     const broken = rig()
-    ;(broken.deps.client.fileReferences.list as Mocked).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'offline' } }))
+    vi.mocked(broken.deps.client.fileReferences.list).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'offline' } }))
     broken.terminal.handleInput('@a')
     broken.terminal.handleInput(TAB)
     await flush()
     expect(visible(broken.io.text)).toContain('Could not list references: offline')
     const thrown = rig()
-    ;(thrown.deps.client.fileReferences.list as Mocked).mockImplementation(() => Promise.reject(new Error('gone')))
-    ;(thrown.deps.client.sessionReferenceResolver.candidates as Mocked).mockImplementation(() => Promise.reject(new Error('plain')))
+    vi.mocked(thrown.deps.client.fileReferences.list).mockImplementation(() => Promise.reject(new Error('gone')))
+    vi.mocked(thrown.deps.client.sessionReferenceResolver.candidates).mockImplementation(() => Promise.reject(new Error('plain')))
     thrown.terminal.handleInput('@a')
     thrown.terminal.handleInput(TAB)
     await flush()
@@ -172,7 +202,7 @@ describe('TerminalSession references', () => {
 
   it('still offers files when the session lookup fails', async () => {
     const { terminal, io, deps } = rig()
-    ;(deps.client.sessionReferenceResolver.candidates as Mocked).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'no' } }))
+    vi.mocked(deps.client.sessionReferenceResolver.candidates).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'no' } }))
     terminal.handleInput('@a')
     terminal.handleInput(TAB)
     await flush()
@@ -191,7 +221,7 @@ describe('TerminalSession references', () => {
   it('shows nothing when the answer arrives after another screen opened or the session closed', async () => {
     const { terminal, io, deps } = rig()
     let release: () => void = () => {}
-    ;(deps.client.fileReferences.list as Mocked).mockImplementation(() => new Promise((resolve) => {
+    vi.mocked(deps.client.fileReferences.list).mockImplementation(() => new Promise((resolve) => {
       release = () => { resolve({ ok: true, value: [{ path: 'src/app.ts', kind: 'file' }] }) }
     }))
     terminal.handleInput('@a')
@@ -238,12 +268,147 @@ describe('TerminalSession files', () => {
   })
 })
 
+describe('TerminalSession refused messages', () => {
+  const refused = (...messages: { id: string; content: unknown[] }[]) => ({
+    'next-turn': [], 'next-step': [], 'refused': messages.map(message => ({ ...message, source: { kind: 'user' } })),
+  })
+  const image = { type: 'image', attachment: { attachmentId: 'sha256:a', mediaType: 'image/png', bytes: 3, width: 1, height: 1 } }
+
+  it('puts a refused message back in the composer and sends it only on Enter', async () => {
+    const { terminal, session } = open()
+    session.project('inbox', refused({ id: 'm1', content: [text('fix the build')] }))
+    // The same value again, as after an unrelated queue change, adds nothing.
+    session.project('inbox', refused({ id: 'm1', content: [text('fix the build')] }))
+    await flush()
+    expect(session.prompt).not.toHaveBeenCalled()
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(session.prompt.mock.calls).toEqual([[[{ type: 'text', text: 'fix the build' }], 'queue']])
+  })
+
+  it('keeps text already being written first and leaves the cursor there', async () => {
+    const { terminal, session } = open()
+    terminal.handleInput('and run')
+    session.project('inbox', refused({ id: 'm1', content: [text('fix the build')] }, { id: 'm2', content: [text('then push')] }))
+    await flush()
+    terminal.handleInput(` lint${ENTER}`)
+    await flush()
+    expect(session.prompt.mock.calls[0]![0]).toEqual([{ type: 'text', text: 'and run lint\n\nfix the build\n\nthen push' }])
+  })
+
+  it('leaves a message to the client that sent it and returns the next one', async () => {
+    const { terminal, session } = open()
+    session.claimRefused.mockResolvedValueOnce(false)
+    session.project('inbox', refused())
+    session.project('inbox', refused({ id: 'm1', content: [image, text('from another client')] }, { id: 'm2', content: [text('fix the build')] }))
+    await flush()
+    expect(session.claimRefused.mock.calls.map(([message, found]) => [message.id, found])).toEqual([['m1', false], ['m2', false]])
+    expect(session.readAttachment).not.toHaveBeenCalled()
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(session.prompt.mock.calls).toEqual([[[{ type: 'text', text: 'fix the build' }], 'queue']])
+  })
+
+  it('claims a message it finds on opening, and drops it when the session closes before the answer', async () => {
+    const { terminal, session } = open()
+    const answer = Promise.withResolvers<boolean>()
+    session.claimRefused.mockReturnValueOnce(answer.promise)
+    session.project('inbox', refused({ id: 'm1', content: [image, text('fix the build')] }))
+    expect(session.claimRefused).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'm1', source: { kind: 'user' } }), true)
+    terminal.dispose()
+    answer.resolve(true)
+    await flush()
+    expect(session.readAttachment).not.toHaveBeenCalled()
+  })
+
+  it('waits for a command line to be sent before it uses the composer', async () => {
+    const { terminal, io, session } = open()
+    terminal.handleInput('/detach')
+    session.project('inbox', refused({ id: 'm1', content: [text('fix the build')] }))
+    await flush()
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(visible(io.text)).toContain('Nothing is attached.')
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(session.prompt.mock.calls[0]![0]).toEqual([{ type: 'text', text: 'fix the build' }])
+  })
+
+  it('brings back images and files with the message', async () => {
+    const { terminal, io, session, deps } = open()
+    session.project('inbox', refused({ id: 'm1', content: [
+      image, { type: 'file', attachment: { attachmentId: 'sha256:b', name: 'plan.pdf', bytes: 3 } }, text('review'),
+    ] }))
+    await flush()
+    expect(deps.services.fileUpload.restage).toHaveBeenCalledWith('session-3f9a0c1e-0000', 'm1')
+    expect(visible(io.text)).toContain('Attached plan.pdf. It goes with your next message (2 waiting).')
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(session.prompt.mock.calls[0]![0]).toEqual([
+      { type: 'text', text: 'review' },
+      { type: 'image', mediaType: 'image/png', data: 'QUJD' },
+      { type: 'file', receiptId: 'receipt-2' },
+    ])
+  })
+
+  it('returns the text and says so when the attachments cannot be brought back', async () => {
+    const lost = { ok: false as const, error: { code: 'x', message: 'gone' } }
+    const { terminal, io, session, deps } = open()
+    session.readAttachment.mockResolvedValueOnce(lost)
+    session.project('inbox', refused({ id: 'm1', content: [image, text('look')] }))
+    await flush()
+    expect(visible(io.text)).toContain('Could not bring back the attachments of your message: gone')
+    deps.services.fileUpload.restage.mockResolvedValueOnce(lost)
+    session.project('inbox', refused({ id: 'm2', content: [{ type: 'file' }] }))
+    await flush()
+    deps.services.fileUpload.restage.mockRejectedValueOnce(new Error('offline'))
+    session.project('inbox', refused({ id: 'm3', content: [{ type: 'file' }] }))
+    await flush()
+    expect(visible(io.text)).toContain('Could not bring back the attachments of your message: offline')
+    terminal.handleInput(ENTER)
+    await flush()
+    expect(session.prompt.mock.calls[0]![0]).toEqual([{ type: 'text', text: 'look' }])
+  })
+
+  it('names a returned image and adds nothing after the session closes', async () => {
+    const { terminal, io, session } = open()
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof session.readAttachment>>>()
+    session.readAttachment.mockReturnValueOnce(answer.promise)
+    session.project('inbox', refused({ id: 'm1', content: [image] }))
+    // Another change while the image loads neither loads it again nor returns the message early.
+    session.project('inbox', refused({ id: 'm1', content: [image] }))
+    await flush()
+    expect(session.readAttachment).toHaveBeenCalledOnce()
+    terminal.dispose()
+    answer.resolve({ ok: true, value: {
+      attachment: { mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'shot.png' }, data: Uint8Array.from([65]),
+    } })
+    await flush()
+    expect(visible(io.text)).not.toContain('shot.png')
+
+    const next = open()
+    next.session.readAttachment.mockResolvedValueOnce({ ok: true, value: {
+      attachment: { mediaType: 'image/png', bytes: 3, width: 1, height: 1, name: 'shot.png' }, data: Uint8Array.from([65]),
+    } })
+    next.session.project('inbox', refused({ id: 'm1', content: [image] }))
+    await flush()
+    expect(visible(next.io.text)).toContain('Attached shot.png. It goes with your next message (1 waiting).')
+  })
+
+  it('skips refused entries that are not messages', () => {
+    const m2 = { id: 'm2', source: { kind: 'user', rpcId: 'request-1' }, content: [null, { type: 'text' }] }
+    expect(refusedMessages({ refused: [null, { id: 1, content: [] }, { id: 'm1' }, { id: 'm3', content: [] }, m2] }))
+      .toEqual([{ id: 'm2', entry: m2, text: '', images: [], files: false }])
+    expect(refusedMessages(undefined)).toEqual([])
+  })
+})
+
 describe('TerminalSession unknown commands', () => {
   const unmatched = { ok: true as const, value: { matched: false } }
 
   it('sends a name that matches a skill as a message', async () => {
     const deps = fakeDeps()
-    ;(deps.client.skills.list as Mocked).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review' }] }))
+    vi.mocked(deps.client.skills.list).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review' }] }))
     const { terminal, session } = open({ deps })
     session.command.mockResolvedValueOnce(unmatched)
     terminal.handleInput(`/review src/${ENTER}`)
@@ -253,13 +418,13 @@ describe('TerminalSession unknown commands', () => {
 
   it('says so for a name that is no command and no skill, and when skills cannot be listed', async () => {
     const deps = fakeDeps()
-    ;(deps.client.skills.list as Mocked).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review' }] }))
+    vi.mocked(deps.client.skills.list).mockImplementation(() => ok({ skills: [{ name: 'review', description: 'Review' }] }))
     const { terminal, io, session } = open({ deps })
     session.command.mockResolvedValue(unmatched)
     terminal.handleInput(`/nope${ENTER}`)
     await flush()
     expect(visible(io.text)).toContain('There is no /nope command. Type /help for the commands.')
-    ;(deps.client.skills.list as Mocked).mockImplementation(() => Promise.reject(new Error('offline')))
+    vi.mocked(deps.client.skills.list).mockImplementation(() => Promise.reject(new Error('offline')))
     terminal.handleInput(`/review${ENTER}`)
     await flush()
     expect(visible(io.text)).toContain('There is no /review command.')

@@ -20,11 +20,11 @@ describe('package README Summary limit', () => {
     'package-reference',
     'package-library',
     'package-bundle',
-  ])('rejects 101 words and directs the author to the skill and %s template', (kind) => {
+  ])('rejects 101 words and directs the author to the style guide and %s template', (kind) => {
     const summary = Array.from({ length: MAX_PACKAGE_README_SUMMARY_WORDS + 1 }, () => 'word').join(' ')
 
     expect(packageReadmeSummaryErrors('packages/example/example/README.md', readme(summary, kind))).toEqual([
-      `packages/example/example/README.md: Summary has 101 words; the limit is 100. Read docs/doc-writing/SKILL.md and docs/doc-writing/templates/${kind}.md before rewriting it.`,
+      `packages/example/example/README.md: Summary has 101 words; the limit is 100. Read docs/doc-writing/references/style.md and docs/doc-writing/templates/${kind}.md before rewriting it.`,
     ])
   })
 

@@ -1,7 +1,8 @@
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { FileUploadValue, ImageUploadValue } from '../types.ts'
+import type { FileUploadValue, ImageUploadValue, RestagedFiles } from '../types.ts'
 
 /** Browser request body accepted by the background file-upload service. */
 export type FileUploadBody = Blob | ReadableStream<Uint8Array>
@@ -31,6 +32,13 @@ export interface FileUploadService {
     signal?: AbortSignal,
     onProgress?: (progress: FileUploadProgress) => void,
   ): Promise<RemoteResult<FileUploadValue>>
+  /**
+   * Get new receipts for the files of a message the Host refused, without uploading them again.
+   * @param sessionId - Session that refused the message.
+   * @param messageId - refused message identity.
+   * @returns one receipt per file of the message in order, or a business error when it is no longer refused.
+   */
+  restage(sessionId: SessionId, messageId: MessageId): Promise<RemoteResult<RestagedFiles>>
   /**
    * Store one prompt image for a Session through the background carrier. The
    * Host validates, normalizes, and stores it as prompt admission would, and a

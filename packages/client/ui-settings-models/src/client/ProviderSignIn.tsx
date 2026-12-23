@@ -6,10 +6,10 @@
  * profile; the token itself never reaches the page.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
-  AuthorizationAttemptView, AuthorizationFlowView, AuthorizationMethodView,
+  AuthorizationAttemptView, AuthorizationFlowView, AuthorizationMethodView, AuthorizationPromptView,
 } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModelsOperations } from './operations.ts'
@@ -45,6 +45,84 @@ function openableUrl(attempt: AuthorizationAttemptView): string | undefined {
   const url = attempt.notice?.url
   if (url === undefined) return undefined
   return /^https?:\/\//i.test(url) ? url : undefined
+}
+
+/**
+ * Copy a link to the clipboard.
+ * @param url - the address to copy.
+ * @returns whether the browser granted access; without it the link stays visible to select.
+ */
+async function writeClipboard(url: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(url)
+    return true
+  } catch {
+    // A browser without clipboard access rejects, or has no clipboard at all.
+    return false
+  }
+}
+
+/** The page to open, beside a button that copies its address. */
+function SignInLink({ url, copied, onCopy, t }: {
+  url: string
+  copied: boolean
+  onCopy: (url: string) => void
+  t: ProviderSignInProps['t']
+}): ReactNode {
+  const copy = useCallback(() => { onCopy(url) }, [onCopy, url])
+  return (
+    <div className={onboardingStyles['setupFooter']}>
+      <a className={styles['secondaryButton']} href={url} target="_blank" rel="noopener noreferrer">
+        {t('signInOpenPage')}
+      </a>
+      <Button variant="outline" onClick={copy}>
+        {copied ? t('signInLinkCopied') : t('signInCopyLink')}
+      </Button>
+    </div>
+  )
+}
+
+/** One offered answer of a choice prompt. */
+function SignInOption({ id, label, onChoose }: { id: string; label: string; onChoose: (id: string) => void }): ReactNode {
+  const choose = useCallback(() => { onChoose(id) }, [onChoose, id])
+  return <Button variant="outline" onClick={choose}>{label}</Button>
+}
+
+/** What a running sign-in asks: a choice between options, or a text to enter. */
+function SignInPrompt({ attemptId, prompt, answer, onAnswer, onReply, t }: {
+  attemptId: string
+  prompt: AuthorizationPromptView
+  answer: string
+  onAnswer: (answer: string) => void
+  onReply: (attemptId: string, promptId: string, value: string) => void
+  t: ProviderSignInProps['t']
+}): ReactNode {
+  const promptId = prompt.id
+  const typed = answer.trim()
+  const inputType = prompt.kind === 'secret' ? 'password' : 'text'
+  const choose = useCallback((id: string) => { onReply(attemptId, promptId, id) }, [onReply, attemptId, promptId])
+  const submit = useCallback(() => { onReply(attemptId, promptId, typed) }, [onReply, attemptId, promptId, typed])
+  return (
+    <div className={styles['field']}>
+      <span className={styles['fieldLabel']}>{prompt.message}</span>
+      {prompt.kind === 'select'
+        ? prompt.options.map(option => <SignInOption key={option.id} id={option.id} label={option.label} onChoose={choose} />)
+        : (
+          <>
+            <input
+              className={styles['input']}
+              type={inputType}
+              value={answer}
+              placeholder={prompt.placeholder}
+              aria-label={prompt.message}
+              autoComplete="off"
+              onChange={(event) => { onAnswer(event.target.value) }}
+            />
+            <Button disabled={typed.length === 0} onClick={submit}>{t('signInContinue')}</Button>
+          </>
+        )}
+    </div>
+  )
 }
 
 /**
@@ -103,35 +181,25 @@ export function ProviderSignIn(props: ProviderSignInProps): ReactNode {
     else if (status === 'cancelled') setAttempt(undefined)
   }, [attempt?.failure, attemptId, onSignedIn, status, t])
 
-  const begin = async (): Promise<void> => {
+  const begin = useCallback(() => {
     setStarting(true)
     setFailure(undefined)
     setAttempt(undefined)
-    try {
-      const started = await operations.beginSignIn(flow.key, method.id)
+    void operations.beginSignIn(flow.key, method.id).then((started) => {
       if (started.kind === 'refused') setFailure(started.message)
       else setAttempt(started.attempt)
-    } finally {
-      setStarting(false)
-    }
-  }
-  const cancel = async (): Promise<void> => {
-    await operations.cancelSignIn(flow.key)
-    setAttempt(undefined)
-  }
-  const reply = async (id: string, promptId: string, value: string | null): Promise<void> => {
+    }).finally(() => { setStarting(false) })
+  }, [operations, flow.key, method.id])
+  const cancel = useCallback(() => {
+    void operations.cancelSignIn(flow.key).then(() => { setAttempt(undefined) })
+  }, [operations, flow.key])
+  const reply = useCallback((id: string, promptId: string, value: string) => {
     setAnswer('')
-    await operations.answerSignIn(flow.key, id, promptId, value)
-  }
-  const copyLink = async (url: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-    } catch {
-      // A browser without clipboard access leaves the link visible to select.
-      setCopied(false)
-    }
-  }
+    void operations.answerSignIn(flow.key, id, promptId, value)
+  }, [operations, flow.key])
+  const copyLink = useCallback((url: string) => {
+    void writeClipboard(url).then(setCopied)
+  }, [])
 
   if (status === 'authorized') return <p className={onboardingStyles['status']} role="status">{t('signInDone')}</p>
   if (running) {
@@ -143,51 +211,19 @@ export function ProviderSignIn(props: ProviderSignInProps): ReactNode {
         {attempt.notice?.code === undefined
           ? null
           : <p className={styles['fieldLabel']}>{t('signInCode').replace('{code}', attempt.notice.code)}</p>}
-        {url === undefined ? null : (
-          <div className={onboardingStyles['setupFooter']}>
-            <a className={styles['secondaryButton']} href={url} target="_blank" rel="noopener noreferrer">
-              {t('signInOpenPage')}
-            </a>
-            <Button variant="outline" onClick={() => { void copyLink(url) }}>
-              {copied ? t('signInLinkCopied') : t('signInCopyLink')}
-            </Button>
-          </div>
-        )}
-        {prompt === undefined ? null : (
-          <div className={styles['field']}>
-            <span className={styles['fieldLabel']}>{prompt.message}</span>
-            {prompt.kind === 'select'
-              ? prompt.options.map(option => (
-                <Button key={option.id} variant="outline" onClick={() => { void reply(attempt.id, prompt.id, option.id) }}>
-                  {option.label}
-                </Button>
-              ))
-              : (
-                <>
-                  <input
-                    className={styles['input']}
-                    type={prompt.kind === 'secret' ? 'password' : 'text'}
-                    value={answer}
-                    placeholder={prompt.placeholder}
-                    aria-label={prompt.message}
-                    autoComplete="off"
-                    onChange={(event) => { setAnswer(event.target.value) }}
-                  />
-                  <Button disabled={answer.trim().length === 0} onClick={() => { void reply(attempt.id, prompt.id, answer.trim()) }}>
-                    {t('signInContinue')}
-                  </Button>
-                </>
-              )}
-          </div>
-        )}
-        <Button variant="outline" onClick={() => { void cancel() }}>{t('signInCancel')}</Button>
+        {url === undefined ? null : <SignInLink url={url} copied={copied} onCopy={copyLink} t={t} />}
+        {prompt === undefined
+          ? null
+          : <SignInPrompt attemptId={attempt.id} prompt={prompt} answer={answer} onAnswer={setAnswer} onReply={reply} t={t} />}
+        <Button variant="outline" onClick={cancel}>{t('signInCancel')}</Button>
       </div>
     )
   }
+  const idleLabel = failure === undefined ? method.label : t('signInRetry')
   return (
     <div className={styles['field']}>
-      <Button variant="outline" disabled={props.disabled || starting} onClick={() => { void begin() }}>
-        {starting ? t('signInStarting') : failure === undefined ? method.label : t('signInRetry')}
+      <Button variant="outline" disabled={props.disabled || starting} onClick={begin}>
+        {starting ? t('signInStarting') : idleLabel}
       </Button>
       <span className={styles['advancedHint']}>{t('signInHint')}</span>
       {failure === undefined ? null : <p className={styles['error']} role="alert">{failure}</p>}

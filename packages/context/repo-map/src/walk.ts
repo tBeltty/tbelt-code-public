@@ -15,6 +15,7 @@
 import { existsSync } from 'node:fs'
 import { join, parse } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
 
 /** Default cap on the complete raw `rg` stdout this walker will parse. */
@@ -30,12 +31,13 @@ export const WALK_GRACE_MS = 3_000
 export type RepoWalkErrorCode = 'WALK_FAILED' | 'WALK_RAW_OUTPUT_OVERFLOW' | 'WALK_ABORTED'
 
 /** Typed walk failure; never thrown for an individual file's parse/extraction outcome, only for the traversal itself. */
-export class RepoWalkError extends Error {
+export class RepoWalkError extends HarnessError {
   /** The stable {@link RepoWalkErrorCode} classifying this failure. */
-  readonly code: RepoWalkErrorCode
+  override readonly code: RepoWalkErrorCode
 
   constructor(message: string, code: RepoWalkErrorCode, options?: ErrorOptions) {
-    super(message, options)
+    super(message, code, options)
+    this.name = 'RepoWalkError'
     this.code = code
   }
 }
@@ -99,7 +101,7 @@ export function resolveRgPath(): Promise<string> {
  * @param ctx - the plugin context; execution uses its `subprocess` service.
  * @param rootDir - the directory to walk; becomes the spawned process's cwd.
  * @param options - abort signal and output/timing caps.
- * @returns absolute paths to every discovered, non-ignored file.
+ * @returns absolute paths to every discovered, non-ignored file; a folder `rg` cannot read is left out.
  */
 export async function walkRepoFiles(ctx: Context, rootDir: string, options: WalkOptions = {}): Promise<string[]> {
   const rawOutputMaxBytes = options.rawOutputMaxBytes ?? WALK_RAW_OUTPUT_MAX_BYTES
@@ -148,7 +150,9 @@ export async function walkRepoFiles(ctx: Context, rootDir: string, options: Walk
   if (outcome.signal !== null || outcome.exitCode === null) {
     throw new RepoWalkError(`repo-map walk was killed by signal ${outcome.signal ?? '(unknown)'}`, 'WALK_FAILED')
   }
-  if (outcome.exitCode !== 0 && outcome.exitCode !== 1) {
+  // Exit code 2 with a listing means rg could not read some folder and listed the rest.
+  const partial = outcome.exitCode === 2 && stdout.text.length > 0
+  if (outcome.exitCode !== 0 && outcome.exitCode !== 1 && !partial) {
     const stderrText = stderr.text.trim()
     throw new RepoWalkError(
       `repo-map walk's rg exited ${outcome.exitCode}${stderrText.length > 0 ? `: ${stderrText}` : ''}`,

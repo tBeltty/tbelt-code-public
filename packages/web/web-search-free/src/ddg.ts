@@ -76,10 +76,11 @@ export function mapDuckDuckGoPage(html: string, snippetChars: number): WebSearch
     if (link === null || url === undefined) continue
     const title = htmlText(link[2])
     const snippet = htmlText(/<a [^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/.exec(block)?.[1] ?? '')
+    const shownSnippet = snippet.length > snippetChars ? `${snippet.slice(0, snippetChars).trimEnd()}…` : snippet
     sources.push({
       url,
       ...title.length > 0 ? { title } : {},
-      ...snippet.length > 0 ? { snippet: snippet.length > snippetChars ? `${snippet.slice(0, snippetChars).trimEnd()}…` : snippet } : {},
+      ...snippet.length > 0 ? { snippet: shownSnippet } : {},
     })
   }
   return sources

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Terminal client",
+    "description": "Draw a session in the terminal and send your input to the Host."
+  }
+}

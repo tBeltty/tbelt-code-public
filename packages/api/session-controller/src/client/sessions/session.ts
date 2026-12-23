@@ -2,7 +2,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { InboxState, InboxTarget } from '@deepseek-ai/dsh-agent/types'
-import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { base64ToBytes, randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
@@ -33,7 +33,9 @@ import { Notifier } from './notifier.ts'
 import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import { ClientRefusedClaims } from './refused-claims.ts'
 import type { SessionRemotes } from './remotes.ts'
+import { SentPrompts } from './sent-prompts.ts'
 import { ProjectionValueStore } from './projection-store.ts'
 import type { ProjectionsBaseline } from './projection-store.ts'
 import { resolvedClientTimeZone } from '../time-zone.ts'
@@ -88,12 +90,10 @@ export interface SessionOptions {
    * establish that a turn started or reached durable history.
    */
   onEngaged?(session: Session): void
-  /**
-   * Manager-owned projection value store to adopt (frames route through the
-   * manager and values outlive instantiation); omitted, the Session owns a
-   * private store (bare object-layer construction).
-   */
+  /** Supply the manager's store to retain values across Session replacement. Omit for a private store. */
   projections?: ProjectionValueStore
+  /** The page's sent prompts, shared by its Sessions. Omit for a private record. */
+  sentPrompts?: SentPrompts
 }
 
 /**
@@ -161,21 +161,14 @@ export class Session implements SessionFace {
     readonly onRetire?: ((retirement: PendingSubmissionRetirement) => void) | undefined
     retiring: boolean
   }>()
+  private readonly sentPrompts: SentPrompts
+  private readonly refusedClaims: ClientRefusedClaims
   /** Owns the addressed page/follow lifecycle while this Session is open. */
   private events: SessionEventStream | undefined
 
   /**
-   * Per-session projection value store (push model; see the session-projection
-   * subsystem page, docs/subsystems/session-projection.md): finished whole
-   * values computed on the Host, seeded by the tail page's
-   * projections block and updated by Session Controller control frames;
-   * Host-sequenced writes merge under higher-seq-wins and cached list blocks
-   * yield to them (projection-store.ts). Keys are read via `projections.faceOf(key)`
-   * (the useProjection resolution face); the conversation snapshot never
-   * carries projection values, and no client-side domain folding exists.
-   * Manager-owned when constructed through SessionManager (frames route and
-   * the store outlives instantiation, the title-snapshot precedent); a bare
-   * construction gets a private store.
+   * Host projections for this Session ID. Managed values survive replacement of the Session object.
+   * @see [Session projections](../../../../../../docs/subsystems/session-projection.md)
    */
   readonly projections: ProjectionValueStore
 
@@ -204,12 +197,15 @@ export class Session implements SessionFace {
   ) {
     this.projections = options.projections ?? new ProjectionValueStore()
     this.address = options.address
+    this.sentPrompts = options.sentPrompts ?? new SentPrompts()
+    this.refusedClaims = new ClientRefusedClaims(sessionId, remote, this.sentPrompts)
     this.notifier = new Notifier(() => {
       this.snapshotCache = this.buildSnapshot()
     })
     this.snapshotCache = this.buildSnapshot()
     this.stopObservingInbox = this.projections.faceOf('inbox').subscribe(() => {
       this.observeSubmissionInbox()
+      this.refusedClaims.retain((this.projections.get('inbox') as InboxState | undefined)?.refused ?? [])
     })
   }
 
@@ -274,6 +270,8 @@ export class Session implements SessionFace {
     signal?: AbortSignal,
     requestId?: SessionRequestId,
   ): Promise<RemoteResult<{ accepted: true }>> {
+    const sentId = requestId ?? randomUUID() as SessionRequestId
+    this.sentPrompts.add(sentId)
     this.promptError = null
     this.lastAgentError = null
     // Before the first await, so a turn observed ahead of the receipt clears it.
@@ -283,7 +281,7 @@ export class Session implements SessionFace {
     if (this.address === undefined) {
       const clientTimeZone = resolvedClientTimeZone()
       result = await this.remote.session.prompt({
-        requestId: requestId ?? randomUUID() as SessionRequestId,
+        requestId: sentId,
         sessionId: this.sessionId,
         mode,
         content,
@@ -303,7 +301,7 @@ export class Session implements SessionFace {
       // wire type is used; this array is not filtered or reordered.
       const routedContent = content as Exclude<PromptContentPart, { readonly type: 'file' }>[]
       const routed = await this.remote.subagents.prompt({
-        requestId: requestId ?? randomUUID() as SessionRequestId,
+        requestId: sentId,
         childSessionId: this.address.childSessionId,
         delivery: mode,
         content: routedContent,
@@ -312,6 +310,7 @@ export class Session implements SessionFace {
       result = routed.ok ? { ok: true, value: { accepted: true } } : routed
     }
     if (!result.ok) {
+      this.sentPrompts.delete(sentId)
       // Rejection must leave a first prompt blank and eligible for workspace reuse.
       if (firstPrompt) this.firstPromptPendingTurn = false
       if (requestId !== undefined) this.retireFailedSubmission(requestId)
@@ -321,6 +320,11 @@ export class Session implements SessionFace {
     }
     this.acceptPrompt(requestId)
     return result
+  }
+
+  /** @inheritdoc */
+  claimRefused(message: UserMessage, found: boolean): Promise<boolean> {
+    return this.refusedClaims.claim(message, found)
   }
 
   /**
@@ -352,15 +356,13 @@ export class Session implements SessionFace {
    */
   async readAttachment(
     attachment: ImageAttachmentRef,
-  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array }>> {
+  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array<ArrayBuffer> }>> {
     const result = await this.remote.session.attachment({
       sessionId: this.sessionId,
       attachment,
     })
     if (!result.ok) return result
-    const binary = atob(result.value.data)
-    const data = Uint8Array.from(binary, char => char.charCodeAt(0))
-    return { ok: true, value: { attachment: result.value.attachment, data } }
+    return { ok: true, value: { attachment: result.value.attachment, data: base64ToBytes(result.value.data) } }
   }
 
   /** Apply one operation to a still-pending queue occurrence. */
@@ -668,9 +670,13 @@ export class Session implements SessionFace {
     this.notifier.markDirty()
   }
 
-  /** `api-session/removed` relay: flag the snapshot while retaining the resident instance. */
-  handleRemoved(): void {
-    this.removed = true
+  /**
+   * Set `SessionSnapshot.removed`; the resident instance is retained.
+   * @param removed - whether the Host Session list omits this Session.
+   */
+  handleRemoved(removed: boolean): void {
+    if (this.removed === removed) return
+    this.removed = removed
     this.notifier.markDirty()
   }
 
@@ -742,7 +748,7 @@ export class Session implements SessionFace {
     this.clearOlderHistory()
     const events = this.events
     this.events = undefined
-    await events?.dispose()
+    await Promise.all([this.refusedClaims.dispose(), events?.dispose()])
   }
 
   // ---- Private ----
@@ -870,8 +876,8 @@ export class Session implements SessionFace {
       if (result.retireAttemptId !== undefined) this.eventSource.settleAssistant(result.retireAttemptId)
       if (changed || result.retireAttemptId !== undefined) this.notifier.markDirty()
     } else if (result?.type === 'transient') {
+      // A live chunk changes no SessionSnapshot field; the event feed alone publishes it.
       this.eventSource.append(result.entry)
-      this.notifier.markDirty()
     }
   }
 
@@ -953,6 +959,7 @@ export class Session implements SessionFace {
   private observeSubmissionMessage(message: UserMessage, admitted: boolean, retireQueued = true): void {
     const source = message.source
     if (source.kind !== 'user' || !('rpcId' in source)) return
+    if (admitted) this.sentPrompts.delete(source.rpcId)
     const settlement = this.submissionSettlements.get(source.rpcId)
     if (settlement === undefined || settlement.retiring) return
     if (!admitted) {

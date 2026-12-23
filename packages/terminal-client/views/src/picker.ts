@@ -151,6 +151,11 @@ export function reducePicker(state: PickerState, key: Key): PickerStep {
   }
 }
 
+function itemMark({ checks }: PickerState, item: PickerItem): string {
+  if (checks === undefined || item.value === PICKER_DONE) return item.current === true ? '*' : ' '
+  return checks.checked.has(item.value) ? 'x' : '·'
+}
+
 /**
  * Draw the picker in place of the composer.
  * @param style - text styles.
@@ -167,9 +172,7 @@ export function renderPicker(style: Style, state: PickerState, columns: number):
   if (visible.length === 0) lines.push(style.dim(`  ${t('picker.empty')}`))
   for (const [offset, item] of visible.slice(first, first + PICKER_ROWS).entries()) {
     const selected = first + offset === state.index
-    const mark = state.checks === undefined || item.value === PICKER_DONE
-      ? item.current === true ? '*' : ' '
-      : state.checks.checked.has(item.value) ? 'x' : '·'
+    const mark = itemMark(state, item)
     const label = sanitizeOutput(item.label)
     const room = Math.max(0, columns - 4)
     const labelText = truncate(label, room)

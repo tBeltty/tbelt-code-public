@@ -68,7 +68,8 @@ Every message the model or the UI can currently see, except the system prompt at
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `clearNow`, `readClearedHistory`, `/clear` and `/cleared` registration |
+| [`src/index.ts`](src/index.ts) | `/clear` and `/cleared` registration |
+| [`src/clear.ts`](src/clear.ts) | The `clearNow` transaction and `readClearedHistory` |
 | [`src/checkpoint.ts`](src/checkpoint.ts) | The `{ kind: 'clear-checkpoint' }` message-source marker and predicate |
 | [`src/types.ts`](src/types.ts) | The `context/clear` `SessionEventMap` declaration |
 | [`src/errors.ts`](src/errors.ts) | `ManualClearError` and its closed failure-code union |

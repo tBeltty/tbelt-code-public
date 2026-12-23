@@ -382,7 +382,7 @@ def test_compact_without_history_returns_without_a_model_turn(tmp_path: Path) ->
         session = runtime.harness.start_session(_SESSION_ID)
         observer = runtime.harness.client.subscribe_session_notifications(_SESSION_ID)
         try:
-            execution = runtime.call(session.run, " \n/压缩\t ")
+            execution = runtime.call(session.run, " \n/compact\t ")
             done = runtime.call(_wait_command_done, observer.next)
         except BaseException:
             # Wake a timed-out observer before unregistering its otherwise blocking queue.
@@ -488,7 +488,7 @@ def run_compaction_scenario(tmp_path: Path, *, capture_patch: Path | None = None
         initial_texts = _request_texts(first)
         summary_texts = _request_texts(compaction)
         assert summary_texts[:len(initial_texts)] == initial_texts
-        assert "You are now acting as a compaction engine" in summary_texts[-1]
+        assert "CONTEXT CHECKPOINT COMPACTION" in summary_texts[-1]
         following_texts = _request_texts(following)
         following_text = "\n".join(following_texts)
         assert _CHECKPOINT in following_text and _CONTINUE_PROMPT in following_text
@@ -563,7 +563,7 @@ def _assert_request_permission(request: dict, sandbox: str, approval: str) -> No
         if text.startswith("<system-reminder>\nThe following information describes your current session")
     ]
     assert contexts, "model request has no runtime-context snapshot"
-    assert f"Current DSH file policy: {sandbox}." in contexts[-1]
+    assert f"Current tBelt Code file policy: {sandbox}." in contexts[-1]
     assert (_ASK_POLICY if approval == "ask" else _NEVER_POLICY) in contexts[-1]
 
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commande de budget",
+    "description": "Consultez les dépenses de modèles de la session et du mois, et fixez ou supprimez des limites de dépenses avec /budget."
+  }
+}

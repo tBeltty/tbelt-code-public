@@ -113,7 +113,7 @@ describe('ui-settings-general apply', () => {
     expect(c.ctx.slots.entries('settings.general.group.display.item').filter(row => row.locale === NS).map(row => row.options.id)).toEqual(['developer-tools'])
     const updatesRows = c.ctx.slots.entries('settings.general.group.updates.item').filter(row => row.locale === NS)
     expect(updatesRows.map(row => row.options.id)).toEqual(['current-version'])
-    expect(updatesRows[0]!.inject!().unlock).toBeUndefined()
+    expect(updatesRows[0]!.inject).toBeUndefined()
     expect(c.ctx.slots.entries('settings.onboarding').filter(row => row.locale === NS)).toEqual([])
     const developer = developerToolsRowOf(c)
     expect(developer.hooks.developerTools).toBe(c.ctx.configForms.developerTools.enabled)
@@ -130,60 +130,25 @@ describe('ui-settings-general apply', () => {
     }
   }, COLD_BOOT_TIMEOUT_MS)
 
-  it('reports a Coding Tools toggle only when a known value changes to the requested one', async ({ mock, start }) => {
+  // tBelt Code ships the product analytics row disabled, so no client service exists to report the change.
+  it('changes Coding Tools without sending product analytics', async ({ mock, start }) => {
     const { c } = await client(mock, start)
-    const track = vi.fn()
-    c.ctx.provide('productAnalytics', { enabled: true, track } as never)
+    expect(c.ctx.get('productAnalytics')).toBeUndefined()
     const form = c.ctx.configForms.get<{ enabled: boolean }>('ui-settings')
     const snapshot = form.getSnapshot()
-    let value: { enabled: boolean } | undefined = { enabled: false }
-    let accepted = true
-    let now = 100
+    let value = { enabled: false }
     const reads = vi.spyOn(form, 'getSnapshot').mockImplementation(() => ({ ...snapshot, value }))
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
-    const write = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockImplementation(async (enabled) => {
-      now += 50
-      if (accepted) value = { enabled }
-    })
+    const write = vi.spyOn(c.ctx.configForms.developerTools, 'setEnabled').mockImplementation(async (enabled) => { value = { enabled } })
+    const report = mock.remote.productAnalytics.report
     onTestFinished(() => {
       reads.mockRestore()
-      clock.mockRestore()
       write.mockRestore()
     })
-    const row = developerToolsRowOf(c)
 
-    // The event carries the click time, before the write settles.
-    await row.setEnabled(true)
-    expect(track).toHaveBeenCalledExactlyOnceWith('code_work_view_toggle', { is_enabled: true }, 100)
-
-    // Requesting the current value writes but changes nothing.
-    await row.setEnabled(true)
-    expect(write).toHaveBeenCalledTimes(2)
-    expect(track).toHaveBeenCalledOnce()
-
-    // A write that settles without the requested value is not a toggle.
-    accepted = false
-    await row.setEnabled(false)
+    await developerToolsRowOf(c).setEnabled(true)
+    expect(write).toHaveBeenCalledExactlyOnceWith(true)
     expect(value).toEqual({ enabled: true })
-    expect(track).toHaveBeenCalledOnce()
-
-    // A rejected write reports its failure and no toggle.
-    accepted = true
-    write.mockRejectedValueOnce(new Error('not accepted'))
-    await expect(row.setEnabled(false)).rejects.toThrow('not accepted')
-    expect(track).toHaveBeenCalledOnce()
-
-    // Without a known previous value the change cannot be attributed.
-    value = undefined
-    await row.setEnabled(false)
-    expect(value).toEqual({ enabled: false })
-    expect(track).toHaveBeenCalledOnce()
-
-    value = { enabled: true }
-    now = 300
-    await row.setEnabled(false)
-    expect(track).toHaveBeenCalledTimes(2)
-    expect(track).toHaveBeenLastCalledWith('code_work_view_toggle', { is_enabled: false }, 300)
+    expect(report).not.toHaveBeenCalled()
   })
 
   it('registers the es/en settings dictionaries and frees the seats when its row unloads', async ({ mock, start }) => {
@@ -358,8 +323,9 @@ describe('ui-settings-general apply', () => {
     } })
     onTestFinished(() => { vi.unstubAllGlobals() })
     const { c } = await client(mock, start)
-    expect(c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id))
-      .toEqual(['developer-tools', 'desktop-attention', 'current-version'])
+    expect((['display', 'notifications', 'updates'] as const).map(group =>
+      c.ctx.slots.entries(`settings.general.group.${group}.item`).filter(row => row.locale === NS).map(row => row.options.id)))
+      .toEqual([['developer-tools'], ['desktop-attention'], ['current-version']])
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('asks about another Host release in the shell overlay and stops asking once dismissed', async ({ mock, start }) => {

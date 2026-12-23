@@ -9,7 +9,7 @@
  */
 
 import picomatch from 'picomatch'
-import { isDestructiveCommand, tokenizeShellLine } from '@deepseek-ai/dsh-destructive-command-policy'
+import { classifyShellCommand, powerShellSegments, tokenizeShellLine } from '@deepseek-ai/dsh-destructive-command-policy'
 import type { PermissionRule, RiskTier, RuleOutcome } from './schema.ts'
 import type { PermissionDecisionMatch } from './types.ts'
 
@@ -78,8 +78,31 @@ export function commandSegments(command: string): string[] | undefined {
   return commands.map(tokens => tokens.map(token => token.text).join(' '))
 }
 
+/**
+ * {@link commandMatches} for PowerShell, whose command names ignore case and have aliases. `deny` and `ask` rules
+ * match a command as written or with its alias resolved, and fall back to splitting a line that cannot be read at
+ * its separators. An `allow` rule needs a readable line in which every command matches with its case kept. Both also
+ * read the line as POSIX text: a match there is enough for `deny` and `ask`, and `allow` needs it too.
+ */
+function powerShellMatches(rule: PermissionRule, pattern: string, command: string): boolean {
+  const matches = (text: string, nocase: boolean): boolean =>
+    picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern), { nocase })
+  const segments = powerShellSegments(command)
+  if (rule.outcome === 'allow') {
+    return segments !== undefined && matchesPosix(rule, pattern, command) && segments.every(segment => matches(segment.written, false))
+  }
+  const texts = segments?.flatMap(segment => [segment.written, segment.resolved])
+    ?? command.split(/[;|&(){}\r\n]+/).map(text => text.trim())
+  return matches(command, true) || texts.some(text => matches(text, true)) || matchesPosix(rule, pattern, command)
+}
+
 /** Whether `pattern` matches `command` itself or, per `rule.outcome`, its individual commands (see `PermissionRuleMatch`). */
-function commandMatches(rule: PermissionRule, pattern: string, command: string): boolean {
+function commandMatches(rule: PermissionRule, pattern: string, toolName: string, command: string): boolean {
+  return toolName === 'pwsh' ? powerShellMatches(rule, pattern, command) : matchesPosix(rule, pattern, command)
+}
+
+/** {@link commandMatches} for text read as a POSIX shell line. */
+function matchesPosix(rule: PermissionRule, pattern: string, command: string): boolean {
   const matches = (text: string): boolean => picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern))
   const segments = commandSegments(command)
   if (rule.outcome === 'allow') return segments !== undefined && matches(command) && segments.every(matches)
@@ -111,15 +134,18 @@ export function matchRule(
   command: string | undefined,
   agentPreset?: string,
 ): PermissionRule | undefined {
-  return rules.find((rule) => {
+  const firstMatch = (matches: typeof commandMatches): PermissionRule | undefined => rules.find((rule) => {
     if (!picomatch.isMatch(toolName, rule.match.tool)) return false
     if (rule.match.agent !== undefined) {
       if (agentPreset === undefined || !picomatch.isMatch(agentPreset, rule.match.agent)) return false
     }
     if (rule.match.commandPattern === undefined) return true
     if (command === undefined) return false
-    return commandMatches(rule, rule.match.commandPattern, command)
+    return matches(rule, rule.match.commandPattern, toolName, command)
   })
+  // A `deny` that the POSIX reading finds first holds, whatever an earlier rule matches in the PowerShell reading.
+  const posix = toolName === 'pwsh' ? firstMatch((rule, pattern, _tool, text) => matchesPosix(rule, pattern, text)) : undefined
+  return posix?.outcome === 'deny' ? posix : firstMatch(commandMatches)
 }
 
 /** One resolved evaluation: the outcome to enforce and the fact that produced it. */
@@ -139,6 +165,13 @@ export interface PermissionDecision {
    * field is omitted.
    */
   readonly riskTier?: RiskTier
+  /**
+   * The classifier asks only because the command is not known to be harmless.
+   * PowerShell text that cannot be read does not have this mark.
+   * `./index.ts` lets such a call run under the `never` approval policy, where
+   * asking would reject every command that is off the closed list.
+   */
+  readonly unrecognized?: true
 }
 
 /**
@@ -184,12 +217,15 @@ export function evaluateCall(
     }
   }
   if (command !== undefined) {
-    const classified = isDestructiveCommand(command)
+    const classified = classifyShellCommand(toolName, command)
     if (classified.destructive) {
+      /* v8 ignore next -- every destructive classification carries a reason */
+      const reason = classified.reason ?? `"${toolName}" classified as destructive`
       return {
         outcome: 'ask',
-        matched: { kind: 'destructive-command', reason: classified.reason ?? `"${toolName}" classified as destructive` },
+        matched: { kind: 'destructive-command', reason },
         riskTier: 'irreversible',
+        ...classified.unrecognized === true ? { unrecognized: true as const } : {},
       }
     }
   }

@@ -29,6 +29,19 @@ const TARGETS = {
   readonly os: string
 }>
 
+/** The parts of the public download names that depend on the platform. */
+interface DownloadNames {
+  readonly updaterExtension: string
+  readonly latestOs: string
+  readonly latestExtension: string
+}
+
+function downloadNames(platform: NodeJS.Platform): DownloadNames {
+  if (platform === 'darwin') return { updaterExtension: 'zip', latestOs: 'macos', latestExtension: 'dmg' }
+  if (platform === 'linux') return { updaterExtension: 'AppImage', latestOs: 'linux', latestExtension: 'AppImage' }
+  return { updaterExtension: 'exe', latestOs: 'windows', latestExtension: 'exe' }
+}
+
 /** One local file and its final object metadata. */
 export interface DesktopUploadArtifact {
   readonly path: string
@@ -246,8 +259,8 @@ export async function createDesktopUploadPlan(
   }
 
   const base = `${PRODUCT_ARTIFACT_SLUG}-${buildVersion}-${target.os}-${target.arch}`
-  const updaterExtension = target.platform === 'darwin' ? 'zip' : target.platform === 'linux' ? 'AppImage' : 'exe'
-  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${updaterExtension}`)
+  const names = downloadNames(target.platform)
+  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, `${base}.${names.updaterExtension}`)
   const updaterPath = await verifyChecksummedArtifact(artifactsRoot, updaterInfo)
   const artifacts: DesktopUploadArtifact[] = []
   const binaryPrefix = update.binaryKeyPrefix
@@ -294,9 +307,7 @@ export async function createDesktopUploadPlan(
     const stableFilename = metadataFilename.replace('nightly', 'latest')
     artifacts.push({ ...channelArtifact, filename: stableFilename, key: `${update.keyPrefix}/${stableFilename}` })
   }
-  const latestOs = target.platform === 'darwin' ? 'macos' : target.platform === 'linux' ? 'linux' : 'windows'
-  const latestExtension = target.platform === 'darwin' ? 'dmg' : target.platform === 'linux' ? 'AppImage' : 'exe'
-  const latestFilename = `${PRODUCT_ARTIFACT_SLUG}-latest-${latestOs}-${target.arch}.${latestExtension}`
+  const latestFilename = `${PRODUCT_ARTIFACT_SLUG}-latest-${names.latestOs}-${target.arch}.${names.latestExtension}`
   const latestKey = `desktop/${latestFilename}`
   return {
     environment: update.environment,

@@ -34,6 +34,7 @@
 - Your own agents as Markdown files, with per-tool permissions.
 - A side panel preview for web pages, images and PDFs, where you can point at an element.
 - Web search with no account or key, MCP servers, skills and plugins.
+- Computer use on macOS and Windows, limited to the apps you approve.
 - Spend per chat and per month, with limits.
 - English, Spanish, Greek and French.
 

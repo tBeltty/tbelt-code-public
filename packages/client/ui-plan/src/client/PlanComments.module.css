@@ -20,9 +20,11 @@
 .markerCount { font-size: 11px; line-height: 16px; }
 .marker[data-resolved] { color: var(--dsw-alias-label-tertiary); }
 .iconButton { flex: none; width: 24px; height: 24px; border-color: transparent; background: transparent; }
-.blockAdd:hover,
-.marker:hover,
-.iconButton:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+@media (hover: hover) {
+  .blockAdd:hover,
+  .marker:hover,
+  .iconButton:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+}
 .blockAdd:focus-visible,
 .marker:focus-visible,
 .iconButton:focus-visible,
@@ -37,7 +39,8 @@
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-3);
   box-shadow: var(--dsw-elevation-soft);
@@ -57,11 +60,14 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--dsw-elevation-soft);
   color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   max-height: min(60vh, 480px);
   overflow: auto;
   overflow-wrap: anywhere;
@@ -123,13 +129,17 @@
   font-size: 12px;
   cursor: pointer;
 }
-.chip:hover { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) {
+  .chip:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
 .chip:disabled { opacity: 0.6; cursor: default; }
 .dockList {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   max-height: 240px;
   overflow: auto;
   overflow-wrap: anywhere;

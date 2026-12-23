@@ -13,6 +13,7 @@ import {
 import { type BucketObject, formatBytes, planBucketBudget } from './bucket-budget.ts'
 import type { DesktopPackageTargetName } from './package-target.ts'
 import { resolveDesktopUploadConfig } from './desktop-auto-update-environment.mjs'
+import { desktopTargetPlatform } from './desktop-build-paths.mjs'
 import { loadDesktopPackageEnvironment } from './desktop-package-environment.mjs'
 import { createDesktopUploadPlan, type DesktopUploadArtifact } from './desktop-upload-plan.ts'
 
@@ -135,7 +136,7 @@ export async function uploadDesktopTarget(args: string[]): Promise<void> {
     throw new Error('desktop upload: expected exactly one target')
   }
   const name = targetName(target)
-  const environment = loadDesktopPackageEnvironment(name === 'win-x64' ? 'win32' : name === 'linux-x64' ? 'linux' : 'darwin')
+  const environment = loadDesktopPackageEnvironment(desktopTargetPlatform(name).platform)
   const plan = await createDesktopUploadPlan(name, { environment, latest: values.latest === true })
   const client = new S3Client({
     // Any S3-compatible store works; for Cloudflare R2 use https://<account-id>.r2.cloudflarestorage.com.

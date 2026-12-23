@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { renderModuleGraph } from './gen-module-graph.ts'
 import { collectPackageGraph } from './package-graph.ts'
@@ -52,7 +52,7 @@ describe('collectPackageGraph', () => {
 })
 
 describe('renderModuleGraph', () => {
-  it('renders the peer edge', () => {
+  it('renders the peer edge with links relative to the output directory', () => {
     const packages = [
       { short: 'provider', name: '@deepseek-ai/dsh-provider', group: 'core', rel: 'packages/core/provider', deps: [] },
       { short: 'consumer', name: '@deepseek-ai/dsh-consumer', group: 'core', rel: 'packages/core/consumer', deps: ['provider'] },
@@ -62,6 +62,12 @@ describe('renderModuleGraph', () => {
 
     expect(output).toContain('# Shared-instance dependency graph')
     expect(output).toContain('pkg_consumer --> pkg_provider')
-    expect(output).toContain('| [`consumer`](../packages/core/consumer) | `core` | [`provider`](../packages/core/provider) |')
+    expect(output).toContain('| [`consumer`](packages/core/consumer) | `core` | [`provider`](packages/core/provider) |')
+
+    const fromDocs = renderModuleGraph(packages, resolve(import.meta.dirname, '..', 'docs'))
+    expect(fromDocs).toContain('| [`consumer`](../packages/core/consumer) | `core` | [`provider`](../packages/core/provider) |')
+
+    const fromNested = renderModuleGraph(packages, resolve(import.meta.dirname, '..', 'docs', 'nested'))
+    expect(fromNested).toContain('| [`consumer`](../../packages/core/consumer) | `core` | [`provider`](../../packages/core/provider) |')
   })
 })

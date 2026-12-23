@@ -34,7 +34,7 @@ Titles come from three sources, newest wins. The built-in fallback derives from 
 All limits are required; the library supplies no defaults. Mount the service with the three bounds:
 
 ```yaml
-- name: '@deepseek-ai/dsh-session'
+- name: '@deepseek-ai/dsh-session-store'
 - name: '@deepseek-ai/dsh-session-title'
   config:
     fallbackMaxWords: 8
@@ -48,7 +48,7 @@ All limits are required; the library supplies no defaults. Mount the service wit
 | `fallbackMaxBytes` | required | Maximum UTF-8 bytes in the fallback; must not exceed `maxTitleBytes` |
 | `maxTitleBytes` | required | Maximum UTF-8 bytes accepted from any source |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-session-title) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Adding a provider
 
@@ -56,7 +56,7 @@ One optional asynchronous provider may be registered through `ctx.sessionTitle.r
 
 ### Reading titles
 
-`get(session)` reads the latest folded title from one live or replayed session, and `foldSessionTitle(events)` is the pure fold over a log. The service requires `ctx.sessionProjections` and registers two units: the client-visible `title` unit (the accepted title string for client list rows) and the host-only `titleInput` unit, which folds the first and latest eligible messages plus their count so scheduling and fallback reads are O(1) through `stateOf()`; the full eligible prefix for one provider generation is scanned from the session log at execution time. An explicit `refresh(session)` materializes the fallback when needed, then explicitly runs the registered provider over the current eligible messages.
+`get(session)` reads the latest folded title from one live or replayed session through the host-only `titleSnapshot` projection, and `foldSessionTitle(events)` is the pure fold over a log. The service requires `ctx.sessionProjections` and registers three units: the client-visible `title` unit (the accepted title string for client list rows), the host-only `titleInput` unit, which folds the first and latest eligible messages plus their count so scheduling and fallback reads are O(1) through `stateOf()`, and the host-only `titleSnapshot` unit, which keeps the latest immutable snapshot and reuses its state reference across unrelated events so reads never copy the session log; the full eligible prefix for one provider generation is scanned from the session log at execution time. An explicit `refresh(session)` materializes the fallback when needed, then explicitly runs the registered provider over the current eligible messages.
 
 ### Failures and recovery
 
@@ -80,7 +80,7 @@ Titles are durable, log-only state: every accepted revision is a `session/title`
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Service: config, fold, fallback scheduling, provider registry, concurrency, `title` projection unit |
+| [`src/index.ts`](src/index.ts) | Service: config, fold, fallback scheduling, provider registry, concurrency, `title`, `titleInput`, and `titleSnapshot` projection units |
 | [`src/normalize.ts`](src/normalize.ts) | Title-text cleaning, UTF-8-safe truncation, and the deterministic fallback |
 | [`src/types.ts`](src/types.ts) | One home of the `title` projection-key declaration |
 
@@ -103,7 +103,7 @@ Accepted titles are cleaned of terminal control sequences, directional and invis
 
 Read these pages when the service contract is not enough. They move from the subsystem reference to the model-backed providers that plug in here.
 
-- Session title subsystem — durable title state and the provider vocabulary types.
+- [Session title subsystem](../../../docs/subsystems/session-title.md) — durable title state and the provider vocabulary types.
 - [Shared LLM execution module](../session-title-llm/README.md) — the model-backed execution module both shipped providers use.
 - [First-message title provider](../session-title-first-prompt-llm/README.md) — titles from the first eligible human message.
 - [All-messages title provider](../../experimental/session-title-all-prompts-llm/README.md) — titles from every eligible human message.

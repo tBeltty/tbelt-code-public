@@ -9,8 +9,10 @@
  * prepend-and-append-last shape. A repo map is closer in spirit to baseline
  * workspace context (what agent-instructions injects) than to on-demand
  * recall triggered by a citation in the user's message (what memory-recall
- * injects): it is present on every step once computed, unconditionally, not
- * fetched in response to something the model asked for. The splice-after
+ * injects): it stands from the first step on, not fetched in response to
+ * something the model asked for. A step adds a map only when the latest one
+ * the model can still see differs, so an unchanged map is sent once and a map
+ * that compaction removed is sent again. The splice-after
  * position keeps the direct prompt first and lets driver-appended runtime
  * context (memory-recall, session-reference) still follow it.
  *
@@ -41,11 +43,11 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm'
-import type { UserMessage } from '@deepseek-ai/dsh-llm'
+import type { Message, UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-token-meter'
 import type { ToolExecution, ToolExecutionResult, ToolExecutionToken } from '@deepseek-ai/dsh-tools'
-import { walkRepoFiles } from './walk.ts'
+import { RepoWalkError, walkRepoFiles } from './walk.ts'
 import { extractFileSymbols } from './extract.ts'
 import type { RepoMapFileResult } from './types.ts'
 import { orderFilesByRecency, renderRepoMap, type RankedFile } from './render.ts'
@@ -101,8 +103,13 @@ function filePathFromExecution(exec: ToolExecution): string | undefined {
   return path.length > 0 ? path : undefined
 }
 
-function sameContextPayload(left: UserMessage, right: UserMessage): boolean {
+function sameContextPayload(left: Message, right: Message): boolean {
   return isDeepStrictEqual(left.content, right.content) && isDeepStrictEqual(left.source, right.source)
+}
+
+/** The latest repo map in the messages the model still receives; compaction removes the ones it condenses. */
+function visibleRepoMap(session: Session): Message | undefined {
+  return session.deriveMessages().findLast(({ source }) => source.kind === REPO_MAP_PLUGIN_SOURCE_NAME)
 }
 
 function buildMessage(text: string): UserMessage {
@@ -179,7 +186,7 @@ export class RepoMap extends Service {
     }
 
     ctx.effect(() => () => {
-      this.lifecycle.abort(new Error('repo-map disposed'))
+      this.lifecycle.abort(new RepoWalkError('repo-map disposed', 'WALK_ABORTED'))
     }, 'repo-map.lifecycle')
 
     ctx.on('session/event', (session, event) => {
@@ -199,8 +206,8 @@ export class RepoMap extends Service {
       }
       if (exec.parent !== undefined) {
         if (touches.length > 0) {
-          const parentTouches = this.executionTouches.get(exec.parent)
-          if (parentTouches === undefined) this.executionTouches.set(exec.parent, touches)
+          const parentTouches = this.executionTouches.get(exec.parent.token)
+          if (parentTouches === undefined) this.executionTouches.set(exec.parent.token, touches)
           else parentTouches.push(...touches)
         }
         return
@@ -215,7 +222,8 @@ export class RepoMap extends Service {
       const desired = await this.composeMessage(agent, signal)
       signal.throwIfAborted()
       if (desired === undefined) return decision
-      if (decision.messages.some(message => sameContextPayload(message, desired))) return decision
+      const visible = visibleRepoMap(agent.session)
+      if (visible !== undefined && sameContextPayload(visible, desired)) return decision
       // Fold the repo map right after the claimed batch — see the module
       // docstring for why this mirrors agent-instructions' splice position.
       const lastClaimedIndex = decision.messages.findLastIndex(message => messages.includes(message))
@@ -243,18 +251,41 @@ export class RepoMap extends Service {
   private async buildInitialState(agent: Agent, signal: AbortSignal): Promise<RepoMapState> {
     /* v8 ignore next -- normal agents carry an absolute session cwd. */
     const rootDir = this.config.rootDir ?? agent.session.header.cwd ?? process.cwd()
-    const paths = await walkRepoFiles(this.ctx, rootDir, { signal })
-    this.walkCount += 1
+    const paths = await this.listFiles(rootDir, signal)
     const files = new Map<string, RepoMapFileResult>()
     const mtimes = new Map<string, number>()
+    const failures: unknown[] = []
     for (const path of paths) {
-      const [result, mtimeMs] = await Promise.all([extractFileSymbols(path), statMtime(path)])
-      files.set(path, result)
-      mtimes.set(path, mtimeMs)
+      try {
+        const [result, mtimeMs] = await Promise.all([extractFileSymbols(path), statMtime(path)])
+        files.set(path, result)
+        mtimes.set(path, mtimeMs)
+      } catch (error: unknown) {
+        failures.push(error)
+      }
+    }
+    if (failures.length > 0) {
+      this.ctx.logger.warn('repo-map: left out %d file(s) it could not read; the first failure: %o', failures.length, failures[0])
     }
     const state: RepoMapState = { rootDir, files, mtimes }
     this.states.set(agent.session, state)
     return state
+  }
+
+  /**
+   * List the workspace files. The map is optional context, so a listing that
+   * fails leaves the Session without a map and the turn continues.
+   */
+  private async listFiles(rootDir: string, signal: AbortSignal): Promise<string[]> {
+    try {
+      const paths = await walkRepoFiles(this.ctx, rootDir, { signal })
+      this.walkCount += 1
+      return paths
+    } catch (error: unknown) {
+      if (signal.aborted || !(error instanceof RepoWalkError)) throw error
+      this.ctx.logger.warn('repo-map: could not list %s, so this Session continues without a map: %o', rootDir, error)
+      return []
+    }
   }
 
   /**
@@ -270,6 +301,8 @@ export class RepoMap extends Service {
     this.fileRecomputeCount += 1
     try {
       const [result, mtimeMs] = await Promise.all([extractFileSymbols(path), statMtime(path)])
+      // A new mtime alone would reorder the map and send it again without news.
+      if (isDeepStrictEqual(state.files.get(path), result)) return
       state.files.set(path, result)
       state.mtimes.set(path, mtimeMs)
     } catch {
@@ -338,7 +371,7 @@ export class RepoMap extends Service {
    * real count on the actually-composed message as the authoritative second
    * gate — when it disagrees enough to risk exceeding the token budget, drop
    * the least-recently-touched tracked file and re-measure until it fits or
-   * no files remain.
+   * no files remain. Undefined when no tracked file has a symbol that fits.
    */
   private async composeMessage(agent: Agent, signal: AbortSignal): Promise<UserMessage | undefined> {
     const state = await this.ensureState(agent, signal)
@@ -364,7 +397,7 @@ export class RepoMap extends Service {
       message = buildMessage(text)
       tokens = this.ctx.tokenMeter.estimateMessage(message)
     }
-    if (text.trim().length === 0) return undefined
+    if (text === '') return undefined
     return message
   }
 }

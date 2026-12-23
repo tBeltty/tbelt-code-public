@@ -16,7 +16,8 @@ import type { FsTarget } from '@deepseek-ai/dsh-fs'
 import { sandboxDenialMarker } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { applySearchReplaceBlocks } from './apply.ts'
 import { parseSearchReplaceBlocks } from './parser.ts'
@@ -33,7 +34,7 @@ class MutationPolicy {
   constructor(ctx: Context) {
     this.policy = ctx.fs.sandboxMode === undefined ? undefined : ctx.get('sandboxPolicy')
     if (ctx.fs.sandboxMode !== undefined && this.policy === undefined) {
-      throw new Error('tool-search-replace: the mounted filesystem confines but ctx.sandboxPolicy is missing')
+      throw new ToolContextUnavailableError('tool-search-replace: the mounted filesystem confines but ctx.sandboxPolicy is missing')
     }
   }
 
@@ -51,9 +52,9 @@ class MutationPolicy {
 }
 
 async function resolveTarget(ctx: Context, path: string, signal: AbortSignal): Promise<FsTarget> {
-  if (path.trim().length === 0) throw new Error('path must be a non-empty string')
+  if (path.trim().length === 0) throw new HarnessError('path must be a non-empty string', 'INVALID_ARGS')
   if (!isAbsolute(path)) {
-    throw new Error(`The path ${path} is not an absolute path, it should start with \`/\`. Maybe you meant /${path}?`)
+    throw new HarnessError(`The path ${path} is not an absolute path, it should start with \`/\`. Maybe you meant /${path}?`, 'INVALID_ARGS')
   }
   return ctx.fs.resolve(path, { signal })
 }

@@ -3,7 +3,9 @@ run-name: Desktop release ${{ inputs.target }}${{ !inputs.upload && ' (no upload
 
 # Build one desktop installer and, when the update bucket is configured, upload
 # it so installed apps update themselves. Started by hand only; it builds the
-# app but never runs the quality gate.
+# app but never runs the quality gate. Packaging itself boots the prepared runtime
+# and then the packaged app; an agent preset that does not load, or a stored
+# Session that does not reopen, stops the run before anything is uploaded.
 #
 # Repository variables: DSH_DESKTOP_APP_ID, DOWNLOAD_PROD_ORIGIN,
 #   DOWNLOAD_S3_ENDPOINT, DOWNLOAD_PROD_COS_BUCKET
@@ -40,7 +42,7 @@ jobs:
     # Hosted runner minutes are free only for public repositories. Images are
     # pinned: a moved `ubuntu-latest` broke the Linux build (scripts/check-pinned-runners.sh).
     if: ${{ !github.event.repository.private }}
-    runs-on: ${{ inputs.target == 'mac-arm64' && 'macos-15' || inputs.target == 'win-x64' && 'windows-2025' || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.target == 'mac-arm64' && 'macos-26' || inputs.target == 'win-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +51,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.24.0'
           cache: pnpm
 
       - name: Install dependencies
@@ -162,6 +164,13 @@ jobs:
           echo "Image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
           if [[ -r /etc/os-release ]]; then . /etc/os-release; echo "$PRETTY_NAME"; fi
 
+      # A broken check must fail before the long packaging step, not after it.
+      - name: Test the macOS installer check
+        if: inputs.target == 'mac-arm64'
+        shell: bash
+        timeout-minutes: 5
+        run: apps/desktop/scripts/smoke-macos-installer.sh --self-test
+
       - name: Package
         shell: bash
         run: |
@@ -174,6 +183,16 @@ jobs:
               fi ;;
             win-x64)   desktop package:win:x64:unsigned-release ;;
           esac
+
+      # The packaging step starts the packaged files; this one installs the disk image like a user and opens the app.
+      - name: Check that the macOS installer opens
+        if: inputs.target == 'mac-arm64'
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          images=(apps/desktop/.desktop-build/targets/mac-arm64/artifacts/*.dmg)
+          (( ${#images[@]} == 1 )) || { echo "::error::expected one disk image, found ${#images[@]}"; exit 1; }
+          apps/desktop/scripts/smoke-macos-installer.sh "${images[0]}"
 
       - name: Upload to the update bucket
         if: inputs.upload

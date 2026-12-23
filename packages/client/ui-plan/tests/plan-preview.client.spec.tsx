@@ -36,6 +36,10 @@ function reviewProps(review: { plan: string; callId?: typeof plan.callId }, open
     useStore: (select: (state: ReturnType<typeof store.getSnapshot>) => unknown) => select(store.getSnapshot()),
   } as unknown as Parameters<typeof PlanReviewOpen>[0]
 }
+/** A tab title over the resource and tab hooks a test scripts. */
+function planTitle(props: object) {
+  return <PlanTitle {...props as unknown as Parameters<typeof PlanTitle>[0]} />
+}
 /** Comment props of a preview whose document has no comments. */
 const noComments = {
   usePlanComments: <S,>(select: (state: PlanCommentState) => S): S => select({ documents: {} }),
@@ -297,7 +301,7 @@ describe('plan entry points and document', () => {
     const view = render(<PlanPreview {...props as unknown as Parameters<typeof PlanPreview>[0]} />)
     expect(screen.getByRole('heading', { name: plan.title })).toBeTruthy()
     expect(screen.getByText('Implement')).toBeTruthy()
-    view.rerender(<PlanTitle {...props as unknown as Parameters<typeof PlanTitle>[0]} />)
+    view.rerender(planTitle(props))
     expect(screen.getByText(plan.title)).toBeTruthy()
     view.rerender(<PlanPreview {...{ ...props,
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address } } }),
@@ -321,7 +325,7 @@ describe('plan entry points and document', () => {
     expect(screen.getByRole('heading', { name: plan.title })).toBeTruthy()
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     cleanup()
-    render(<PlanTitle {...props as unknown as Parameters<typeof PlanTitle>[0]} />)
+    render(planTitle(props))
     expect(screen.getByText(plan.title)).toBeTruthy()
   })
   it('switches plan versions within the tab and carries comments into the newest version', () => {
@@ -346,7 +350,7 @@ describe('plan entry points and document', () => {
   })
   it('keeps a tab label while history loads', () => {
     const props = { useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address: planAddress(target) } } }), useResource: () => ({ status: 'loading' }) }
-    render(<PlanTitle {...props as unknown as Parameters<typeof PlanTitle>[0]} />)
+    render(planTitle(props))
     expect(screen.getByText('Plan')).toBeTruthy()
   })
   it.each([en, es])('localizes plan failures and unavailable providers', (dictionary) => {

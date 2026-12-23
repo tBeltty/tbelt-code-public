@@ -368,7 +368,7 @@
     },
     {
       "name": "plugin_manager",
-      "description": "List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet DSH version requirements (engines.dsh, else DSH peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.",
+      "description": "List plugins or bundles in the current profile, enable or disable them, install a bundle, or remove an installed bundle. Every action requires danger-full-access permission or approval for this call. Approval does not change the session permission mode. Changes affect every session in this profile. List first to obtain exact identifiers. Package installation can execute allowed build scripts. The application field of a change result is authoritative: applied means the change is in effect and needs no restart; any other value carries nextStep, which says what to do or tell the user. Unmet tBelt Code version requirements (engines.dsh, else tBelt Code peer dependencies) block installation and activation. Version exemptions risk crashes and data loss: warn the user and obtain explicit permission for the exact plugin and runtime versions before granting one.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -396,7 +396,7 @@
           },
           "runtimeVersion": {
             "type": "string",
-            "description": "For set_version_exemption: exact DSH version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range."
+            "description": "For set_version_exemption: exact tBelt Code version from list_version_exemptions. Target must be the manifest package-name@version, not an alias or version range."
           },
           "acceptRisk": {
             "type": "boolean",
@@ -461,6 +461,22 @@
       }
     },
     {
+      "name": "preview",
+      "description": "Show a file or a local web server to the user in the preview panel beside the conversation. The panel renders the page first and keeps its source one toggle away. Use it whenever the user should see a result: an HTML page, an image, a PDF, Markdown, or a dev server you started. For a dev server, start it in the background first, then call preview with its http://localhost URL. Never use open, xdg-open, start, or a browser command to show results; they leave the app.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Path of an existing file (relative paths use the Session working directory), or an http(s) URL on localhost, 127.0.0.1, or [::1]."
+          }
+        },
+        "required": [
+          "target"
+        ]
+      }
+    },
+    {
       "name": "read",
       "description": "Read a UTF-8 text file and return line-numbered content.",
       "parameters": {
@@ -497,6 +513,87 @@
         },
         "required": [
           "file_path"
+        ]
+      }
+    },
+    {
+      "name": "recall_memory",
+      "description": "Search durably remembered memory entries (written by /remember or remember_fact) for a literal keyword or phrase. Matches entry names, descriptions, and full content by case-insensitive substring — this is not a semantic or fuzzy search. Use it to pull a matching entry's full stored content into context; the always-visible memory index only carries short descriptions.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Literal keyword or phrase to search for (case-insensitive substring match; no semantic search)."
+          },
+          "type": {
+            "type": "string",
+            "description": "Restrict to one memory category.",
+            "enum": [
+              "user",
+              "feedback",
+              "project",
+              "reference"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "description": "project | global | both (default: both).",
+            "enum": [
+              "project",
+              "global",
+              "both"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "remember_fact",
+      "description": "Durably remember something worth recalling in a later, unrelated session: a fact or preference about the user, a correction about how to work, ongoing project state, or a pointer to an external system. Use this when the user states something durably useful — not for information only relevant to the current task. Content is screened for secrets before it is stored; a value that looks like a credential is withheld.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "A short, stable, lowercase, hyphen-separated slug identifying this entry (e.g. \"ci-commit-policy\")."
+          },
+          "type": {
+            "type": "string",
+            "description": "user (about the person) | feedback (how to work) | project (ongoing work) | reference (external pointers).",
+            "enum": [
+              "user",
+              "feedback",
+              "project",
+              "reference"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "description": "One-sentence summary shown in the always-visible memory index."
+          },
+          "content": {
+            "type": "string",
+            "description": "The full text to remember. Screened for secrets before it is stored."
+          },
+          "projectScope": {
+            "type": "string",
+            "description": "project (scoped to the current project only) | global (available in every project).",
+            "enum": [
+              "project",
+              "global"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "description",
+          "content",
+          "projectScope"
         ]
       }
     },
@@ -628,6 +725,27 @@
       }
     },
     {
+      "name": "search_replace",
+      "description": "Edit a file by applying one or more SEARCH/REPLACE blocks.\n\nEach block has the form:\n\n<<<<<<< SEARCH\nexact text to find\n=======\nreplacement text\n>>>>>>> REPLACE\n\nMultiple blocks may be concatenated in one `diff` string; they are applied in order, each against the result of the previous one. Each block's SEARCH text must match exactly one place in the file, verbatim, including whitespace.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute path to the file to edit, e.g. `/repo/file.py`."
+          },
+          "diff": {
+            "type": "string",
+            "description": "One or more concatenated SEARCH/REPLACE blocks to apply, in order."
+          }
+        },
+        "required": [
+          "path",
+          "diff"
+        ]
+      }
+    },
+    {
       "name": "send_message",
       "description": "Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. Returns delivery confirmation.",
       "parameters": {
@@ -703,6 +821,16 @@
             "type": "string",
             "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
           },
+          "agent_preset": {
+            "type": "string",
+            "description": "Agent preset for this child. Omit to inherit the parent agent's current preset. Available presets: audit-autonomous: Runs one task and accepts no follow-up messages.; coder: Implements the requested change with the full tool set. Runs one task and accepts no follow-up messages.; inspector: Investigates and reports without changing the workspace. Runs one task and accepts no follow-up messages.; tester: Verifies work by writing and running tests. Runs one task and accepts no follow-up messages.",
+            "enum": [
+              "audit-autonomous",
+              "coder",
+              "inspector",
+              "tester"
+            ]
+          },
           "provider": {
             "type": "string",
             "description": "LLM provider id for the subagent. Set it with `model` only when the task requires a specific model. Use a provider id listed by `list_subagent_models`."
@@ -714,6 +842,41 @@
           "reasoning_effort": {
             "type": "string",
             "description": "Reasoning effort id; requires `provider` and `model`. Omit to use that model's default effort."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "subagent_coder",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the delegated task, for display. Use the language of the user's current request."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
+          },
+          "agent_preset": {
+            "type": "string",
+            "description": "Agent preset for this child. Omit to use coder. Available presets: audit-autonomous: Runs one task and accepts no follow-up messages.; coder: Implements the requested change with the full tool set. Runs one task and accepts no follow-up messages.; inspector: Investigates and reports without changing the workspace. Runs one task and accepts no follow-up messages.; tester: Verifies work by writing and running tests. Runs one task and accepts no follow-up messages.",
+            "enum": [
+              "audit-autonomous",
+              "coder",
+              "inspector",
+              "tester"
+            ]
           }
         },
         "required": [
@@ -739,6 +902,76 @@
           "prompt": {
             "type": "string",
             "description": "The task for the subagent. It already sees this conversation's completed turns, so build on them freely and state only what is new."
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "subagent_inspector",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the delegated task, for display. Use the language of the user's current request."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
+          },
+          "agent_preset": {
+            "type": "string",
+            "description": "Agent preset for this child. Omit to use inspector. Available presets: audit-autonomous: Runs one task and accepts no follow-up messages.; coder: Implements the requested change with the full tool set. Runs one task and accepts no follow-up messages.; inspector: Investigates and reports without changing the workspace. Runs one task and accepts no follow-up messages.; tester: Verifies work by writing and running tests. Runs one task and accepts no follow-up messages.",
+            "enum": [
+              "audit-autonomous",
+              "coder",
+              "inspector",
+              "tester"
+            ]
+          }
+        },
+        "required": [
+          "description",
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "subagent_tester",
+      "description": "Delegate a self-contained task to a subagent (a separate agent that works in its own context) to offload focused, independent work — research, a scoped implementation, an analysis — so it does not consume this conversation's context. The subagent returns its result, not its intermediate steps. This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing. Use `send_message` to steer it while running or continue its conversation after it finishes.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the delegated task, for display. Use the language of the user's current request."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "The complete, self-contained task for the subagent. It does not share this conversation's context, so include everything it needs."
+          },
+          "agent_preset": {
+            "type": "string",
+            "description": "Agent preset for this child. Omit to use tester. Available presets: audit-autonomous: Runs one task and accepts no follow-up messages.; coder: Implements the requested change with the full tool set. Runs one task and accepts no follow-up messages.; inspector: Investigates and reports without changing the workspace. Runs one task and accepts no follow-up messages.; tester: Verifies work by writing and running tests. Runs one task and accepts no follow-up messages.",
+            "enum": [
+              "audit-autonomous",
+              "coder",
+              "inspector",
+              "tester"
+            ]
           }
         },
         "required": [
@@ -876,84 +1109,6 @@
         },
         "required": [
           "queries"
-        ]
-      }
-    },
-    {
-      "name": "workflow",
-      "description": "Run a JavaScript workflow script that orchestrates subagents at scale. Use this for work that fans out across many independent pieces — an audit over many files, a migration, multi-angle research, adversarial verification of findings — where you write the orchestration as a script instead of delegating turn by turn.\n\nScript-body hooks:\n- `agent(prompt, opts?): Promise<any>` — run one subagent to completion. Without `opts.schema` it resolves to the child's final text; with `opts.schema` (an object-rooted JSON Schema using ONLY type/properties/required/additionalProperties/items/enum/const/oneOf) it resolves to the validated object. Resolves `null` when the child fails (filter with `.filter(Boolean)`). Other opts: `label` (display), `phase` (progress group), and independent `provider`/`model` LLM target overrides.\n- `pipeline(items, ...stages): Promise<any[]>` — run each item through the stages independently with NO barrier between stages (prefer this for multi-stage work). Each stage receives `(prev, item, index)`. A stage throw drops that ITEM to `null` and skips its remaining stages.\n- `parallel(thunks): Promise<any[]>` — run zero-argument functions concurrently and await ALL of them (a barrier; use only when a stage genuinely needs every prior result together). A throwing thunk resolves to `null`.\n- `phase(title)` — start a progress phase; `log(message)` — narrate progress; `args` — the tool call's `args` input, verbatim.\n\nMisused hooks (bad arguments, unknown options, unsupported schemas, tripped caps) end the whole script instead of producing `null`. The script has no filesystem, network, timer, or Node.js APIs; the agents do the work.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "script": {
-            "type": "string",
-            "description": "The plain JavaScript body, not TypeScript and without an `export const meta` statement; top-level await is allowed. End with `return <value>`; the JSON-serializable value is this tool's result."
-          },
-          "meta": {
-            "type": "object",
-            "description": "The workflow identity as plain JSON, not code.",
-            "additionalProperties": true,
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "Short kebab-case workflow name."
-              },
-              "description": {
-                "type": "string",
-                "description": "One-line description of what the workflow does."
-              },
-              "whenToUse": {
-                "type": "string",
-                "description": "Optional guidance on when this workflow applies."
-              },
-              "phases": {
-                "type": "array",
-                "description": "Optional phase declarations matched by phase() calls.",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "properties": {
-                    "title": {
-                      "type": "string",
-                      "description": "The phase title phase() calls match by exact string."
-                    },
-                    "detail": {
-                      "type": "string",
-                      "description": "Optional one-line description of the phase."
-                    },
-                    "provider": {
-                      "type": "string",
-                      "description": "Optional provider override this phase is expected to use."
-                    },
-                    "model": {
-                      "type": "string",
-                      "description": "Optional model override this phase is expected to use."
-                    }
-                  },
-                  "required": [
-                    "title"
-                  ]
-                }
-              }
-            },
-            "required": [
-              "name",
-              "description"
-            ]
-          },
-          "args": {
-            "type": "object",
-            "description": "Optional JSON input exposed to the script as the `args` global (wrap a bare list as a field, e.g. {\"files\": [...]}).",
-            "additionalProperties": true
-          },
-          "run_in_background": {
-            "type": "boolean",
-            "description": "Run as a background job: return a job id immediately instead of waiting; the return value arrives with the completion notice."
-          }
-        },
-        "required": [
-          "script",
-          "meta"
         ]
       }
     },

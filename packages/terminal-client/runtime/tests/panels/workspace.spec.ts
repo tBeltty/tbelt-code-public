@@ -89,7 +89,7 @@ describe('workspaces panel', () => {
   it('does nothing when the workspace vanished while choosing', async () => {
     const ctx = rig()
     const { ui } = scriptedUi(['w1', 'rename'])
-    const pick = ui.pick
+    const pick = ui.pick.bind(ui)
     ui.pick = async (title, items) => {
       const picked = await pick(title, items)
       ctx.services.workspaces.list.set({ items: [], archivedSessionIds: [], pinnedSessionIds: [], phase: 'ready' })

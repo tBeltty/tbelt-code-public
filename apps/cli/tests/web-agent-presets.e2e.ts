@@ -152,23 +152,25 @@ async function bootWeb(
     // supplies only its in-process registries so Host services still prove
     // their shipped dependency graph without binding a port.
     { id: 'connection', disabled: true },
+    // Device Hub requires the real Connection's owner Peer.
+    { id: 'device-hub', disabled: true },
     // Export owns a Connection Fetch route, so this Host-only composition
     // disables it with the transport service above.
     { id: 'session-log-download', disabled: true },
     // The open-in-app host routes wait for the webserver and connection
     // rows disabled above (connection's trust fence guards every route).
     { id: 'open-in-app', disabled: true },
+    // This file asserts preset tool catalogs, and native computer use is on by
+    // default on macOS and Windows; pin the switch off to keep them equal here.
+    { id: 'ui-cua', config: { enabled: false } },
     // The always-on reload chain waits for the browser roster and bound port
     // disabled above.
     { id: 'client-hmr', disabled: true },
-    // The shipped `-auto` chooser resolves its interaction from a running
-    // host and so waits for the webserver disabled above; the browse variant
-    // supplies `directoryPicker` without one.
+    // The shipped adaptive row waits for the webserver disabled above; the
+    // browse backend supplies `directoryPicker` without one. This Host-only
+    // composition has no browser roster, so it composes no surface row.
     { id: 'directory-picker', disabled: true },
-    { insert: [
-      { id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' },
-      { id: 'ui-directory-picker-browse', name: '@deepseek-ai/dsh-client-ui-directory-picker-browse' },
-    ] },
+    { insert: [{ id: 'directory-picker-browse', name: '@deepseek-ai/dsh-host-directory-picker-browse' }] },
     { id: 'agent-preset-registry', config: { default: 'standard' } },
     ...extra,
   ]
@@ -282,7 +284,7 @@ describe('the shipped Web composition', () => {
     try {
       // A subset assertion: `tasks`, `goal`, and the rest register into the
       // same process-wide table, and this is about the meter's three units.
-      expect(Object.keys(projections.snapshot(handle.agent.session).values))
+      expect(Object.keys(projections.getProjections(handle.agent.session).values))
         .toEqual(expect.arrayContaining(['contextBreakdown', 'contextPressure', 'tokenUsage']))
     } finally {
       await handle.dispose()
@@ -292,7 +294,9 @@ describe('the shipped Web composition', () => {
   it('supplies the shipped presets, and only those, from the system root', async () => {
     const listed = await ctx.agentPresets.list()
 
-    expect(listed.map(preset => preset.id).sort()).toEqual(['audit-autonomous', 'audit-manual', 'cordis', 'fast', 'minimal', 'ptc', 'standard'])
+    expect(listed.map(preset => preset.id).sort()).toEqual([
+      'audit-autonomous', 'audit-manual', 'chat', 'coder', 'cordis', 'fast', 'inspector', 'minimal', 'ptc', 'standard', 'tester',
+    ])
     expect(listed.every(preset => !('path' in preset))).toBe(true)
     expect(ctx.agentPresets.defaultId).toBe('standard')
   })
@@ -361,12 +365,15 @@ describe('the shipped Web composition', () => {
       // the Web tools are added when its creation finds the route ready.
       expect((await toolNames(ctx, handle.agent)).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
         'apply_patch', 'ask_user_question', 'bash', 'cordis_inspect', 'create_goal', 'edit',
-        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'plugin_manager', 'present', 'read', 'read_image',
+        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'plugin_manager', 'present', 'preview',
+        'read', 'read_image', 'recall_memory', 'remember_fact',
         'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
-        'send_message', 'skill',
-        'subagent', 'subagent_fork', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
-        'workflow', 'write',
+        'search_replace', 'send_message', 'skill',
+        'subagent', 'subagent_coder', 'subagent_fork', 'subagent_inspector', 'subagent_tester', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
+        'write',
       ])
+      const { sections } = await ctx.systemPrompt.assemble({ scope: handle.agent })
+      expect(sections.some(section => section.name === 'behavior:progress-updates')).toBe(true)
       expect(ctx.commands.find(handle.agent, 'goal')).toBeDefined()
       for (const query of [undefined, { platform: 'host', provider: 'Config', method: 'listConfigs', input: { name: '@deepseek-ai/dsh-agent-loop' } }] as const) {
         const inspected = await executeToolFixture(ctx, {
@@ -600,16 +607,16 @@ describe('the shipped Web composition', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'fast').then(() => undefined),
     })
     try {
-      expect(toolNames(ctx, handle.agent)).toEqual([
-        'bash', 'edit', 'enable_tools', 'exit_plan_mode', 'read', 'read_image', 'skill', 'working_directory', 'write',
+      expect(await toolNames(ctx, handle.agent)).toEqual([
+        'apply_patch', 'bash', 'edit', 'enable_tools', 'read', 'read_image', 'skill', 'write',
       ])
       const assembly = await ctx.systemPrompt.assemble({ scope: handle.agent })
       const groups = assembly.sections.find(section => section.name === 'tool-groups')?.text ?? ''
-      for (const name of ['search', 'web', 'tasks', 'background', 'agents', 'workflow', 'memory', 'present']) {
+      for (const name of ['search', 'web', 'tasks', 'background', 'agents', 'memory', 'present']) {
         expect(groups).toContain(`- ${name}: `)
       }
-      const enable = ctx.tools.schemas(handle.agent).find(tool => tool.name === 'enable_tools')
-      expect(JSON.stringify(enable?.parameters)).toContain('"workflow"')
+      const enable = toolSchemas(ctx, handle.agent).find(tool => tool.name === 'enable_tools')
+      expect(JSON.stringify(enable?.parameters)).toContain('"agents"')
 
       await executeToolFixture(ctx, {
         signal: new AbortController().signal,
@@ -618,8 +625,8 @@ describe('the shipped Web composition', () => {
         arguments: { group: 'search' },
         agent: handle.agent,
       })
-      expect(toolNames(ctx, handle.agent)).toEqual(expect.arrayContaining(['glob', 'grep']))
-      expect(toolNames(ctx, handle.agent)).not.toContain('web_search')
+      expect(await toolNames(ctx, handle.agent)).toEqual(expect.arrayContaining(['glob', 'grep']))
+      expect(await toolNames(ctx, handle.agent)).not.toContain('web_search')
       expect(ctx.commands.find(handle.agent, 'goal')).toBeUndefined()
       expect(ctx.commands.find(handle.agent, 'compact')).toBeDefined()
     } finally {
@@ -636,7 +643,7 @@ describe('the shipped Web composition', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, id).then(() => undefined),
     })
     try {
-      expect(toolNames(ctx, handle.agent)).toEqual(expect.arrayContaining(['bash', 'read', 'edit', 'skill', 'subagent']))
+      expect(await toolNames(ctx, handle.agent)).toEqual(expect.arrayContaining(['bash', 'read', 'edit', 'skill', 'subagent']))
       const scoped = (await ctx.skills.list({ scope: handle.agent })).map(skill => skill.name)
       expect(scoped).toContain('auditor-executor-protocol')
       const assembly = await ctx.systemPrompt.assemble({ scope: handle.agent })
@@ -724,7 +731,7 @@ describe('the shipped Web composition', () => {
       const packageSkills = realpathSync(join(REPO_ROOT, 'packages/preset/agent-preset/skills'))
       const shipped = (await ctx.skills.list({ scope: handle.agent }))
         .filter(skill => skill.path?.startsWith(packageSkills) === true).map(skill => skill.name)
-      expect(shipped).toEqual(['dsh-doc'])
+      expect(shipped).toEqual(['dsh-doc', 'dsh-upgrade-plugin'])
       expect((await ctx.skills.list()).map(skill => skill.name)).not.toContain('dsh-doc')
       const loaded = await executeToolFixture(ctx, {
         callId: brandString<ToolCallId>('preset-cordis-dsh-doc'),
@@ -764,13 +771,15 @@ describe('the shipped Web composition', () => {
       try {
         const persona = async (agent: Agent) => (await ctx.systemPrompt.assemble({ scope: agent })).sections
           .filter(section => section.name.startsWith('deployment:persona-'))
+        const { sections } = await ctx.systemPrompt.assemble({ scope: handle.agent })
+        expect(sections.some(section => section.name === 'behavior:progress-updates')).toBe(false)
         const cordisPersona = await persona(handle.agent)
         expect(cordisPersona.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
         const standardPersona = await persona(standard.agent)
         const standardPrefix = standardPersona.find(section => section.name === 'deployment:persona-prefix')
         expect(standardPrefix?.text).toMatch(/^You are a coding agent powered by the .+ model\.$/u)
         expect(cordisPersona).toEqual(standardPersona.map(section => section.name === 'deployment:persona-prefix'
-          ? { ...section, text: `${section.text} You help the user customize DeepSeek Harness itself.` }
+          ? { ...section, text: `${section.text} You help the user customize tBelt Code itself.` }
           : section))
         expect(await toolNames(ctx, handle.agent)).toContain('apply_patch')
         const definition = composeEntries([webPatches('Creator persona')])
@@ -877,7 +886,7 @@ describe('the shipped Web composition', () => {
       // The host (global) view carries the deployment-level providers alone:
       // local discovery moved behind the presets with `skill-filesystem`.
       expect((await ctx.skills.list({ cwd: proj })).map(skill => skill.name)).toEqual([
-        'dsh-badge', 'office', 'official-plugins', 'personalized-pages',
+        'dsh-badge', 'office', 'official-plugins', 'personalized-pages', 'tbelt-skill-authoring',
       ])
 
       // The standard agent's view merges the global layer with its preset's
@@ -967,7 +976,9 @@ describe('preset-selected delegation through the Web Loader', () => {
         const request = adapter.requests.find(request => request.purpose === undefined)
         expect(request?.tools?.map(tool => tool.name)).toEqual(expect.arrayContaining(['subagent', 'subagent_fork']))
         expect(request?.tools?.find(tool => tool.name === 'subagent'))
-          .toHaveProperty('parameters.properties.agent_preset.enum', ['standard', 'ptc', 'minimal'])
+          .toHaveProperty('parameters.properties.agent_preset.enum', [
+            'standard', 'ptc', 'minimal', 'audit-autonomous', 'coder', 'inspector', 'tester',
+          ])
         const header = agent.session.snapshotEvents().find(event => event.type === 'request/header')
         expect(header?.data.header.tools).toEqual(request?.tools)
       } finally { await configured.fiber.dispose() }
@@ -1085,7 +1096,7 @@ describe('the standard preset documentation skill', () => {
       const baselineSkills = await testCtx.skills.list({ cwd: root, scope: baseline.agent })
       const skills = await testCtx.skills.list({ cwd: root, scope: standardAgent.agent })
       expect(skills.map(skill => skill.name).sort())
-        .toEqual([...baselineSkills.map(skill => skill.name), 'dsh-doc'].sort())
+        .toEqual([...baselineSkills.map(skill => skill.name), 'dsh-doc', 'dsh-upgrade-plugin'].sort())
       const definition = await testCtx.skills.get('dsh-doc', { cwd: root, scope: standardAgent.agent })
       expect(definition?.path).toBe(await realpath(join(REPO_ROOT, 'packages/preset/agent-preset/skills/dsh-doc/SKILL.md')))
       if (definition === undefined) throw new Error('standard has no packaged dsh-doc skill')
@@ -1131,7 +1142,7 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-      }).toEqual({ utf8Bytes: 500, codePoints: 500, heuristicTokens: 125 })
+      }).toEqual({ utf8Bytes: 715, codePoints: 715, heuristicTokens: 179 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)
@@ -1355,7 +1366,7 @@ describe('a switch survives the session', () => {
 
       // The header keeps the creation fact; the log carries what it runs.
       expect(handle.agent.session.header.agentPreset).toBe('standard')
-      expect(ctx.sessionProjections.checkpoint(handle.agent.session).agentPreset?.val).toBe('minimal')
+      expect(handle.agent.session.readonlyView().getState('agentPreset')?.value).toBe('minimal')
     } finally {
       await handle.dispose()
     }
@@ -1406,7 +1417,7 @@ describe('a delegated child', () => {
     // Exactly what an in-process subagent driver's creation window does.
     const child = await parent.agent.ctx.agents.create({
       sessionId: brandString<SessionId>(`preset-child-${seeded}`),
-      meta: childSessionMeta(parent.agent, 1, seeded),
+      meta: { ...childSessionMeta(parent.agent, 1), isSeeded: seeded },
       ...(seeded ? { seed: [], inheritedEventCount: SessionLogOffset(0) } : {}),
       setup: (agentCtx) => {
         return applyChildComposition(agentCtx, parent.agent, {})
@@ -1450,7 +1461,7 @@ describe('a delegated child', () => {
     await ctx.agentPresets.recompose(parent.agent.ctx, 'minimal')
     const child = await parent.agent.ctx.agents.create({
       sessionId: brandString<SessionId>('preset-child-switch'),
-      meta: childSessionMeta(parent.agent, 1, false),
+      meta: childSessionMeta(parent.agent, 1),
       setup: (agentCtx) => {
         return applyChildComposition(agentCtx, parent.agent, {})
       },

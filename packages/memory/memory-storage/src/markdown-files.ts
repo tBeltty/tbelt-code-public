@@ -24,6 +24,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import { MemoryStorageError } from './errors.ts'
 import { parseFrontmatter, patchFrontmatterFields, renderFrontmatterDocument } from './frontmatter.ts'
 import type { MemoryEntryRecord } from './spec.ts'
 
@@ -98,7 +99,7 @@ export async function writeTopicFile(scopeDir: string, record: MemoryEntryRecord
       output = renderFrontmatterDocument(fields, nextBody)
     } else {
       if (existingRaw === undefined) {
-        throw new Error(`memory-storage: cannot update frontmatter-only for a topic file that does not exist yet: ${path}`)
+        throw new MemoryStorageError(`memory-storage: cannot update frontmatter-only for a topic file that does not exist yet: ${path}`, 'MEMORY_FILE_NOT_FOUND')
       }
       output = patchFrontmatterFields(existingRaw, fields)
     }
@@ -123,7 +124,7 @@ export async function readTopicFileBody(scopeDir: string, name: string): Promise
   }
   const parsed = parseFrontmatter(raw)
   if (parsed === undefined) {
-    throw new Error(`memory-storage: topic file at ${path} has no valid frontmatter block`)
+    throw new MemoryStorageError(`memory-storage: topic file at ${path} has no valid frontmatter block`, 'MEMORY_FILE_CORRUPT')
   }
   return parsed.body
 }

@@ -47,6 +47,14 @@ function isExempt(lines: readonly string[], line: number): boolean {
   return (lines[line] ?? '').includes(EXEMPT_MARKER) || (lines[line - 1] ?? '').includes(EXEMPT_MARKER)
 }
 
+/** Returns the literal of `name="text"` and `name={'text'}`; any other value has none. */
+function attributeLiteral(value: ts.JsxAttributeValue | undefined): ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | undefined {
+  if (value === undefined) return undefined
+  const expression = ts.isJsxExpression(value) ? value.expression : value
+  if (expression === undefined) return undefined
+  return ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression) ? expression : undefined
+}
+
 /**
  * Find literals in one component source that bypass the locale dictionaries.
  * @param file - repository-relative path used in the report.
@@ -71,13 +79,7 @@ export function findCopyViolations(file: string, text: string): CopyViolation[] 
       && WORD.test(node.expression.text)
     ) report(node, 'string child', node.expression.text)
     if (ts.isJsxAttribute(node) && VISIBLE_ATTRIBUTES.has(node.name.getText(source))) {
-      const value = node.initializer
-      const literal = value !== undefined && ts.isStringLiteral(value)
-        ? value
-        : value !== undefined && ts.isJsxExpression(value) && value.expression !== undefined
-          && (ts.isStringLiteral(value.expression) || ts.isNoSubstitutionTemplateLiteral(value.expression))
-          ? value.expression
-          : undefined
+      const literal = attributeLiteral(node.initializer)
       if (literal !== undefined && WORD.test(literal.text)) report(node, `${node.name.getText(source)} attribute`, literal.text)
     }
     ts.forEachChild(node, visit)

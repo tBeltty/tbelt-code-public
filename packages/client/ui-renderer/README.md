@@ -40,7 +40,7 @@ A business plugin registers an ordinary Slot entry or a reusable Component Facto
 
 Client stylesheets are global by default. To limit a built-in or external plugin's own selectors to its content, set `__unstable_enable_client_isolation: style` on its [Loader entry](../modules/README.md#script-isolated-packages) in `cordis.yml`. A loaded package adopts a changed style setting when it reloads; reloading the page also applies the published setting. `scriptandstyle` also selects script isolation; `script` alone leaves CSS global. Dependency stylesheets keep their own settings, and an unscoped theme can still reach the plugin.
 
-Inspect the slot roots for `data-plugin`, the supplying package. To see whether a stylesheet is scoped, inspect its `<style data-plugin="…" data-path="…">` in the document head for an `@scope` rule. The renderer marks each winning list item and the place where a hoc layer forwards children; components need no wrapper or extra props. If a selected package depends on an ancestor outside its root, use an inherited theme token or put the relevant state on its own content.
+Inspect the [slot roots](../../../docs/subsystems/slots.md#slot-style-ownership) for `data-plugin`, the supplying package. To see whether a stylesheet is scoped, inspect its `<style data-plugin="…" data-path="…">` in the document head for an `@scope` rule. The renderer marks each winning [list item](../../../docs/subsystems/slots.md#list-item-roots) and the place where a [hoc layer forwards children](../../../docs/subsystems/slots.md#hoc-layers); components need no wrapper or extra props. If a selected package depends on an ancestor outside its root, use an inherited theme token or put the relevant state on its own content.
 
 If a selected stylesheet is missing, check the browser console for its package and path. The browser must parse the sheet inside one native `@scope` rule. Compile out top-level `@import` and `@namespace` before enabling isolation. A failure omits the affected sheet rather than installing it globally.
 
@@ -66,7 +66,7 @@ Each installed `<style>` carries `data-plugin` (package) and `data-path` (that s
 
 ### Identity
 
-React, React DOM, and Cordis retain one browser identity through the web shell's static module table, and ui-slots and ui-primitives through their `immediately` rows; this package arrives as a dynamic client bundle.
+Cordis retains one browser identity through the web shell's static module table, React and React DOM through the `immediately` row `ui-react`, and ui-slots and ui-primitives through their own `immediately` rows; this package arrives as a dynamic client bundle.
 
 </details>
 
@@ -77,12 +77,11 @@ React, React DOM, and Cordis retain one browser identity through the web shell's
 
 These pages cover the surrounding machinery and the composition model.
 
-- [ui-slots](../ui-slots/README.md) — the slot registry pure core this renderer binds to React.
+- [ui-slots](../ui-slots/README.md) — the slot registry pure core and Component Factory definitions this renderer binds to React.
 - [web](../web/README.md) — the shell that loads the roster and calls `mount`.
 - [ui-session](../ui-session/README.md) — the adapter that supplies the standard Session sources and hooks this renderer binds.
-- Web client architecture — the loading chain, object layer, and layering red lines.
-- Slot system standard — the definitive composition model.
-- Component Factories — reusable definitions, local Component selection, and occurrence lifetimes.
+- [Web client architecture](../../../docs/subsystems/web-client.md) — the loading chain, object layer, and layering red lines.
+- [Web Client Slots](../../../docs/subsystems/slots.md) — slot ownership, cardinality, component inputs, and extension rules.
 
 -----
 

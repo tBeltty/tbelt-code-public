@@ -18,17 +18,17 @@ import type { PanelContext } from './context.ts'
 export async function runOpen(argument: string, ctx: PanelContext, ui: FlowUi): Promise<void> {
   const failed = (message: string): string => t('open.failed', { message })
   const { session, remote } = ctx
-  if (await remoteValue(ui, failed, () => remote.session.canOpenWorkspacePath()) !== true) {
+  if (await remoteValue(ui, failed, () => remote.desktopFiles.canOpen()) !== true) {
     ui.info(t('open.unavailable'))
     return
   }
   const path = resolveTypedPath(argument, { base: session.cwd, home: session.home })
-  const apps = await remoteValue(ui, failed, () => remote.session.workspacePathApplications({ path }))
+  const apps = await remoteValue(ui, failed, () => remote.desktopFiles.applications({ path }))
   if (apps === undefined) return
   const picked = await ui.pick(t('open.title'), applicationItems(apps))
   if (picked === undefined) return
   const request = picked.value === OPEN_REVEAL
     ? { path, action: 'reveal' as const }
     : { path, application: picked.value.slice('app:'.length) }
-  if (await remoteDone(ui, failed, () => remote.session.openWorkspacePath(request))) ui.info(t('open.opened', { path }))
+  if (await remoteDone(ui, failed, () => remote.desktopFiles.open(request))) ui.info(t('open.opened', { path }))
 }

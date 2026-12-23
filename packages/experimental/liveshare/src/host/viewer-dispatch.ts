@@ -10,6 +10,7 @@
 import type { ShareRpcActor } from '@deepseek-ai/dsh-experimental-liveshare-protocol'
 import { identityKeyOf } from '@deepseek-ai/dsh-experimental-liveshare-protocol'
 import {
+  VIEWER_IMAGE_ENDPOINT,
   viewerReadOnlyAnswer,
   viewerRequestTarget,
   type ViewerAnswer,
@@ -80,8 +81,8 @@ export function requestedSessionId(envelope: unknown): string | undefined {
 }
 
 /**
- * The ordinary Session a `session/page` or `session/follow` request addresses.
- * @param envelope - Unary envelope or stream payload the viewer sent.
+ * The ordinary Session a `session/follow` request addresses.
+ * @param envelope - Stream payload the viewer sent.
  * @returns The Session id for a `session` address, or undefined for any other address.
  */
 export function requestedAddressSession(envelope: unknown): string | undefined {
@@ -310,6 +311,46 @@ export function createViewerDispatch(input: ViewerDispatchDeps): ViewerDispatch 
     return dispatch(path, body, shareId, actor, signal)
   }
 
+  /**
+   * Answer one image read with the Connection result the page's caller reads.
+   *
+   * The reader answers this endpoint itself instead of dispatching it: it is no Remote endpoint, and the
+   * Sessions it may read from are exactly the ones this share serves the reader — the shared sources and
+   * the reader's own forks.
+   * @param shareId - Share the request arrived through.
+   * @param sources - Source Sessions the share serves.
+   * @param body - Client request envelope carrying a `{ path }` payload.
+   * @param actor - Reader identity.
+   * @param signal - Cancellation of the forwarded request.
+   * @returns A 200 answer carrying the success or failure result for the envelope's `rpcId`.
+   */
+  const answerImage = async (
+    shareId: string,
+    sources: readonly string[],
+    body: unknown,
+    actor: ShareRpcActor,
+    signal?: AbortSignal,
+  ): Promise<ViewerAnswer> => {
+    const rpcId = requestedRpcId(body) ?? ''
+    const payload = isRecord(body) ? body.payload : undefined
+    const path = isRecord(payload) && typeof payload.path === 'string' ? payload.path : ''
+    const ownForks = deps.forks?.listForShare(shareId).filter(record => sameActor(record.creator, actor)) ?? []
+    const sessionIds = [...sources, ...ownForks.map(record => record.childSessionId)]
+    const result = deps.readImage === undefined
+      ? { ok: false as const, code: 'liveshare/image-unavailable' as const, message: 'this owner serves no shared images' }
+      : await deps.readImage(sessionIds, path, signal)
+    return {
+      status: 200,
+      body: {
+        type: 'server-response',
+        rpcId,
+        result: result.ok
+          ? { ok: true, value: result.value }
+          : { ok: false, error: { code: result.code, message: result.message, details: {} } },
+      },
+    }
+  }
+
   const answerCall = async (
     shareId: string,
     path: string,
@@ -342,21 +383,19 @@ export function createViewerDispatch(input: ViewerDispatchDeps): ViewerDispatch 
       }
       return answerChildWrite(shareId, endpoint, target, body, actor, signal)
     }
-    if (sessionsOf(shareId) === undefined) return { status: 404, body: { error: 'share-not-found' } }
+    const sources = sessionsOf(shareId)
+    if (sources === undefined) return { status: 404, body: { error: 'share-not-found' } }
     // A share this host still holds is not the same as a share that may still serve: its deadline, a stop,
     // and a grant that ended are decided here, before the owner's gateway reads anything for this viewer.
     const refused = lifecycle.shareRefusal(shareId, actor)
     if (refused !== undefined) return refused
+    if (endpoint === VIEWER_IMAGE_ENDPOINT) return answerImage(shareId, sources, body, actor, signal)
     const answer = await dispatch(target, body, shareId, actor, signal)
     // A Peer disposed while the call ran is refused by the Gateway; the share's own refusal names why.
     const refusedAfter = lifecycle.shareRefusal(shareId, actor)
     if (refusedAfter !== undefined) return refusedAfter
     if (endpoint === 'session/list') return fork().annotateSessionList(answer, shareId, actor)
-    // A branch page states its own branch facts: the projection value a page learned from the session
-    // list is replaced by this Session's own baseline when the page opens it.
-    const requested = endpoint === 'session/page' ? requestedAddressSession(body) : undefined
-    const lineage = requested === undefined ? undefined : fork().lineageFor(shareId, requested, actor)
-    return lineage === undefined ? answer : fork().withLineageAnswer(answer, lineage)
+    return answer
   }
 
   const answerStreamOpen = async (

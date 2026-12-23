@@ -4,8 +4,9 @@
  * against this repo's own growing source tree.
  */
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { join } from 'node:path'
+import { Parser, Tree } from 'web-tree-sitter'
 import { extractFileSymbols } from '../src/extract.ts'
 import { languageForPath, parseSource } from '../src/tree-sitter.ts'
 import { extractSymbols } from '../src/symbols.ts'
@@ -102,5 +103,22 @@ describe('parseSource / extractSymbols', () => {
 
     if ('diagnostic' in parsed) throw new Error('unreachable')
     expect(extractSymbols(parsed.tree)).toEqual([{ kind: 'class', name: 'Base', line: 1 }])
+  })
+})
+
+describe('WASM memory', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('frees the parser and the tree of every parsed file, because garbage collection does not', async () => {
+    const parsers = vi.spyOn(Parser.prototype, 'delete')
+    const trees = vi.spyOn(Tree.prototype, 'delete')
+
+    await extractFileSymbols(fixture('known-symbols.ts'))
+    expect(parsers).toHaveBeenCalledTimes(1)
+    expect(trees).toHaveBeenCalledTimes(1)
+
+    await parseSource('broken.ts', 'export class Broken {\n  method( {\n')
+    expect(parsers).toHaveBeenCalledTimes(2)
+    expect(trees).toHaveBeenCalledTimes(2)
   })
 })

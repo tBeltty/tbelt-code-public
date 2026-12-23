@@ -53,7 +53,9 @@ export default defineConfig({
   plugins: [tsconfigPaths({ projects: ['./tsconfig.base.json'] }), standardDecoratorPlugin()],
   test: {
     execArgv: vitestExecArgv,
-    setupFiles: ['./scripts/test-proxy-environment.ts'],
+    setupFiles: [
+      './scripts/test-proxy-environment.ts', './scripts/replay-network-setup.ts', './apps/web/tests/support/replay-browser-network.ts',
+    ],
     include: [
       'scripts/session-snapshot-corpus.corpus.ts',
       // The assembled Web snapshot executes generated client bundles; source

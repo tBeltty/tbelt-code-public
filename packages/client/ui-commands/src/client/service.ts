@@ -1,18 +1,7 @@
 /**
- * CommandUiRuntime (`ctx.commandUi`): the '/' command source over the
- * session-keyed directory, the client-contribution registry, and the
- * per-session popupSelect controllers. Candidate synthesis merges the host
- * catalog with contributions by availability, gives built-in Host rows their
- * localized face (presentation.ts), then position-filters; an empty query
- * lists the Add and Commands sections in usage order, a typed query ranks
- * every row through the shared search filter (`dsh-util-text-search`) over
- * name and label. Descriptions stay unmatched: this source shares one menu and
- * its default highlight with other sources, so a description-only hit would
- * take Enter from a name another group matched. A host/contribution name collision fails loud. Every
- * execute addresses the session's agent by sessionId — sessions are always
- * agent-backed.
- * Catalog RPCs retain an existing Client Session through completion and
- * wait for its initial history open to succeed before contacting the Host.
+ * Combines Host and Client commands per Session. Match names and labels only so a description match cannot
+ * steal Enter from another source. Retain the Session for catalog reads and await its initial history.
+ * @see [Kinds and decorations](../../README.md#kinds-and-decorations)
  */
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
@@ -221,7 +210,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   /**
    * Menu candidates: host catalog + contribution availability, built-in rows
    * localized, then position filtering; sections for an empty query, the
-   * shared search filter for a typed one.
+   * shared search filter for a typed one, led by the command the query names.
    */
   private async candidates(session: ClientSessionContext, req: CandidateRequest): Promise<readonly InputTriggerCandidate[]> {
     const list = await this.directory.ensureReady(session.sessionId, req.signal)
@@ -248,7 +237,11 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       })
     }
     const visible = rows.filter(c => req.position === 'leading' || c.hint === undefined)
-    return req.query === '' ? sectionRows(visible, this.t) : new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label] })).search(req.query)
+    if (req.query === '') return sectionRows(visible, this.t)
+    const found = new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label] })).search(req.query)
+    // The search ties a full name with another row's label that starts with the same word, and Enter picks the first row.
+    const named = found.find(row => row.name === req.query)
+    return named === undefined ? found : [named, ...found.filter(row => row !== named)]
   }
 
   /** Decision table, menu column: contribution/decorated-host → popup or action; host input → claim; host bare → detached execute. */

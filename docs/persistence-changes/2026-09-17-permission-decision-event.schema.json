@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "roots": [
+    {"key":"event:permission/decision","kind":"event","event":"permission/decision","surface":false,"digest":"9e70912dd0ffe301dc8c6ac6b47173d557b5355544f7391316c2f2a9732fbbe5"}
+  ],
+  "types": [],
+  "nodes": {
+    "0617bbcef8f8590d": {"kind":"literal","value":"destructive-command"},
+    "0657d3ca5ac4e7bf": {"kind":"primitive","type":"number"},
+    "356827ed1e6d30a3": {"kind":"object","properties":[{"name":"kind","type":"0617bbcef8f8590d","optional":false},{"name":"reason","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "389ae5e23e443957": {"kind":"union","types":["74cccf61c33e3e6d","98889a31bae45e48","9e07693fd7cd9bab"]},
+    "4cd48f3e5108bd6e": {"kind":"primitive","type":"string"},
+    "61ec033ae33ae374": {"kind":"literal","value":"permission/decision"},
+    "74cccf61c33e3e6d": {"kind":"literal","value":"allow"},
+    "7d5f5598f02cf534": {"kind":"literal","value":"rule"},
+    "8a3741bf73dd9dfb": {"kind":"object","properties":[{"name":"callId","type":"4cd48f3e5108bd6e","optional":true},{"name":"matched","type":"e029ed80dcca513e","optional":false},{"name":"outcome","type":"389ae5e23e443957","optional":false},{"name":"tool","type":"4cd48f3e5108bd6e","optional":false}],"indices":[]},
+    "98889a31bae45e48": {"kind":"literal","value":"deny"},
+    "9e07693fd7cd9bab": {"kind":"literal","value":"ask"},
+    "9e70912dd0ffe301": {"kind":"object","properties":[{"name":"data","type":"8a3741bf73dd9dfb","optional":false},{"name":"ignorable","type":"dacf3d5f3e4ff619","optional":true},{"name":"seq","type":"0657d3ca5ac4e7bf","optional":false},{"name":"time","type":"0657d3ca5ac4e7bf","optional":false},{"name":"type","type":"61ec033ae33ae374","optional":false}],"indices":[]},
+    "a662037f30e9bc1d": {"kind":"object","properties":[{"name":"description","type":"4cd48f3e5108bd6e","optional":true},{"name":"kind","type":"7d5f5598f02cf534","optional":false},{"name":"priority","type":"0657d3ca5ac4e7bf","optional":false}],"indices":[]},
+    "dacf3d5f3e4ff619": {"kind":"literal","value":true},
+    "e029ed80dcca513e": {"kind":"union","types":["356827ed1e6d30a3","a662037f30e9bc1d"]}
+  }
+}

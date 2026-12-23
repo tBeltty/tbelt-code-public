@@ -256,7 +256,8 @@ it.each((['web', 'desktop'] as const).flatMap(runtime => (['invalid', 'future'] 
   act(() => { f.config.set({ ...f.config.getSnapshot(), status: 'unreadable', error, usingDefaults: false,
     document: { schemaVersion: 1, profiles: { [`${runtime}:macos`]: { 'settings.open': null } } } }) })
   const text = screen.getByRole('alert').textContent
-  expect(text).toContain(runtime === 'web' ? 'dsh.keybindings.v1' : dictionary === en ? 'userData/keybindings.json' : 'datos de usuario/bindings.json')
+  const desktopDocument = dictionary === en ? 'userData/keybindings.json' : 'datos de usuario/bindings.json'
+  expect(text).toContain(runtime === 'web' ? 'dsh.keybindings.v1' : desktopDocument)
   expect(text).toContain(error === 'future'
     ? dictionary === en ? 'Upgrade tBelt Code' : 'Actualice el arnés'
     : dictionary === en ? 'Back up and repair' : 'Haga una copia de seguridad')

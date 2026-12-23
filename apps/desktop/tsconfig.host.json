@@ -30,6 +30,9 @@
       "path": "../../packages/util/atomic-write"
     },
     {
+      "path": "../../packages/util/error"
+    },
+    {
       "path": "../../packages/client/product-analytics/tsconfig.host.json"
     },
     {

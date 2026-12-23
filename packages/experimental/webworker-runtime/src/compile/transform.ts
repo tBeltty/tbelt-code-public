@@ -1,26 +1,8 @@
 /**
- * The worker's module transform: one acorn parse turns an ES module into a
- * CommonJS body **and** routes every suspension point through the ambient-store
- * protocol.
- *
- * Both jobs live in one pass because they are two edits over one syntax tree;
- * running a lexer first and a parser second meant two scanners, two sets of
- * blind spots, and a second pass reading the first pass's output. Editing is
- * interval-based — the original text is sliced and spliced, never reprinted —
- * so **line numbers survive**: a stack frame in a transformed module points at
- * the same line as the built artifact it came from.
- *
- * Named and default imports stay live: every reference reads the required
- * module object when it runs (`__dsh$m1["x"]`), never a copy taken at the
- * import statement, so a module in an import cycle sees a binding once the
- * exporting module has initialized it, as ES modules do. Scope analysis tells
- * those references apart from same-named locals that shadow them; it runs only
- * for a module that declares or assigns an import's name somewhere, because
- * elsewhere every read of the name is the import.
- *
- * The image packer is this transform's only caller: it lowers every JavaScript
- * entry it packs and records `LOWERING_VERSION` in the image manifest, so the
- * worker wraps those bodies without carrying a compiler of its own.
+ * The image packer lowers ESM and rewrites suspension points in one parse. Preserve source line numbers
+ * and read imported bindings live across cycles, respecting local shadowing. The image records
+ * LOWERING_VERSION because the worker consumes those bodies without recompiling.
+ * @see [Use this package](../../README.md#use-this-package)
  * @module @deepseek-ai/dsh-experimental-webworker-runtime/src/compile/transform
  */
 import { parse, type Identifier, type Literal, type Program } from 'acorn'
@@ -379,38 +361,22 @@ class Transformer {
 
   /**
    * `yield` resumes with whatever the consumer sent, so the snapshot is taken
-   * before suspending and restored when the call completes. `yield*` delegates,
-   * which has no expression form here: it is desugared as a statement, and a
-   * consumer's `throw()` is not forwarded into the inner iterator (`next` and
-   * `return` are).
+   * before suspending and restored when the call completes. `yield*` keeps the
+   * native delegation, which forwards `next`, `throw` and `return`; the runtime
+   * wraps the inner iterator so the delegation completes with a token, and
+   * `resume` restores the snapshot before it yields the value or rethrows.
    */
-  private yieldExpression(node: Node, statement: Node | undefined): void {
+  private yieldExpression(node: Node): void {
     if (node.delegate !== true) {
       this.insert(node.start, `${ALS}.afterYield(${ALS}.snapshot(),`)
       this.insert(node.end, ')')
       return
     }
-    const argument = node.argument as Node | null
-    if (argument === null) this.fail('yield* without an operand', node.start)
-    if (statement === undefined) this.fail('yield* is only supported as a statement', node.start)
-    if ((statement.expression as Node) !== node) {
-      // Anything around the delegation (`x = yield* g()`, `f(yield* g())`)
-      // would be silently dropped by the statement-wide rewrite below; the
-      // all-or-nothing lowering contract demands a loud refusal instead.
-      this.fail('yield* is only supported as the whole statement expression', node.start)
-    }
-    const iterator = this.alsTemp()
-    const step = this.alsTemp()
-    const sent = this.alsTemp()
-    const exhausted = this.alsTemp()
-    this.structural(statement.start, statement.end, inner => [
-      `{const ${iterator}=${ALS}.iterator(${inner(argument.start, argument.end)});`,
-      `let ${sent};let ${exhausted}=false;`,
-      `try{for(;;){const ${step}=${ALS}.resume(await ${ALS}.pause(${iterator}.next(${sent})));`,
-      `if(${step}.done){${exhausted}=true;break}`,
-      `${sent}=${ALS}.afterYield(${ALS}.snapshot(),yield ${step}.value)}}`,
-      `finally{if(!${exhausted})${ALS}.resume(await ${ALS}.pause(${ALS}.close(${iterator})))}}`,
-    ].join(''))
+    const argument = node.argument as Node
+    this.insert(node.start, `${ALS}.resume(`)
+    this.insert(argument.start, `${ALS}.delegate(`)
+    this.insert(argument.end, ')')
+    this.insert(node.end, ')')
   }
 
   // --- traversal ------------------------------------------------------------
@@ -419,7 +385,6 @@ class Transformer {
     asyncGenerator: boolean
     functionDepth: number
     moduleScope: boolean
-    statement?: Node
     /** Start of the enclosing expression statement when it sits in a statement list. */
     statementStart?: number | undefined
   }, parent?: Node, key?: string): void {
@@ -518,7 +483,7 @@ class Transformer {
         break
       }
       case 'YieldExpression':
-        if (context.asyncGenerator) this.yieldExpression(record, context.statement)
+        if (context.asyncGenerator) this.yieldExpression(record)
         break
       case 'FunctionDeclaration':
       case 'FunctionExpression':
@@ -540,7 +505,7 @@ class Transformer {
       default: break
     }
     if (record.type === 'ExpressionStatement') {
-      next = { ...next, statement: record, statementStart: inStatementList(parent, key) ? record.start : undefined }
+      next = { ...next, statementStart: inStatementList(parent, key) ? record.start : undefined }
     }
     for (const [childKey, value] of Object.entries(record)) {
       if (childKey === 'type' || childKey === 'start' || childKey === 'end') continue

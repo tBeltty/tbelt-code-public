@@ -28,8 +28,13 @@ function scripted(reads: readonly (AuthorizationAttemptView | undefined)[], star
   return operations satisfies Partial<ModelsOperations>
 }
 
+/** The panel calls only the sign-in operations. */
+function asOperations(operations: Partial<ModelsOperations>): ModelsOperations {
+  return operations as ModelsOperations
+}
+
 function mount(operations: ReturnType<typeof scripted>, onSignedIn = vi.fn()) {
-  const view = render(<ProviderSignIn flow={flow} method={flow.methods[0]!} operations={operations as unknown as ModelsOperations}
+  const view = render(<ProviderSignIn flow={flow} method={flow.methods[0]!} operations={asOperations(operations)}
     t={key => en[key]} disabled={false} onSignedIn={onSignedIn} />)
   return { ...view, onSignedIn }
 }
@@ -136,7 +141,7 @@ describe('ProviderSignIn', () => {
     await begin()
     await screen.findByText(en.signInDone, {}, { timeout: 3000 })
     const second = vi.fn()
-    view.rerender(<ProviderSignIn flow={flow} method={flow.methods[0]!} operations={operations as unknown as ModelsOperations}
+    view.rerender(<ProviderSignIn flow={flow} method={flow.methods[0]!} operations={asOperations(operations)}
       t={key => en[key]} disabled={false} onSignedIn={second} />)
     expect(first).toHaveBeenCalledTimes(1)
     expect(second).not.toHaveBeenCalled()
@@ -152,7 +157,8 @@ describe('ProviderSignIn', () => {
     const operations = scripted([running()])
     mount(operations)
     await begin()
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: en.signInCancel })) })
+    const cancel = await screen.findByRole('button', { name: en.signInCancel })
+    await act(async () => { fireEvent.click(cancel) })
     expect(operations.cancelSignIn).toHaveBeenCalledWith(flow.key)
   })
 })

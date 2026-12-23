@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory storage",
+    "description": "Store validated memory entries that last across sessions."
+  }
+}

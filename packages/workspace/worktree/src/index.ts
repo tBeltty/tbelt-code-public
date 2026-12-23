@@ -33,9 +33,9 @@ import {
 } from './worktrees.ts'
 
 export {
-  GitUnavailableError, NotALinkedWorktreeError, NotARepositoryError, WorktreeDirtyError, WorktreeLockedError,
+  GitUnavailableError, NotALinkedWorktreeError, NotARepositoryError, WorktreeDirtyError, WorktreeLockedError, WorktreeServiceError,
 } from './errors.ts'
-export { linkedWorktreeWritableRoots } from './git-dirs.ts'
+export type { WorktreeServiceErrorCode } from './errors.ts'
 export type {
   Config, CopyBudgetConfig, CreateWorktreeRequest, CreatedWorktree, ProjectConfig, RemoveWorktreeRequest, RemovedWorktree,
   WorktreeSettings, WorktreeSummary,

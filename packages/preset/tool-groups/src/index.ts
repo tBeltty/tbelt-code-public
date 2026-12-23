@@ -12,23 +12,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 // Type-only: resolves the `agent/created` event declaration.
 import type {} from '@deepseek-ai/dsh-agent'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import { ENABLE_TOOLS, resolveGroups, type ToolGroup } from './groups.ts'
+
+export type { ToolGroup } from './groups.ts'
 
 export const name = 'tool-groups'
 export const inject = ['tools', 'systemPrompt']
-
-/** The model-facing tool that enables one group. */
-export const ENABLE_TOOLS = 'enable_tools'
-
-/** One named group of tools that starts disabled. */
-export interface ToolGroup {
-  /** Group name the model passes to `enable_tools`; unique within the plugin. */
-  name: string
-  /** One line telling the model when the group is worth enabling; shown in the system prompt. */
-  description: string
-  /** Names of registered tools the group enables; a tool belongs to at most one group. */
-  tools: string[]
-}
 
 /** Deployment-owned tool groups. */
 export interface Config {
@@ -44,34 +35,6 @@ export const Config: z<Config> = z.object({
     tools: z.array(z.string()).required(),
   })).required(),
 })
-
-/**
- * Reject group declarations that would hide the wrong tools or leave the model without a way to
- * ask for them.
- * @param config - raw plugin configuration.
- * @returns the validated groups.
- * @throws when there are no groups, a name or description is blank, a name repeats, a group has no
- * tools, a tool sits in two groups, or a group names `enable_tools` itself.
- */
-export function resolveGroups(config: Config): readonly ToolGroup[] {
-  if (config.groups.length === 0) throw new Error('tool-groups: `groups` must name at least one group')
-  const groupNames = new Set<string>()
-  const owners = new Map<string, string>()
-  for (const group of config.groups) {
-    if (group.name.trim() === '') throw new Error('tool-groups: a group needs a non-empty `name`')
-    if (group.description.trim() === '') throw new Error(`tool-groups: group "${group.name}" needs a non-empty \`description\``)
-    if (groupNames.has(group.name)) throw new Error(`tool-groups: group "${group.name}" is declared twice`)
-    groupNames.add(group.name)
-    if (group.tools.length === 0) throw new Error(`tool-groups: group "${group.name}" needs at least one tool`)
-    for (const tool of group.tools) {
-      if (tool === ENABLE_TOOLS) throw new Error(`tool-groups: group "${group.name}" cannot contain ${ENABLE_TOOLS}`)
-      const owner = owners.get(tool)
-      if (owner !== undefined) throw new Error(`tool-groups: tool "${tool}" is in both "${owner}" and "${group.name}"`)
-      owners.set(tool, group.name)
-    }
-  }
-  return config.groups
-}
 
 /** One group as an agent resolves it when created. */
 interface AgentGroup {
@@ -151,9 +114,9 @@ export function apply(ctx: Context, config: Config): void {
     },
     execute(args, exec) {
       const agent = exec.agent
-      if (agent === undefined) throw new Error(`${ENABLE_TOOLS} requires a calling agent`)
+      if (agent === undefined) throw new ToolContextUnavailableError(`${ENABLE_TOOLS} requires a calling agent`)
       const entry = resolved.get(agent)?.get(args.group)
-      if (entry === undefined) throw new Error(`group "${args.group}" has no tools in this mode`)
+      if (entry === undefined) throw new HarnessError(`group "${args.group}" has no tools in this mode`, 'INVALID_ARGS')
       const alreadyEnabled = entry.lift === undefined
       entry.lift?.()
       delete entry.lift

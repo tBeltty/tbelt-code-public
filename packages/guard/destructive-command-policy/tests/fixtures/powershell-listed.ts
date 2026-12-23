@@ -1,0 +1,43 @@
+/** PowerShell commands that run without approval. */
+export const LISTED: readonly string[] = [
+  '',
+  '[Console]::WriteLine() 2>$null',
+  'Get-ChildItem',
+  'ls -Recurse src | Select-Object -First 5',
+  'git status; git diff --stat',
+  'git status && npm test && pnpm run build',
+  'git.exe log -5',
+  'git commit -m \'fix; rm -rf x\'',
+  'Get-Process | sort CPU -Descending | select -First 3 Name,CPU',
+  'node build.js 2>&1',
+  'python -m pytest',
+  'pytest -q; tsc --noEmit',
+  'echo hi > $null',
+  'ls $env:TEMP\\a -Filter:*.txt # note',
+  '# note\r\nls',
+  'ls `\n  -Force',
+  'echo \'it\'\'s\' ""',
+  'mkdir out',
+  'New-Item -ItemType Directory -Path out',
+  'cmd /c dir',
+  'cmd /d /c "npm test"',
+  'pwsh -NoProfile -ExecutionPolicy Bypass -Command \'Get-Date\'',
+  'bash -lc \'ls -la\'',
+  'exit 1',
+]
+
+/** Commands on the closed list whose text a POSIX shell would not run as it is, so the tool still asks. */
+export const LISTED_ONLY_FOR_POWERSHELL: readonly string[] = [
+  '[Console]::Out.Write(\'PWSH_OK\')',
+  '& git status',
+  '& \'git\' status',
+  'Get-Content a.txt | Where-Object { $_ -match \'x\' } | Measure-Object',
+  'gci | ? Length -gt 5 | %{ $_.Name }',
+  '$x = Get-Content a.txt; $x.Length; $x[0]',
+  '$ErrorActionPreference = \'Stop\'',
+  '1..5 | % { $_ * 2 }',
+  '(Get-Item a).Length -gt 10kb -and -not $false',
+  'Write-Output "it`"s $x and ""quoted"""',
+  '$PSVersionTable.PSVersion',
+  '$env:PATH -split \';\'',
+]

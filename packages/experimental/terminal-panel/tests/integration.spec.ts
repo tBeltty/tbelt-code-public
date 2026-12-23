@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { MemorySessionDataService, provideWorkingDirectoryFixture, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { TerminalController } from '@deepseek-ai/dsh-api-terminal-controller'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -23,6 +23,7 @@ describe.skipIf(process.platform === 'win32')('sidebar terminals in a real shell
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx, root)
+      await ctx.plugin(MemorySessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(TerminalSessionService)
@@ -30,20 +31,21 @@ describe.skipIf(process.platform === 'win32')('sidebar terminals in a real shell
       await ctx.plugin(SandboxPolicyService, { mode: 'danger-full-access', workspaceRoot: root })
       const controller = new TerminalController(ctx, {
         shell: { path: '/bin/sh', name: 'sh', args: ['-i'] }, shellCandidates: [], maxTerminals: 8, maxAgentTerminals: 4, maxCols: 500, maxRows: 200,
-        scrollback: 1000, maxBufferedBytes: 2_097_152, maxInputBytes: 65_536, maxCommandOutputChars: 32_768, disposeGraceMs: 1000, unattendedTimeoutMs: 0,
-        activityPollIntervalMs: 30_000, cleanupRetryMs: 60_000,
+        scrollback: 1000, maxBufferedBytes: 2_097_152, maxInputBytes: 65_536, maxCommandOutputChars: 32_768, disposeGraceMs: 1000,
+        unattendedTimeoutMs: 0, activityPollIntervalMs: 30_000, cleanupRetryMs: 60_000,
       })
       ctx.terminals.registerBackend(new PanelTerminalBackend({
         open: (agent, request, signal) => controller.openForAgent(agent, request, signal),
         policy: session => ctx.sandboxPolicy.resolve({ session }),
       }, config))
-      const owner = agentFor(ctx, 'panel-session', { cwd: root })
-      await ctx.agents.register(owner)
+      const owner = await agentFor(ctx, 'panel-session', { cwd: root })
+      await registerTestAgent(ctx, owner)
 
       const opened = await ctx.terminals.spawn(owner, { type: 'shell', name: 'dev server', cwd: root })
       expect(controller.list(owner.id)).toEqual([expect.objectContaining({
         title: 'dev server', cwd: root, origin: 'agent', control: 'agent', sandboxMode: 'danger-full-access', state: 'running',
       })])
+      expect(ctx.terminals.list(owner)).toEqual([expect.objectContaining({ sessionId: opened.sessionId, name: 'dev server', control: 'agent' })])
       const send = (text: string) => ctx.terminals.startSend(owner, opened.sessionId, { text, submit: true }).done
       expect(await send('export KEEP=panel')).toMatchObject({ waitReason: 'stdin_read', sessionStatus: { kind: 'running' } })
       const printed = await send('printf "keep=%s\\n" "$KEEP"')

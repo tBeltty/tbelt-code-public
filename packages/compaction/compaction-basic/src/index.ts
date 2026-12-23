@@ -10,7 +10,7 @@ import { CompactionEngine, ManualCompactionError } from '@deepseek-ai/dsh-compac
 import type { CompactionResult, CompactionTrigger } from '@deepseek-ai/dsh-compaction'
 import type { EpochHeader, Session, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, HarnessError, LlmError } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
@@ -336,9 +336,10 @@ export class BasicCompactionEngine extends CompactionEngine {
     const messageBudgetTokens = info.context.contextWindow - reserved
     const cap = effectiveHeadroomTokens(policy, messageBudgetTokens)
     if (cap <= 0) {
-      throw new Error(
+      throw new HarnessError(
         `compaction-basic: ${target.provider}/${target.model} resolves zero headroom for its `
         + `${messageBudgetTokens}-token message budget; configure maxTokens`,
+        'COMPACTION_INVALID_CONFIG',
       )
     }
     return cap

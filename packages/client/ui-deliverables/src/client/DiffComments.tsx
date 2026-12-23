@@ -1,5 +1,5 @@
 /** Comment editor and saved comments drawn under a diff line. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { Button, IconEditOutlineRegular, IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -32,20 +32,22 @@ export interface DiffCommenting {
 }
 
 /** Textarea with Cancel and Save; Escape cancels and Ctrl/Cmd+Enter saves. */
-function Editor({ initial, onCancel, onSubmit, t }: {
+function Editor({ editor, initial, onCancel, onSubmit, t }: {
+  editor: DiffCommentEditor
   initial: string
   onCancel: () => void
-  onSubmit: (body: string) => void
+  onSubmit: DiffCommenting['onSubmit']
 } & PropsLocale<typeof NS>): ReactNode {
   const [text, setText] = useState(initial)
   const trimmed = text.trim()
+  const save = useCallback(() => { onSubmit(editor, trimmed) }, [onSubmit, editor, trimmed])
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Escape') {
       event.preventDefault()
       onCancel()
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && trimmed !== '') {
       event.preventDefault()
-      onSubmit(trimmed)
+      save()
     }
   }
   return (
@@ -54,7 +56,7 @@ function Editor({ initial, onCancel, onSubmit, t }: {
         placeholder={t('comment.placeholder')} onChange={(event) => { setText(event.target.value) }} onKeyDown={onKeyDown} />
       <div className={css.actions}>
         <Button size="sm" variant="ghost" onClick={onCancel}>{t('comment.cancel')}</Button>
-        <Button size="sm" variant="primary" disabled={trimmed === ''} onClick={() => { onSubmit(trimmed) }}>{t('comment.save')}</Button>
+        <Button size="sm" variant="primary" disabled={trimmed === ''} onClick={save}>{t('comment.save')}</Button>
       </div>
     </div>
   )
@@ -79,12 +81,14 @@ export function LineComments({ commenting, line, ghost, t }: {
   return (
     <div className={css.block} data-diff-comments={hidden ? undefined : line} aria-hidden={hidden || undefined}
       {...(hidden ? { inert: true, 'data-diff-comments-ghost': '' } : {})}>
-      {saved.map(comment => comment.id === editor?.id
-        ? (hidden
-          ? <div key={comment.id} className={css.editor} />
-          : <Editor key={comment.id} initial={comment.body} t={t}
-            onCancel={commenting.onClose} onSubmit={(body) => { commenting.onSubmit(editor, body) }} />)
-        : (
+      {saved.map((comment) => {
+        if (comment.id === editor?.id) {
+          return hidden
+            ? <div key={comment.id} className={css.editor} />
+            : <Editor key={comment.id} editor={editor} initial={comment.body} t={t}
+              onCancel={commenting.onClose} onSubmit={commenting.onSubmit} />
+        }
+        return (
           <div key={comment.id} className={css.item} data-diff-comment={comment.id} data-sent={comment.sentAt === undefined ? undefined : ''}>
             <p className={css.body}>{comment.body}</p>
             {comment.sentAt !== undefined && <span className={css.sent}>{t('comment.sent')}</span>}
@@ -93,10 +97,11 @@ export function LineComments({ commenting, line, ghost, t }: {
             <button type="button" className={css.iconButton} aria-label={t('comment.remove')} title={t('comment.remove')}
               onClick={() => { commenting.onRemove(comment.id) }}><IconTrashOutlineRegular size={14} /></button>
           </div>
-        ))}
+        )
+      })}
       {adding && (hidden
         ? <div className={css.editor} />
-        : <Editor initial="" t={t} onCancel={commenting.onClose} onSubmit={(body) => { commenting.onSubmit(editor, body) }} />)}
+        : <Editor editor={editor} initial="" t={t} onCancel={commenting.onClose} onSubmit={commenting.onSubmit} />)}
     </div>
   )
 }

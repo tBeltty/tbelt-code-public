@@ -1,12 +1,7 @@
 /**
- * Model-facing `job_output`, `job_list`, and `job_kill` tools over
- * `ctx.jobs`. Loading the plugin attaches the controller required by
- * producers. It also delivers completions the model has not already
- * collected to the owning agent: injected into a busy owner's next step, or
- * opening a turn on an idle one under the default `wakeup` delivery, unbounded
- * unless `maxConsecutiveWakes` caps it per owner. A notice carries the job's
- * output and result when it fits `inlineOutputBytes`, and `job_output`
- * withdraws a notice still pending.
+ * Registers job controls and delivers uncollected completions to the owning agent. Reading output
+ * withdraws a pending notice. Only wake idle owners within their configured wake limit.
+ * @see [Completion notices](../README.md#completion-notices)
  * @module @deepseek-ai/dsh-tool-jobs
  */
 
@@ -313,14 +308,6 @@ export function apply(ctx: Context, config: Config): void {
   // Producers may start work only while a controller is attached.
   ctx.jobs.attachController('tool-jobs')
 
-  // Cross-call guidance follows the filesystem sections and precedes product sections.
-  ctx.systemPrompt.section({
-    name: 'tool:jobs',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_JOBS'),
-    text: 'Track every background job id you start. You are notified in-session when a job finishes — do not busy-poll or sleep on one; keep working on independent steps and do not duplicate a running job\'s work. Before giving a final answer, collect every still-relevant job with job_output (set wait: true only when you are genuinely blocked on it), and job_kill jobs that stopped mattering.',
-    retirement: 'The background-job tools are no longer available. Their guidance no longer applies.',
-  })
-
   // Live jobs whose kill the model itself requested through `job_kill`: that
   // tool result is the model's delivery, so the settlement notice would only
   // repeat it. A wait needs no entry here — the registry reports a settlement
@@ -433,6 +420,14 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_output',
+    host: 'independent',
+    // Cross-call guidance follows the filesystem sections and precedes product sections.
+    guidance: {
+      section: 'tool:jobs',
+      order: 'TOOL_JOBS',
+      text: 'Track every background job id you start. You are notified in-session when a job finishes — do not busy-poll or sleep on one; keep working on independent steps and do not duplicate a running job\'s work. Before giving a final answer, collect every still-relevant job with job_output (set wait: true only when you are genuinely blocked on it), and job_kill jobs that stopped mattering.',
+      retirement: 'The background-job tools are no longer available. Their guidance no longer applies.',
+    },
     description: 'Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.',
     // A timed-out wait returns job state rather than a TOOL_TIMEOUT error, so
     // this tool owns its deadline instead of using ToolDefinition.timeoutMs.
@@ -548,6 +543,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_list',
+    host: 'independent',
     description: 'List your background jobs (running and finished) with their ids, kinds, and statuses.',
     parameters: {},
     // Listing reads a status snapshot and consumes no output cursor or completion notice.
@@ -570,6 +566,7 @@ export function apply(ctx: Context, config: Config): void {
 
   ctx.tools.register(defineTool({
     name: 'job_kill',
+    host: 'independent',
     description: 'Request cancellation of a running background job.',
     parameters: {
       job_id: { type: 'string', required: true, description: 'Job id returned by the tool that started the background work.' },

@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-cmdline'
 import { createInProcessTransport } from './carrier.ts'
 import { bootClientTree, installedSources } from './client-tree.ts'
 import type { ClientTree } from './client-tree.ts'
+import { TerminalClientError } from './error.ts'
 import { nodeFiles } from './files.ts'
 import { runTerminal } from './runner.ts'
 import type { TerminalRun } from './runner.ts'
@@ -68,7 +69,7 @@ const API_PATH = '/api'
 export function apply(ctx: Context, config: Config): void {
   const exit = ctx.get('appExit')
   if (exit === undefined) {
-    throw new Error('terminal-client: the launcher must provide ctx.appExit before the tree mounts')
+    throw new TerminalClientError('terminal-client: the launcher must provide ctx.appExit before the tree mounts', 'TERMINAL_CLIENT_SERVICE_UNAVAILABLE')
   }
   const connection = ctx.get('connection') as HostConnectionHandle
   const gateway = ctx.get('typertGateway') as TypertGateway
@@ -82,7 +83,7 @@ export function apply(ctx: Context, config: Config): void {
     const files = nodeFiles(config.imageMaxBytes, config.fileMaxBytes)
     const home = homedir()
     const cwd = resolveTypedPath(config.cwd ?? '', { base: process.cwd(), home })
-    if (!await files.isDirectory(cwd)) throw new Error(t('new.notDirectory', { path: cwd }))
+    if (!await files.isDirectory(cwd)) throw new TerminalClientError(t('new.notDirectory', { path: cwd }), 'TERMINAL_CLIENT_DIRECTORY_NOT_FOUND')
     if (disposed) return
     tree = await bootClientTree(transport, await installedSources())
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- dispose() can run while the client tree boots.

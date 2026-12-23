@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Side question dialog",
+    "description": "Ask a question in the /btw dialog while the agent keeps working, and send the exchange to the main chat if you want it there."
+  }
+}

@@ -64,7 +64,7 @@ The domain plugin's configuration decides which backend serves which domain — 
 | `backend` | required | Default backend name for every domain without an explicit route |
 | `routes` | `{}` | Per-domain overrides: domain name → backend name |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-storage-domain) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Observable behavior and failures
 
@@ -110,10 +110,10 @@ The domain layer is a single implementation, not an abstracted seam: consumers d
 
 Read these pages when the domain layer's view is not enough: the subsystem reference is the authoritative contract, and the Decision Record records the design and deferred work.
 
-- Storage subsystem — the domain contract, backend contract, change events, and generated API.
+- [Storage subsystem](../../../docs/subsystems/storage.md) — the domain contract, backend contract, change events, and generated API.
 - [Storage package map](../README.md) — the family's packages and their repository position.
 - domain KV storage Decision Record — why domains exist, the workspace consumer, and deferred work such as cross-process change push.
-- Workspace subsystem — the first consumer of the domain data form.
+- [Workspace subsystem](../../../docs/subsystems/workspace.md) — the first consumer of the domain data form.
 
 -----
 
@@ -143,7 +143,7 @@ These limits define when the domain layer is a poor fit or needs special operati
 
 - **Single-process change visibility** — `domain/changed` is an in-process event; a second host process or a reconnecting GUI observes no changes until the cross-process revision pattern lands (Decision Record).
 - **No cross-table transactions, secondary indexes, or multi-segment keys** — each write targets one table or the global slot; these extensions are deferred in the Decision Record's out-of-scope list.
-- **No incompatible-value migration runner** — `compatibleVersions` admits older data for the current decoder; consumers convert values when rewriting selected records. A current stamp can still contain historical rows. See domain versioning for backend differences, upgrades, downgrade refusal, and retiring old readers.
+- **No incompatible-value migration runner** — `compatibleVersions` admits older data for the current decoder; consumers convert values when rewriting selected records. A current stamp can still contain historical rows. See [domain versioning](../../../docs/subsystems/storage.md#domain-versioning) for backend differences, upgrades, downgrade refusal, and retiring old readers.
 
 <a id="dev-note"></a>
 ### Dev Note

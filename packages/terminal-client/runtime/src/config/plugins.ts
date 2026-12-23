@@ -10,6 +10,11 @@ import type { BundlePort, ChangeResultPort, RemotePort } from '../ports.ts'
 import { confirm, remoteValue } from './ui.ts'
 import type { FlowUi } from './ui.ts'
 
+function failureReason({ application, error }: ChangeResultPort): string {
+  if (error === undefined) return application
+  return error.diagnostic === undefined ? error.code : `${error.code}: ${error.diagnostic}`
+}
+
 /** Say how a change ended. */
 function report(ui: FlowUi, result: ChangeResultPort, done: string): void {
   for (const warning of result.warnings ?? []) ui.info(warning)
@@ -17,8 +22,7 @@ function report(ui: FlowUi, result: ChangeResultPort, done: string): void {
     ui.info(result.application === 'applied' ? done : t('plugins.restart', { target: result.target }))
     return
   }
-  const reason = result.error === undefined ? result.application : `${result.error.code}${result.error.diagnostic === undefined ? '' : `: ${result.error.diagnostic}`}`
-  ui.warn(t('plugins.failed', { target: result.target, reason }))
+  ui.warn(t('plugins.failed', { target: result.target, reason: failureReason(result) }))
   const builds = result.pendingBuilds ?? []
   if (builds.length > 0) ui.warn(t('plugins.pendingBuilds', { packages: builds.join(', ') }))
 }
@@ -47,9 +51,8 @@ async function install(remote: RemotePort, ui: FlowUi): Promise<void> {
 
 /** Offer the actions on one bundle. */
 async function actOnBundle(remote: RemotePort, ui: FlowUi, bundle: BundlePort): Promise<void> {
-  const toggle = bundle.readOnlyReason === undefined
-    ? [{ value: 'toggle', label: t(bundle.enabled ? 'plugins.turnOff' : 'plugins.turnOn') }]
-    : []
+  const toggleLabel = t(bundle.enabled ? 'plugins.turnOff' : 'plugins.turnOn')
+  const toggle = bundle.readOnlyReason === undefined ? [{ value: 'toggle', label: toggleLabel }] : []
   const items: PickerItem[] = [...toggle, ...bundle.removable ? [{ value: 'remove', label: t('plugins.remove') }] : []]
   if (items.length === 0) {
     ui.info(t('plugins.readOnly', { name: bundle.name }))

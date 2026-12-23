@@ -101,7 +101,7 @@ interface Stored {
 function harness(overrides: Partial<DeepseekChatImportDependencies> = {}) {
   const stored: Stored[] = []
   const attached: string[] = []
-  const snapshots: string[] = []
+  const cached: string[] = []
   const warnings: string[] = []
   const progress: Array<[number, number]> = []
   let next = 0
@@ -117,7 +117,11 @@ function harness(overrides: Partial<DeepseekChatImportDependencies> = {}) {
         })
       },
     },
-    projectionCache: { coldSnapshot: (header) => { snapshots.push(header.id) } },
+    cacheProjections: (id) => {
+      expect(stored.find(record => record.header.id === id)).toMatchObject({ flushed: true, closed: true })
+      cached.push(id)
+      return Promise.resolve()
+    },
     workspaceRegistered: () => true,
     createId: () => `id-${++next}`,
     warn: (message) => { warnings.push(message) },
@@ -135,7 +139,7 @@ function harness(overrides: Partial<DeepseekChatImportDependencies> = {}) {
   ) => importDeepseekChatExport(deps, {
     archive, workspace: target, limits: { ...LIMITS, ...limits }, onProgress: (done, total) => { progress.push([done, total]) },
   }, signal)
-  return { deps, run, workspace, stored, attached, snapshots, warnings, progress }
+  return { run, workspace, stored, attached, cached, warnings, progress }
 }
 
 const titleOf = (record: Stored | undefined): unknown => {
@@ -145,7 +149,7 @@ const titleOf = (record: Stored | undefined): unknown => {
 
 describe('importDeepseekChatExport', () => {
   it('imports the conversations the index selects in update order and reports progress', async () => {
-    const { run, stored, attached, snapshots, warnings, progress } = harness()
+    const { run, stored, attached, cached, warnings, progress } = harness()
     const result = await run(zip(exportEntries([
       chat('oldest', 1_000), chat('newest', 9_000), chat('middle', 5_000), chat('tie-b', 3_000), chat('tie-a', 3_000),
     ])), { maxSessions: 4 })
@@ -160,7 +164,7 @@ describe('importDeepseekChatExport', () => {
     })
     expect(progress).toEqual([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]])
     expect(attached).toEqual(ids)
-    expect(snapshots).toEqual(ids)
+    expect(cached).toEqual(ids)
     expect(warnings).toEqual([])
     for (const record of stored) {
       expect(record.header).toEqual({
@@ -371,14 +375,18 @@ describe('importDeepseekChatExport', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
-  it('writes without a projection cache and normalizes titles', async () => {
-    const { deps, stored, workspace } = harness()
-    const { projectionCache: _omitted, ...withoutCache } = deps
-    await importDeepseekChatExport(withoutCache, {
-      archive: zip(exportEntries([chat('untitled', 1_000, null), chat('long', 2_000, `Line one\nline two ${'x'.repeat(100)}`)])),
-      workspace: workspace(), limits: { ...LIMITS, maxTitleBytes: 20 }, onProgress: () => {},
-    }, new AbortController().signal)
+  it('normalizes titles', async () => {
+    const { run, stored } = harness()
+    const untitled = chat('untitled', 1_000, null)
+    await run(zip(exportEntries([untitled, chat('long', 2_000, `Line one\nline two ${'x'.repeat(100)}`)])), { maxTitleBytes: 20 })
     expect(stored.map(titleOf)).toEqual([undefined, 'Line one line two xx'])
+  })
+
+  it('keeps a stored conversation and warns when its list title cannot be cached', async () => {
+    const { run, attached, warnings } = harness({ cacheProjections: () => Promise.reject(new Error('disk full')) })
+    expect(await run(zip(exportEntries([chat('only', 1_000)])))).toMatchObject({ skipped: [], conversationCount: 1 })
+    expect(attached).toHaveLength(1)
+    expect(warnings).toEqual([`deepseek-chat-import: Session ${attached[0]} shows no title until it is opened: disk full`])
   })
 
   it('rejects archives it cannot import before writing anything', async () => {

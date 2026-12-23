@@ -10,6 +10,7 @@ import type { ToolResultNode, StartedToolCall } from '@deepseek-ai/dsh-presentat
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { t } from './copy.ts'
 import type { Style } from './ansi.ts'
+import { spendLimitText } from './budget.ts'
 import { changedSummaryLine, DeliverablesTracker, presentedLines } from './deliverables.ts'
 import { stripAnsi } from './ansi.ts'
 import { renderImage } from './images.ts'
@@ -262,7 +263,9 @@ export class TranscriptRenderer {
     if (isWorkflowEvent(record.type)) {
       const lines = this.#workflows.lines(style, record.type, record.data)
       this.#lastCall = undefined
-      return lines.length === 0 ? '' : this.#close() + (record.type === 'tool-workflow/run-start' ? this.#gap() : '') + lines.join('\n') + '\n'
+      if (lines.length === 0) return ''
+      const gap = record.type === 'tool-workflow/run-start' ? this.#gap() : ''
+      return this.#close() + gap + lines.join('\n') + '\n'
     }
     const presented = this.#deliverables.observe(event)
     if (presented.length > 0) {
@@ -292,8 +295,9 @@ export class TranscriptRenderer {
     const failed = textField(record.data, 'kind') === 'error'
     const text = sanitizeOutput(textField(record.data, 'text') ?? '').trimEnd()
     const head = style.dim(sanitizeOutput(line))
+    const emptyBody = failed ? style.red(t('command.failed')) : style.dim(t('command.done'))
     const body = text === ''
-      ? (failed ? style.red(t('command.failed')) : style.dim(t('command.done')))
+      ? emptyBody
       : text.split('\n').map(row => (failed ? style.red(`  ${row}`) : `  ${row}`)).join('\n')
     this.#lastCall = undefined
     return `${this.#close()}${this.#gap()}${head}\n${body}\n`
@@ -313,7 +317,10 @@ export class TranscriptRenderer {
       case 'aborted': return style.dim(t('turn.interrupted')) + '\n'
       case 'blocked': return style.yellow(t('turn.blocked')) + '\n'
       case 'max-tokens': return style.yellow(t('turn.maxTokens')) + '\n'
-      case 'error': return style.red(t('turn.error', { message: sanitizeOutput(reason.error.message) })) + '\n'
+      case 'error': {
+        const { message, spendLimits } = reason.error
+        return style.red(t('turn.error', { message: spendLimits === undefined ? sanitizeOutput(message) : spendLimitText(spendLimits) })) + '\n'
+      }
       default: return ''
     }
   }

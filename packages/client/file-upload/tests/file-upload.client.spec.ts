@@ -1,4 +1,5 @@
 import { Context } from '@deepseek-ai/cordis'
+import { MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../src/client/index.ts'
@@ -423,6 +424,16 @@ describe('Session-addressed file upload', () => {
         signal,
       }),
     )
+    await fiber.dispose()
+  })
+
+  it('asks the Host for new receipts of a refused message', async () => {
+    const { ctx, fiber, service } = await scopedService()
+    const value = { files: [{ receiptId: 'receipt-2', file: { attachmentId: 'file-1', name: 'plan.pdf', bytes: 4 } }] }
+    const restage = vi.fn(() => Promise.resolve({ ok: true, value }))
+    Object.assign(ctx.remote.fileUploads, { restage })
+    await expect(service.restage(SESSION_ID, MessageId('refused'))).resolves.toEqual({ ok: true, value })
+    expect(restage).toHaveBeenCalledWith(SESSION_ID, { messageId: 'refused' })
     await fiber.dispose()
   })
 

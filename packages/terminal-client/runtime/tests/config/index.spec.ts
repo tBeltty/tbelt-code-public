@@ -15,7 +15,7 @@ describe('runConfigScreen', () => {
       ['agents', remote.agentPresets.list as ReturnType<typeof vi.fn>],
       ['permissions', remote.permissionPresets.catalog as ReturnType<typeof vi.fn>],
       ['language', remote.settings.describe as ReturnType<typeof vi.fn>],
-      ['default-model', remote.session.modelCatalog as ReturnType<typeof vi.fn>],
+      ['default-model', remote.models.catalog as ReturnType<typeof vi.fn>],
     ]
     for (const [screen, read] of reads) {
       read.mockClear()

@@ -115,10 +115,10 @@ describe('chooseSession', () => {
   })
 
   it('reports no match, an empty id and ambiguity', () => {
-    expect(chooseSession({ resume: 'zz', continueLatest: false, cwd: '/work' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('No session matches') })
+    expect(chooseSession({ resume: 'zz', continueLatest: false, cwd: '/work' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('No session matches') as string })
     expect(chooseSession({ resume: 'cccc', continueLatest: false, cwd: '/work' }, catalog)).toMatchObject({ kind: 'error' })
-    expect(chooseSession({ resume: '', continueLatest: false, cwd: '/work' }, [row('a')])).toMatchObject({ kind: 'error', message: expect.stringContaining('No session matches') })
-    expect(chooseSession({ resume: 'a', continueLatest: false, cwd: '/work' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('aaaa1111, aaaa2222') })
+    expect(chooseSession({ resume: '', continueLatest: false, cwd: '/work' }, [row('a')])).toMatchObject({ kind: 'error', message: expect.stringContaining('No session matches') as string })
+    expect(chooseSession({ resume: 'a', continueLatest: false, cwd: '/work' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('aaaa1111, aaaa2222') as string })
   })
 
   it('matches the part of a session-prefixed id that the banner shows', () => {
@@ -131,6 +131,6 @@ describe('chooseSession', () => {
   it('continues the latest non-blank session of the directory', () => {
     expect(chooseSession({ continueLatest: true, cwd: '/work' }, catalog)).toEqual({ kind: 'resume', sessionId: 'bbbb1111' })
     expect(chooseSession({ continueLatest: true, cwd: '/work' }, [row('x', { updatedAt: 9 }), row('y', { updatedAt: 3 })])).toEqual({ kind: 'resume', sessionId: 'x' })
-    expect(chooseSession({ continueLatest: true, cwd: '/empty' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('/empty') })
+    expect(chooseSession({ continueLatest: true, cwd: '/empty' }, catalog)).toMatchObject({ kind: 'error', message: expect.stringContaining('/empty') as string })
   })
 })

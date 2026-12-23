@@ -7,10 +7,37 @@ import { basename, isAbsolute, join } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { load } from 'js-yaml'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { AgentFileEntry, AgentFileStore, PresetAgentRoute, PresetDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
-import { RULE_OUTCOMES, validateRuleTable, type PermissionRule, type RuleOutcome } from '@deepseek-ai/dsh-permission-rules'
+import { RULE_OUTCOMES, validateRuleTable, type PermissionRule, type RuleOutcome } from '@deepseek-ai/dsh-permission-rules/schema'
 import type {} from '@deepseek-ai/dsh-permission-rules'
+
+/** Machine-routable agent file failures. */
+export type AgentFileErrorCode =
+  /** The preset id is not lowercase letters, digits and hyphens. */
+  | 'AGENT_FILE_INVALID_ID'
+  /** The front matter holds an unknown key or a value of the wrong kind. */
+  | 'AGENT_FILE_INVALID_CONTENT'
+  /** The preset the file extends is not named or not declared. */
+  | 'AGENT_FILE_BASE_UNAVAILABLE'
+  /** A configured agent directory is not an absolute path. */
+  | 'AGENT_FILE_INVALID_DIRECTORY'
+
+/** Typed agent file failure; `code` is one {@link AgentFileErrorCode}. */
+export class AgentFileError extends HarnessError {
+  override readonly code: AgentFileErrorCode
+
+  /**
+   * @param message Rejected value and the accepted form.
+   * @param code Failure class.
+   */
+  constructor(message: string, code: AgentFileErrorCode) {
+    super(message, code)
+    this.name = 'AgentFileError'
+    this.code = code
+  }
+}
 
 /** Cordis module name of the persona row whose prefix a file body replaces. */
 const PERSONA_MODULE = '@deepseek-ai/dsh-persona'
@@ -69,7 +96,7 @@ function isMap(value: unknown): value is Record<string, unknown> {
 
 function outcomeOf(value: unknown, at: string): RuleOutcome {
   if (typeof value === 'string' && (RULE_OUTCOMES as readonly string[]).includes(value)) return value as RuleOutcome
-  throw new Error(`${at} must be one of ${RULE_OUTCOMES.join(', ')}`)
+  throw new AgentFileError(`${at} must be one of ${RULE_OUTCOMES.join(', ')}`, 'AGENT_FILE_INVALID_CONTENT')
 }
 
 /**
@@ -82,7 +109,7 @@ function outcomeOf(value: unknown, at: string): RuleOutcome {
  * @throws When an entry is malformed or a pattern is invalid.
  */
 function permissionRules(id: string, permission: unknown): PermissionRule[] {
-  if (!isMap(permission)) throw new Error('permission must be a map of tool names')
+  if (!isMap(permission)) throw new AgentFileError('permission must be a map of tool names', 'AGENT_FILE_INVALID_CONTENT')
   const entries: { tool: string; pattern?: string; outcome: RuleOutcome }[] = []
   for (const [tool, value] of Object.entries(permission)) {
     if (!isMap(value)) {
@@ -112,7 +139,7 @@ function optionalString(
 ): string | undefined {
   const value = front[key]
   if (value === undefined) return undefined
-  if (typeof value !== 'string' || value.trim() === '') throw new Error(`${key} must be a non-empty string`)
+  if (typeof value !== 'string' || value.trim() === '') throw new AgentFileError(`${key} must be a non-empty string`, 'AGENT_FILE_INVALID_CONTENT')
   return value
 }
 
@@ -125,10 +152,10 @@ function optionalString(
 function skillsOf(front: Record<string, unknown>): string[] | undefined {
   const value = front.skills
   if (value === undefined) return undefined
-  if (!Array.isArray(value)) throw new Error('skills must be a list of skill names')
+  if (!Array.isArray(value)) throw new AgentFileError('skills must be a list of skill names', 'AGENT_FILE_INVALID_CONTENT')
   const names: string[] = []
   for (const name of value) {
-    if (typeof name !== 'string' || !SKILL_NAME.test(name)) throw new Error(`skills entry "${String(name)}" is not a skill name`)
+    if (typeof name !== 'string' || !SKILL_NAME.test(name)) throw new AgentFileError(`skills entry "${String(name)}" is not a skill name`, 'AGENT_FILE_INVALID_CONTENT')
     names.push(name)
   }
   return names
@@ -146,10 +173,10 @@ function routeOf(front: Record<string, unknown>): PresetAgentRoute | undefined {
   const model = optionalString(front, 'model')
   const effort = optionalString(front, 'reasoning_effort')
   if (provider === undefined && model === undefined) {
-    if (effort !== undefined) throw new Error('reasoning_effort requires provider and model')
+    if (effort !== undefined) throw new AgentFileError('reasoning_effort requires provider and model', 'AGENT_FILE_INVALID_CONTENT')
     return undefined
   }
-  if (provider === undefined || model === undefined) throw new Error('provider and model must be set together')
+  if (provider === undefined || model === undefined) throw new AgentFileError('provider and model must be set together', 'AGENT_FILE_INVALID_CONTENT')
   return { provider, model, ...effort === undefined ? {} : { reasoningEffort: effort } }
 }
 
@@ -161,16 +188,16 @@ function routeOf(front: Record<string, unknown>): PresetAgentRoute | undefined {
  * @throws When the id, front matter keys or values are invalid.
  */
 export function parseAgentFile(id: string, text: string): AgentFile {
-  if (!AGENT_ID.test(id)) throw new Error(`"${id}" is not a valid agent id (lowercase letters, digits and hyphens)`)
+  if (!AGENT_ID.test(id)) throw new AgentFileError(`"${id}" is not a valid agent id (lowercase letters, digits and hyphens)`, 'AGENT_FILE_INVALID_ID')
   const source = text.replace(/\r\n/g, '\n')
   const match = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/.exec(source)
   const frontText = match === null ? undefined : match[1]
   const prompt = (match === null ? source : source.slice(match[0].length)).trim()
   const parsed = frontText === undefined ? {} : load(frontText) ?? {}
-  if (!isMap(parsed)) throw new Error('front matter must be a YAML map')
+  if (!isMap(parsed)) throw new AgentFileError('front matter must be a YAML map', 'AGENT_FILE_INVALID_CONTENT')
   for (const key of Object.keys(parsed)) {
     if (!(FRONT_MATTER_KEYS as readonly string[]).includes(key)) {
-      throw new Error(`unknown front matter key "${key}" (accepted: ${FRONT_MATTER_KEYS.join(', ')})`)
+      throw new AgentFileError(`unknown front matter key "${key}" (accepted: ${FRONT_MATTER_KEYS.join(', ')})`, 'AGENT_FILE_INVALID_CONTENT')
     }
   }
   const name = optionalString(parsed, 'name')
@@ -179,7 +206,7 @@ export function parseAgentFile(id: string, text: string): AgentFile {
   const route = routeOf(parsed)
   const skills = skillsOf(parsed)
   const order = parsed.order
-  if (order !== undefined && typeof order !== 'number') throw new Error('order must be a number')
+  if (order !== undefined && typeof order !== 'number') throw new AgentFileError('order must be a number', 'AGENT_FILE_INVALID_CONTENT')
   const rules = parsed.permission === undefined ? [] : permissionRules(id, parsed.permission)
   return {
     id,
@@ -243,7 +270,7 @@ export default class AgentPresetMarkdown {
 
   async* [Service.init]() {
     for (const dir of this.config.dirs) {
-      if (!isAbsolute(dir)) throw new Error(`agent-preset-markdown: dirs entry "${dir}" must be an absolute path`)
+      if (!isAbsolute(dir)) throw new AgentFileError(`agent-preset-markdown: dirs entry "${dir}" must be an absolute path`, 'AGENT_FILE_INVALID_DIRECTORY')
     }
     await this.reconcile()
     // The first directory is the one the editor writes to; the others are read only.
@@ -334,9 +361,9 @@ export default class AgentPresetMarkdown {
     try {
       const parsed = parseAgentFile(basename(path, '.md'), text)
       const baseId = parsed.extends ?? this.config.extends
-      if (baseId === undefined) throw new Error('names no base preset (set "extends" in the file or in the plugin config)')
+      if (baseId === undefined) throw new AgentFileError('names no base preset (set "extends" in the file or in the plugin config)', 'AGENT_FILE_BASE_UNAVAILABLE')
       const base = this.ctx.agentPresets.definitionOf(baseId)
-      if (base === undefined) throw new Error(`base preset "${baseId}" is not declared before this plugin`)
+      if (base === undefined) throw new AgentFileError(`base preset "${baseId}" is not declared before this plugin`, 'AGENT_FILE_BASE_UNAVAILABLE')
       const unregister = await this.ctx.agentPresets.register(composeAgent(parsed, base))
       const uncontribute = parsed.rules.length > 0 ? this.ctx.permissionRules.contribute(parsed.rules) : undefined
       this.attempts.set(path, {
@@ -384,7 +411,7 @@ export default class AgentPresetMarkdown {
  * @throws When the id is not an agent id.
  */
 function agentFilePath(dir: string, id: string): string {
-  if (!AGENT_ID.test(id)) throw new Error(`"${id}" is not a valid agent id (lowercase letters, digits and hyphens)`)
+  if (!AGENT_ID.test(id)) throw new AgentFileError(`"${id}" is not a valid agent id (lowercase letters, digits and hyphens)`, 'AGENT_FILE_INVALID_ID')
   return join(dir, `${id}.md`)
 }
 

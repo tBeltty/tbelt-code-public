@@ -23,7 +23,7 @@ Let an Agent in a Web profile send a message to another ordinary Session, includ
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the disabled `tool-session-control` row of the `@deepseek-ai/dsh-web-app` bundle with a profile patch; the user guide shows the patch and how to inspect the composed row.
+Enable the disabled `tool-session-control` row of the `@deepseek-ai/dsh-web-app` bundle with a profile patch; the [user guide](../../../docs/user/session-control.md) shows the patch and how to inspect the composed row.
 
 ### When to choose it
 
@@ -76,7 +76,7 @@ The tool takes the sender from the runtime's calling Agent, so the model cannot 
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Send a message to another Session — enable the tool in a Web profile.
+- [Send a message to another Session](../../../docs/user/session-control.md) — enable the tool in a Web profile.
 - [API Session Controller](../../api/session-controller/README.md) — Session activation, restoration, and ownership.
 - [Subagent control](../../subagent/tool-subagent-control/README.md) — `send_message` within a subagent tree.
 - [Tools](../../core/tools/README.md) — invocation, cancellation, and result recording.
@@ -90,7 +90,7 @@ The tool takes the sender from the runtime's calling Agent, so the model cannot 
 
 #### What the model sees
 
-The tool catalog defines the exact schema. The description instructs the model: "Use this tool only when the user explicitly asks you to send a message to another session." The schema exposes neither sender identity nor permission overrides. A successful call returns one JSON text block, `{"message_id":"..."}`, that confirms inbox insertion, not completion or a reply. Target cancellation or disposal can leave the message unprocessed. A rejected call returns `Error: <message>`; a subagent target reads `session "<id>" is not available to session_send_message`.
+The [tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-session-control) defines the exact schema. The description instructs the model: "Use this tool only when the user explicitly asks you to send a message to another session." The schema exposes neither sender identity nor permission overrides. A successful call returns one JSON text block, `{"message_id":"..."}`, that confirms inbox insertion, not completion or a reply. Target cancellation or disposal can leave the message unprocessed. A rejected call returns `Error: <message>`; a subagent target reads `session "<id>" is not available to session_send_message`.
 
 #### Token effect
 

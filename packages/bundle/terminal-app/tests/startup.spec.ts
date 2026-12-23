@@ -13,7 +13,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import { internals, provideCmdline } from '@deepseek-ai/dsh-cmdline'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as hooksClaudeCode from '@deepseek-ai/dsh-hooks-claude-code'
-import { apply, Config, TERMINAL_STARTUP_SERVICE, type TerminalStartupValues } from '../src/index.ts'
+import { apply, Config, type TerminalStartupValues } from '../src/index.ts'
 
 /** What one fixture boot observed. */
 interface Observed {
@@ -32,6 +32,7 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   internals.stdout = process.stdout
   internals.stderr = process.stderr
+  vi.doUnmock('@deepseek-ai/dsh-hooks-claude-code')
   vi.unstubAllEnvs()
 })
 
@@ -59,7 +60,7 @@ export const apply = (ctx, config) => globalThis.__terminalStartupApply(ctx, con
   writeFileSync(join(dir, 'cordis.yml'), [
     '- id: reader',
     `  name: ${pathToFileURL(join(dir, 'reader.mjs')).href}`,
-    `  inject: [${TERMINAL_STARTUP_SERVICE}]`,
+    '  inject: [terminalStartup]',
     '  config:',
     '    resume: !!js ctx.terminalStartup.resume',
     '    continueLatest: !!js ctx.terminalStartup.continueLatest',
@@ -87,7 +88,7 @@ export const apply = (ctx, config) => globalThis.__terminalStartupApply(ctx, con
   await ctx.loader.await()
   disposers.push(async () => { await ctx.fiber.dispose() })
   observed.bridgeMounted = ctx.registry.has(hooksClaudeCode)
-  return { values: ctx.get(TERMINAL_STARTUP_SERVICE) as TerminalStartupValues | undefined, observed }
+  return { values: ctx.get('terminalStartup') as TerminalStartupValues | undefined, observed }
 }
 
 describe('terminal command-line provider', () => {
@@ -194,6 +195,40 @@ describe('terminal command-line provider', () => {
       vi.stubEnv('HOME', empty)
       vi.stubEnv('USERPROFILE', empty)
       expect((await bootProvider([])).observed.bridgeMounted).toBe(false)
+    })
+
+    const started = { resume: undefined, continueLatest: false, cwd: undefined }
+
+    it('starts the terminal when the bridge cannot be loaded', async () => {
+      orcaPane()
+      vi.doMock('@deepseek-ai/dsh-hooks-claude-code', () => { throw new Error('the bridge is missing') })
+      const { values, observed } = await bootProvider([])
+      expect(values).toEqual(started)
+      expect(observed.readerConfig).toEqual({ continueLatest: false })
+      expect(observed.bridgeMounted).toBe(false)
+      expect(observed.exits).toEqual([])
+    })
+
+    it('starts the terminal when the bridge fails to activate', async () => {
+      orcaPane()
+      const activate = vi.fn(() => { throw new Error('the bridge failed') })
+      vi.doMock('@deepseek-ai/dsh-hooks-claude-code', () => ({
+        name: 'hooks-claude-code', inject: [], Config: undefined, default: undefined, apply: activate,
+      }))
+      const { values, observed } = await bootProvider([])
+      expect(activate).toHaveBeenCalledOnce()
+      expect(values).toEqual(started)
+      expect(observed.readerConfig).toEqual({ continueLatest: false })
+      expect(observed.exits).toEqual([])
+    })
+
+    it('never loads the bridge outside Orca', async () => {
+      const load = vi.fn(() => { throw new Error('the bridge must not load') })
+      vi.stubEnv('ORCA_PANE_KEY', '')
+      vi.doMock('@deepseek-ai/dsh-hooks-claude-code', load)
+      const { values } = await bootProvider([])
+      expect(values).toEqual(started)
+      expect(load).not.toHaveBeenCalled()
     })
 
     it('rejects an unknown setting value', () => {

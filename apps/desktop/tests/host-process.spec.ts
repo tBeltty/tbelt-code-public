@@ -167,7 +167,9 @@ ${HTTP_HOST}`)
 
   it('correlates quit inspections with task requests and fails an unanswered one at its own deadline', async () => {
     const host = hostProcess(projectWithHost())
-    await expect(host.inspectQuit()).rejects.toThrow('desktop quit: Host is unavailable')
+    await expect(host.inspectQuit()).rejects.toMatchObject({
+      code: 'DESKTOP_HOST_UNAVAILABLE', message: 'desktop quit: Host is unavailable',
+    })
     await host.start()
     // Request ids 1 and 2: the fixture answers by id parity, so both control kinds share one id space.
     expect(await Promise.all([host.inspectQuit(), host.updateTasks('inspect')]))

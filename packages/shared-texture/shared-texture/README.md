@@ -62,7 +62,7 @@ The plugin accepts no configuration.
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Shared textures subsystem — generated Host Cordis API reference and lifecycle rules.
+- [Shared textures subsystem](../../../docs/subsystems/shared-texture.md) — generated Host Cordis API reference and lifecycle rules.
 - [Desktop application](../../../apps/desktop/README.md) — Electron main/preload transport and native hop/ingress addons.
 
 -----

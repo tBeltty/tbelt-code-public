@@ -531,6 +531,13 @@ describe('LlmRuntime', () => {
     })
   })
 
+  it('keeps the spending limits a refusal names', () => {
+    const spendLimits = [{ scope: 'month', spentUsd: 20.1, limitUsd: 20 }] as const
+    expect(new LlmError('limit reached', 'SPEND_LIMIT', { spendLimits }).failure).toEqual({
+      message: 'limit reached', code: 'SPEND_LIMIT', spendLimits,
+    })
+  })
+
   it('normalizes arbitrary adapter rejections without throwing them downstream', async () => {
     const adapter = new class extends LlmAdapter {
       stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {

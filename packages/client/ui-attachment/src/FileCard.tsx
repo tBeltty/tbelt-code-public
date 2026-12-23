@@ -44,11 +44,12 @@ export function FileCard({
   onRetry: () => void
 }) {
   const extension = fileExtension(name).toUpperCase().slice(0, 8)
-  const meta = state === 'uploading'
-    ? progress === undefined ? labels.uploading : `${labels.uploading} ${String(Math.round(Math.min(1, Math.max(0, progress)) * 100))}%`
-    : state === 'error'
-      ? labels.failed
-      : [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
+  let meta: string
+  if (state === 'uploading') {
+    meta = progress === undefined ? labels.uploading : `${labels.uploading} ${String(Math.round(Math.min(1, Math.max(0, progress)) * 100))}%`
+  }
+  else if (state === 'error') meta = labels.failed
+  else meta = [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
   const retryable = state === 'error'
   return (
     <div

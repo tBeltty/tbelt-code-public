@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runAgents } from '../../src/config/agents.ts'
-import type { RemotePort } from '../../src/ports.ts'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 const presets = [
   { id: 'build', name: 'Builder', description: 'Writes code', isDefault: true },
@@ -12,7 +11,7 @@ const presets = [
 function rig() {
   const n = fakeNamespaces()
   n.agentPresets.list.mockResolvedValue({ ok: true, value: { presets } })
-  return { n, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, remote: remoteOver(n) }
 }
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 

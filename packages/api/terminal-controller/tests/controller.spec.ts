@@ -679,7 +679,8 @@ describe('command terminals', () => {
   it('refuses a result wait for an interactive terminal', async () => {
     const { controller, agent } = fixture()
     await controller.create(agent, request, signal())
-    await expect(controller.result(agent, id, signal())[Symbol.asyncIterator]().next()).rejects.toThrow('does not run a command')
+    await expect(controller.result(agent, id, signal())[Symbol.asyncIterator]().next())
+      .rejects.toMatchObject({ code: 'TERMINAL_NOT_A_COMMAND', message: 'Terminal does not run a command' })
   })
 })
 
@@ -959,6 +960,37 @@ describe('Agent terminals', () => {
       expect(second.info.control).toBe('agent')
       await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({ details: { limit: 1 } })
     } finally { await stream.return?.() }
+  })
+
+  it('hands a taken-over terminal back to the Agent, which then counts toward the Agent limit again', async () => {
+    const { ctx, controller, agent, subprocess } = fixture({ maxTerminals: 3 })
+    withSandbox(ctx)
+    subprocess.spawnTerminal.mockImplementation(async () => fakeHandle().checked)
+    const first = await controller.openForAgent(agent, agentRequest, signal())
+    const input = inputChannel<TerminalInput>()
+    const stream = attachController(agent, first.id, signal(), input.source)[Symbol.asyncIterator]()
+    await stream.next()
+    try {
+      input.push({ type: 'write', sequence: 1, data: 'ls\r', typed: true })
+      expect((await stream.next()).value).toMatchObject({ type: 'state', info: { control: 'user' } })
+      // The fake provider reports no foreground, so the person has to confirm.
+      expect(await controller.handBack(agent, first.id, false)).toBe('needs-confirmation')
+      expect(await controller.handBack(agent, first.id, true)).toBe('returned')
+      expect(controller.list(agent.id)).toEqual([expect.objectContaining({ id: first.id, origin: 'agent', control: 'agent' })])
+      await first.write('pwd\r')
+      await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({ code: 'terminal/limit-reached', details: { limit: 1 } })
+    } finally { await stream.return?.() }
+  })
+
+  it('lets the Agent give up a terminal without ending it, after which it cannot be handed back', async () => {
+    const { ctx, controller, agent, handle } = fixture()
+    withSandbox(ctx)
+    const terminal = await controller.openForAgent(agent, agentRequest, signal())
+    terminal.release()
+    expect(controller.list(agent.id)).toEqual([expect.objectContaining({ id: terminal.id, control: 'user', agentReleased: true })])
+    expect(await controller.handBack(agent, terminal.id, true)).toBe('unavailable')
+    expect(handle.terminate).not.toHaveBeenCalled()
+    expect(() => controller.handBack(agent, 'missing' as WebTerminalId, true)).toThrow('no longer exists')
   })
 
   it('applies the Session limit to agent terminals', async () => {

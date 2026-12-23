@@ -478,7 +478,21 @@ export async function packageTarget(
     })
   }
   await execute(['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
-  await execute(['run', 'release:pack', '--family', 'dsh', '--out', buildPaths.packedDsh, ...packArguments], buildEnv, REPOSITORY_ROOT)
+  if (target.platform === 'win32') {
+    await packagingStep(run?.directory, 'windows:cua-helper', async () => {
+      const provider = 'packages/computer-use/cua-windows'
+      const output = join(REPOSITORY_ROOT, provider, 'native/bin', `win-${target.arch}`)
+      try {
+        rmSync(output, { recursive: true, force: true })
+      } catch (cause) {
+        throw new Error(`desktop package: cannot clear ${output}; stop any running dsh-cua-windows.exe and retry`, { cause })
+      }
+      await execute(['--dir', provider, 'run', `build:native:${target.arch}`], buildEnv, REPOSITORY_ROOT)
+    })
+  }
+  // The app runtime does not need the published dsh documentation, which only a private checkout can stage.
+  await execute(['run', 'release:pack', '--family', 'dsh', '--out', buildPaths.packedDsh, '--allow-missing-dsh-docs', ...packArguments],
+    buildEnv, REPOSITORY_ROOT)
   await execute([
     '--dir',
     'apps/desktop-host',
@@ -526,7 +540,9 @@ export async function packageTarget(
     await signedStage('artifacts', () => execute(desktopElectronBuilderArguments(target, invocation.directory), electronBuilderEnv))
     // An unsigned release writes to the release artifacts directory like a signed one.
     const localUnsigned = invocation.unsigned && !invocation.unsignedRelease
-    const smokeArguments = localUnsigned ? ['--unsigned'] : invocation.unsignedRelease ? ['--unsigned-release'] : []
+    const smokeArguments: string[] = []
+    if (localUnsigned) smokeArguments.push('--unsigned')
+    else if (invocation.unsignedRelease) smokeArguments.push('--unsigned-release')
     await execute(['exec', 'tsx', 'scripts/smoke-packaged-runtime.ts', ...smokeArguments], targetEnv)
   }
   if (!invocation.directory && writesReleaseRecord) writeReleaseRecord(target, electronBuilderEnv, buildPaths.artifacts)

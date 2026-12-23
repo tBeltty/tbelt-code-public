@@ -88,7 +88,7 @@ The panels (`/queue` to `/commands` above) run like the configuration screens, i
 
 A screen reads and writes through the Remote methods the GUI settings pages call, so it shows the same providers, keys and values and refuses what the GUI refuses. Lists that tick several items (the models of a provider) take Enter to tick and the first row to continue. Questions that take a key hide what you type, check the key with the provider (`llm.discoverModels` with `live`, or `web.checkSearchKey`) before anything is stored, and never print it. A new provider is written in the order profile, then key, so a refused profile leaves no orphan key; the first model of a provider added while no model could run becomes the default for new sessions. `/providers` adds a local or custom server (Ollama, LM Studio or any compatible address) from the same templates as the GUI, and a provider can be set up with a typed model list when its server lists none. `/language` writes `locale.preference`, the setting the GUI language selector writes, and switches the wording at once. Without a saved language the terminal reads `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` and `LANG`. Only one screen is open at a time.
 
-`/attach` reads a PNG, JPEG, WebP or GIF by its first bytes, never by its extension, and sends it as an image part of the next message, after the text. Any other regular file is uploaded to the Host through the service the GUI uses and goes as a file part. A message the Host refuses keeps its attachments for the next try. Images in the conversation draw inline when the terminal speaks Kitty graphics (PNG only) or the iTerm2 protocol (every format, including WezTerm); elsewhere, and inside tmux or screen, they show as a line such as `[image shot.png · 800×600 · 24 KB]`. History of a reopened session shows markers only, so resuming a long session does not fetch every image.
+`/attach` reads a PNG, JPEG, WebP or GIF by its first bytes, never by its extension, and sends it as an image part of the next message, after the text. Any other regular file is uploaded to the Host through the service the GUI uses and goes as a file part. A message the Host refuses keeps its attachments for the next try. A message stopped after it was accepted, such as by a spending limit, comes back to the composer with its attachments and is sent only when you send it, unless another client of the session sent it; text you were writing stays first, with the message after an empty line, and a `/` command line is left alone until you run or clear it. Images in the conversation draw inline when the terminal speaks Kitty graphics (PNG only) or the iTerm2 protocol (every format, including WezTerm); elsewhere, and inside tmux or screen, they show as a line such as `[image shot.png · 800×600 · 24 KB]`. History of a reopened session shows markers only, so resuming a long session does not fetch every image.
 
 The window title shows what the session is doing, so a tab strip or a host such as Orca can tell a working session from a resting one: `✦ <title>` at rest, a braille spinner frame while a turn runs, `! <title>` while a permission question waits. The title is the session name, or the directory name before the session has one, and it is handed back to the terminal when the session closes. In a pane with `ORCA_PANE_KEY` set, the whale emoji follows the prefix (`✦ 🐋 <title>`), the marker Orca reads to identify a `dsh` pane; elsewhere no marker is written.
 
@@ -105,7 +105,7 @@ A tool that needs permission asks in plain words and shows the technical detail 
 | `title` | `auto` | `auto` keeps the window title in step with the session, `off` never writes it |
 | `titleFrameMs` | `500` | Time between spinner frames in the title while a turn runs; at least 100 |
 
-The generated configuration catalog is the exhaustive source for every accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-terminal-client) is the exhaustive source for every accepted field.
 
 -----
 
@@ -130,6 +130,7 @@ The browser and terminal clients share every Client plugin of the data tier. The
 | [`src/index.ts`](src/index.ts) | The `terminal-client` plugin: connects the carrier, boots the tree, starts the runner, stops both on disposal |
 | [`src/runner.ts`](src/runner.ts) | Session choice, raw mode, bracketed paste, resize, restore on exit |
 | [`src/terminal-session.ts`](src/terminal-session.ts) | One conversation: input, composer, pickers, questions, commands, images, cancel, permission prompts |
+| [`src/returned-messages.ts`](src/returned-messages.ts) | Reading refused messages and their attachments for the composer |
 | [`src/host-title.ts`](src/host-title.ts) | The window title writer: writes on change, animates the spinner while a turn runs, hands the title back on release |
 | [`src/config/index.ts`](src/config/index.ts) | The configuration screens and their `FlowUi` questions: `providers`, `web-search`, `settings`, `plugins`, `agents`, `permissions`, `language`, `models` |
 | [`src/panels/index.ts`](src/panels/index.ts) | The panels, one module each, and the `runPanel` switch over `PanelName` |
@@ -157,7 +158,7 @@ No invariant companion is published because the plugin owns no relation that two
 - [dsh-terminal-views](../views/README.md) — the pure drawing and input functions this runtime calls.
 - [dsh-terminal-app](../../bundle/terminal-app/README.md) — the profile that mounts this plugin.
 - Terminal client transport note — why the client runs in the Host process.
-- Surface parity manifest — which capabilities the terminal offers.
+- [Surface parity manifest](../../../docs/product/surface-parity-manifest.yml) — which capabilities the terminal offers.
 
 -----
 
@@ -174,7 +175,7 @@ None; typed text and attached files are the only model input and the plugin chan
 
 <a id="known-limitations-and-deferred-work"></a>
 
-These limits tell you what `dsh terminal` does not do yet and what it needs from the build. They are current constraints; the parity manifest lists the later phases.
+These limits tell you what `dsh terminal` does not do yet and what it needs from the build. They are current constraints; the [parity manifest](../../../docs/product/surface-parity-manifest.yml) lists the later phases.
 
 - **Needs the client build** — the client bundles come from `pnpm run build`; an installation without them fails at start and names the missing bundle.
 - **Files attach by path only** — there is no clipboard paste. Sixel and tmux passthrough are not drawn.

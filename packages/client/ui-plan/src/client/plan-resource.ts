@@ -38,7 +38,7 @@ function episodeStart(events: readonly { readonly type: string; readonly data: u
  * @param remote - Existing Session history API.
  * @returns a provider that reads history pages back to the invocation's episode start and yields the invocation with its episode versions.
  */
-export function planResourceProvider(remote: Pick<Context['remote']['session'], 'events' | 'page'>): ResourceProvider<'plan'> {
+export function planResourceProvider(remote: Pick<Context['remote']['session'], 'events'>): ResourceProvider<'plan'> {
   return {
     protocol: 'plan',
     async *open(address, { signal }): AsyncIterable<RemoteResult<LoggedPlan>> {
@@ -51,17 +51,16 @@ export function planResourceProvider(remote: Pick<Context['remote']['session'], 
       }
       const sessionAddress = target.session
       try {
-        // One page fixes the cut the later pages page back from.
         const first = await remote.events({ address: sessionAddress }, signal)
         if (aborted()) return
         if (!first.ok) { yield { ok: false, error: first.error }; return }
         const throughSeq = first.value.cursor
-        let page = { records: first.value.records, hasMore: first.value.hasMore }
+        let page = first.value
         let events = page.records.map(entry => entry.event)
         while (true) {
           const beforeSeq = page.records[0]?.event.seq
           if (!page.hasMore || beforeSeq === undefined || episodeStart(events, target.callId)) break
-          const next = await remote.page({ address: sessionAddress, throughSeq, beforeSeq }, signal)
+          const next = await remote.events({ address: sessionAddress, throughSeq, beforeSeq }, signal)
           if (aborted()) return
           if (!next.ok) { yield next; return }
           page = next.value

@@ -6,7 +6,8 @@
  * @module @deepseek-ai/dsh-web-search-tavily/provider
  */
 
-import { KeyedSearchProvider, requestProviderJson, WebError } from '@deepseek-ai/dsh-web'
+import { WebError } from '@deepseek-ai/dsh-web'
+import { KeyedSearchProvider, requestProviderJson } from '@deepseek-ai/dsh-web/provider'
 import type {
   SearchKeySource,
   WebSearchRequest,

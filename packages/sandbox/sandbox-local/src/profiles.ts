@@ -1,5 +1,6 @@
 /**
- * Internal platform-profile builders for the local sandbox provider.
+ * Internal Landlock and Seatbelt profile builders for the local sandbox
+ * provider; `@deepseek-ai/dsh-util-bwrap` builds the bwrap profile.
  *
  * @module @deepseek-ai/dsh-sandbox-local/profiles
  */
@@ -7,23 +8,6 @@
 import { grantArgs as landlockGrantArgs } from '@deepseek-ai/node-addon-system/landlock-run'
 import { workspaceWritableRoots, writableRoots } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxPolicy } from '@deepseek-ai/dsh-sandbox'
-
-/**
- * Build the bwrap profile arguments for one file-effect policy.
- * @param policy - file-effect policy to express as bwrap mounts.
- * @param appDir - mount directory of a running AppImage (`APPDIR`). When it is under `/tmp`,
- *   `workspace-write` re-binds it read-only after the ephemeral `/tmp` so the app binary stays executable.
- * @returns profile arguments before the trailing separator and command argv.
- */
-export function bwrapProfileArgs(policy: SandboxPolicy, appDir?: string): string[] {
-  const args = ['--ro-bind', '/', '/', '--dev', '/dev', '--unshare-pid', '--proc', '/proc', '--die-with-parent']
-  if (policy.mode === 'workspace-write') {
-    args.push('--tmpfs', '/tmp')
-    if (appDir !== undefined && appDir.startsWith('/tmp/')) args.push('--ro-bind', appDir, appDir)
-    for (const root of workspaceWritableRoots(policy)) args.push('--bind', root, root)
-  }
-  return args
-}
 
 /**
  * Build the Landlock launcher grants for one file-effect policy.

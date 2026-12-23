@@ -49,7 +49,7 @@ Load the web service and the plugin; every field has a default.
 | `duckduckgoMinIntervalMs` | `2000` | Shortest time between two DuckDuckGo requests |
 | `snippetChars` | `400` | Longest snippet kept per source, in characters |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-free) is the exhaustive source for every accepted field and its JSDoc.
 
 ### What a search returns
 
@@ -87,7 +87,7 @@ A rate limit surfaces as `WEB_PROVIDER_QUOTA`; for DuckDuckGo that includes a ch
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Web subsystem — the search request/result vocabulary, selection rules, and error codes.
+- [Web subsystem](../../../docs/subsystems/web.md) — the search request/result vocabulary, selection rules, and error codes.
 - [Web package map](../README.md) — the ten-package family and each role.
 - [dsh-web](../web/README.md) — the web service these providers register into.
 - [dsh-tool-web](../tool-web/README.md) — the model-facing `web_search` tool that renders these sources.

@@ -2,7 +2,8 @@
  * Real profile composition: `/budget` dispatched through the command registry
  * over the spend stack booted by `dsh-app-boot`'s Loader, with only the model
  * adapter scripted. Asserts the user-visible command results, the durable
- * `command/done` record, the profile write, and the refused turn.
+ * `command/done` record, the profile write, the refused turn, and that clearing
+ * the limit runs only the message sent afterwards.
  */
 
 import { readFileSync } from 'node:fs'
@@ -12,7 +13,6 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import { SPEND_LIMIT_CODE } from '@deepseek-ai/dsh-spend-budget'
 import { PricedAdapter } from '../../spend-budget/tests/fixtures/priced-adapter.ts'
 import { createSpendProfile, type SpendProfile } from '../../spend-budget/tests/fixtures/profile.ts'
 import * as commandBudget from '../src/index.ts'
@@ -38,7 +38,7 @@ async function runTurn(agent: Agent): Promise<void> {
   await agent.whenIdle()
 }
 
-it('reports spend, sets both limits, and the session limit refuses the next turn', { timeout: 60_000 }, async () => {
+it('reports spend, sets both limits, and refuses a turn whose message is not sent when /budget off clears the limit', { timeout: 60_000 }, async () => {
   profile = createSpendProfile(`
     - id: spend-budget
       name: cordis:spend-budget
@@ -85,7 +85,8 @@ it('reports spend, sets both limits, and the session limit refuses the next turn
     kind: 'error',
     error: {
       message: 'This session reached its spend limit: $0.45 spent of $0.40. Raise it with /budget <usd> or remove it with /budget off.',
-      code: SPEND_LIMIT_CODE,
+      code: 'SPEND_LIMIT',
+      spendLimits: [{ scope: 'session', spentUsd: expect.closeTo(0.45) as number, limitUsd: 0.4 }],
     },
   })
 

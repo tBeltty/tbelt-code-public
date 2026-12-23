@@ -29,7 +29,6 @@ export const en = {
   'category.other': 'Other',
   'toast.recorded': 'Thanks for your feedback',
   'error.conflict': 'This feedback changed elsewhere; the latest state is shown',
-  'error.load': 'Could not load feedback',
   'error.generic': 'Could not save feedback',
   'error.noteTooLarge': 'The description is too long; shorten it and submit again',
 } satisfies Record<string, string>
@@ -53,7 +52,6 @@ export const es = {
   'category.other': 'Otro',
   'toast.recorded': 'Gracias por tus comentarios',
   'error.conflict': 'Este comentario cambió en otro lugar; se muestra el estado más reciente',
-  'error.load': 'No se pudieron cargar los comentarios',
   'error.generic': 'No se pudieron guardar los comentarios',
   'error.noteTooLarge': 'La descripción es demasiado larga; acórtala y envía de nuevo',
 } satisfies Record<keyof typeof en, string>
@@ -77,7 +75,6 @@ export const el = {
   'category.other': 'Άλλο',
   'toast.recorded': 'Ευχαριστούμε για τα σχόλιά σας',
   'error.conflict': 'Αυτά τα σχόλια άλλαξαν αλλού· εμφανίζεται η τελευταία κατάσταση',
-  'error.load': 'Δεν ήταν δυνατή η φόρτωση των σχολίων',
   'error.generic': 'Δεν ήταν δυνατή η αποθήκευση των σχολίων',
   'error.noteTooLarge': 'Η περιγραφή είναι πολύ μεγάλη· συντομεύστε την και υποβάλετέ την ξανά',
 } satisfies Record<keyof typeof en, string>
@@ -101,7 +98,6 @@ export const fr = {
   'category.other': 'Autre',
   'toast.recorded': 'Merci pour votre avis',
   'error.conflict': 'Cet avis a été modifié ailleurs\u00a0; l’état le plus récent est affiché',
-  'error.load': 'Impossible de charger l’avis',
   'error.generic': 'Impossible d’enregistrer l’avis',
   'error.noteTooLarge': 'La description est trop longue\u00a0; raccourcissez-la et renvoyez-la',
 } satisfies Record<keyof typeof en, string>

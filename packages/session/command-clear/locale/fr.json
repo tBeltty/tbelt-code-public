@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commande d'effacement",
+    "description": "Effacez le contexte de la session avec /clear."
+  }
+}

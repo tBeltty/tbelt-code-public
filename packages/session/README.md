@@ -20,7 +20,7 @@ The session group keeps conversations durable, restores released log formats, an
 <a id="packages"></a>
 ## Packages
 
-The group covers durable storage (persistence seam, backends, checkpoint policy), projections, messaging, titles, and telemetry. Each package README owns its contract and configuration.
+The group covers durable storage (Session data service, persistence seam, backends, checkpoint policy), projections, messaging, titles, and telemetry. Each package README owns its contract and configuration.
 
 ### Persistence
 
@@ -33,8 +33,10 @@ The group covers durable storage (persistence seam, backends, checkpoint policy)
 | [`session-format-v2-to-v3/`](session-format-v2-to-v3/README.md) | Frozen V2 decoder and system-prompt, envelope, and PTC migration into V3 | library — no ctx key |
 | [`session-format-v3-to-v4/`](session-format-v3-to-v4/README.md) | V3 identity migration and V4 codec with generation-aware delivery validation | library — no ctx key |
 | [`session-format-catalog/`](session-format-catalog/README.md) | Generated static catalog of shipped adjacent migrations | library — no ctx key |
+| [`session-data-persisted/`](session-data-persisted/README.md) | Creates and opens in-memory Session data whose events reach the mounted persistence backend | `ctx.sessionData` |
 | [`session-persistence/`](session-persistence/README.md) | Defines the durable session-storage service and the shared write coordination every backend composes | `ctx.sessionPersistence` |
 | [`session-persistence-jsonl/`](session-persistence-jsonl/README.md) | Shipped backend: immutable canonical generation filenames per Session with exclusive successor publication, optionally Zstandard-compressed | registers on `ctx.sessionPersistence` |
+| [`session-persistence-sqlite/`](session-persistence-sqlite/README.md) | SQLite backend: stores one row per Session event with SQL queries, legacy JSONL import, and concurrent reader/writer coordination | registers on `ctx.sessionPersistence` |
 | [`session-checkpoint-policy/`](session-checkpoint-policy/README.md) | Makes model requests, top-level tool side effects, and completed steps durable before the next action | wraps `ctx.llm` and `ctx.tools` |
 | [`session-log-deepseek/`](session-log-deepseek/README.md) | Uploads the incremental canonical log as optional official DeepSeek request metadata | contributes `dsh_session_log` |
 
@@ -53,6 +55,7 @@ The group covers durable storage (persistence seam, backends, checkpoint policy)
 | Package | Role | ctx key |
 |---|---|---|
 | [`tool-session-control/`](tool-session-control/README.md) | Lets an Agent in a Web composition message another ordinary Session by id; an inactive target resumes through the Session controller | `session_send_message` |
+| [`command-clear/`](command-clear/README.md) | The `/clear` and `/cleared` commands: reset the model-visible context without deleting the durable log | registers on `ctx.commands` |
 
 ### Titles
 
@@ -76,12 +79,12 @@ Only one title provider may register at a time; without one, the title service k
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Session persistence subsystem — backend-neutral service semantics, the flush checkpoint, and crash recovery.
-- Working directory subsystem — effective directory and recovery.
-- Session projections subsystem — the projection unit contract and drive semantics.
-- Session titles subsystem — title eligibility, fallback, and provider flow.
-- Session telemetry subsystem — capture, redaction, and delivery modes.
-- Session subsystem — the live event log every package in this group persists or derives from.
+- [Session persistence subsystem](../../docs/subsystems/persistence.md) — backend-neutral service semantics, the flush checkpoint, and crash recovery.
+- [Working directory subsystem](../../docs/subsystems/working-directory.md) — effective directory and recovery.
+- [Session projections subsystem](../../docs/subsystems/session-projection.md) — the projection unit contract and drive semantics.
+- [Session titles subsystem](../../docs/subsystems/session-title.md) — title eligibility, fallback, and provider flow.
+- [Session telemetry subsystem](../../docs/subsystems/session-telemetry.md) — capture, redaction, and delivery modes.
+- [Session subsystem](../../docs/subsystems/session.md) — the live event log every package in this group persists or derives from.
 
 See [`session-title-all-prompts-llm`](../experimental/session-title-all-prompts-llm/README.md) for the experimental optional capability.
 

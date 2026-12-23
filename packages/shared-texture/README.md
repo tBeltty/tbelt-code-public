@@ -23,11 +23,12 @@ Shared textures transfer GPU-backed frames from a Host process to its presentati
 | Package | Role | ctx key |
 |---|---|---|
 | [`shared-texture`](shared-texture/README.md) | Abstract Host shared-texture service, Client bridge plugin, and renderer bridge types | `ctx.sharedTexture` |
+| [`frame-forwarding`](frame-forwarding/README.md) | Native frame forwarding for Host plugins through Desktop shared textures | `ctx.frameForwarding` |
 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Shared textures — Host claim lifecycle, renderer bridge types, and Cordis API.
+- [Shared textures](../../docs/subsystems/shared-texture.md) — Host claim lifecycle, renderer bridge types, and Cordis API.
 - [Desktop application](../../apps/desktop/README.md) — Electron transport, native addons, and preload bridge.
 
 <a id="dev-note"></a>

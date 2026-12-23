@@ -1,5 +1,5 @@
 /** Composer chip for unsent plan comments and the comment-aware review decision. */
-import { useId, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { Button, IconEditOutlineRegular, IconListPenOutlineRegular, IconSendOutlineRegular, IconTrashOutlineRegular, pluralSuffix } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -123,13 +123,18 @@ export function PlanReviewDecision({ review, requestKey, busy, approve, discuss,
   const stored = usePlanComments(state => state.documents[address] ?? NO_COMMENTS)
   const comments = useMemo(() => unsentComments(stored), [stored])
   const title = review.approve.description === undefined ? {} : { title: review.approve.description }
-  const ids = comments.map(comment => comment.id)
+  const ids = useMemo(() => comments.map(comment => comment.id), [comments])
+  const returnToComposer = useCallback(() => { void discuss() }, [discuss])
+  const sendFeedback = useCallback(() => {
+    void keepPlanning(formatPlanFeedback(comments)).then((sent) => { if (sent) resolveComments(address, ids) })
+  }, [keepPlanning, comments, resolveComments, address, ids])
+  const approvePlan = useCallback(() => { void approve() }, [approve])
+  const approveWithoutComments = useCallback(() => {
+    void approve().then((sent) => { if (sent) removeComments(address, ids) })
+  }, [approve, removeComments, address, ids])
   const requestChanges = (count?: number) => (
     <Button variant={count === undefined ? 'outline' : 'primary'} icon={<IconEditOutlineRegular size={14} />} disabled={busy}
-      onClick={() => {
-        if (count === undefined) { void discuss(); return }
-        void keepPlanning(formatPlanFeedback(comments)).then((sent) => { if (sent) resolveComments(address, ids) })
-      }}>
+      onClick={count === undefined ? returnToComposer : sendFeedback}>
       {count === undefined ? t('review.requestChanges') : t(`review.send.${pluralSuffix(t('format.locale'), count)}`, { count })}
     </Button>
   )
@@ -137,14 +142,13 @@ export function PlanReviewDecision({ review, requestKey, busy, approve, discuss,
     return (
       <>
         {requestChanges()}
-        <Button variant="primary" {...title} disabled={busy} onClick={() => { void approve() }}>{t('review.approve')}</Button>
+        <Button variant="primary" {...title} disabled={busy} onClick={approvePlan}>{t('review.approve')}</Button>
       </>
     )
   }
   return (
     <>
-      <Button variant="outline" {...title} disabled={busy}
-        onClick={() => { void approve().then((sent) => { if (sent) removeComments(address, ids) }) }}>{t('review.approveWithout')}</Button>
+      <Button variant="outline" {...title} disabled={busy} onClick={approveWithoutComments}>{t('review.approveWithout')}</Button>
       {requestChanges(comments.length)}
     </>
   )

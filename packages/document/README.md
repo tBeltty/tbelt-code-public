@@ -34,8 +34,7 @@ Each package owns its configuration and lifetime rules; the subsystem reference 
 
 Consumers own source authorization and presentation.
 
-- Document conversion — shared operation and generated service reference.
-- Independent kit ownership — engine distribution and application integration.
+- [Document conversion](../../docs/subsystems/office-kit.md) — shared operation and generated service reference.
 - [Workspace Files](../api/workspace-files/README.md) — authorized bounded source reads.
 
 <a id="dev-note"></a>

@@ -17,7 +17,8 @@ dep='"@deepseek-ai/dsh(-[^"]+)?": "workspace:[~^]"'
 files=$(git ls-files 'packages/**/package.json' 'apps/**/package.json')
 
 if [[ "${1:-}" == --fix ]]; then
-  printf '%s\n' "$files" | xargs sed -i -E 's#("@deepseek-ai/dsh(-[^"]+)?": "workspace:)[~^]"#\1*"#'
+  # perl, not sed -i -E: BSD sed reads -E as the backup suffix.
+  printf '%s\n' "$files" | xargs perl -pi -e 's#("\@deepseek-ai/dsh(-[^"]+)?": "workspace:)[~^]"#${1}*"#'
   exit 0
 fi
 

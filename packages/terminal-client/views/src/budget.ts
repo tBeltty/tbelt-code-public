@@ -3,6 +3,7 @@
  * @module @deepseek-ai/dsh-terminal-views/budget
  */
 import { t } from './copy.ts'
+import type { ReachedSpendLimit } from '@deepseek-ai/dsh-llm/types'
 import type { Style } from './ansi.ts'
 
 /** Spend and limit of one scope. */
@@ -22,6 +23,18 @@ export interface SpendSummary {
 /** A dollar amount with at least two decimals. */
 function usd(amount: number): string {
   return `$${amount.toFixed(2)}`
+}
+
+/**
+ * Why a turn was refused, for each spending limit it reached.
+ * @param limits - the limits recorded with the refusal.
+ * @returns one sentence group per limit, joined with a space.
+ */
+export function spendLimitText(limits: readonly ReachedSpendLimit[]): string {
+  return limits.map(({ scope, spentUsd, limitUsd }) => t(
+    scope === 'session' ? 'turn.sessionSpendLimit' : 'turn.monthSpendLimit',
+    { spent: usd(spentUsd), limit: usd(limitUsd) },
+  )).join(' ')
 }
 
 /** One scope as `$0.42 of $2.00`, or `$0.42` without a limit. */

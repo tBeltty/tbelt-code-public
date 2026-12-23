@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { DesktopAgentSignal } from './agent-attention.ts'
 import { desktopNodeEnvironment } from './node-environment.ts'
+import { DesktopShellError } from './shell-error.ts'
 import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 
 interface ReadyEvent {
@@ -230,7 +231,7 @@ export class DesktopHostProcess {
       child.once('close', (code, signal) => {
         const suffix = this.stderr.trim() === '' ? '' : `: ${this.stderr.trim()}`
         if (code !== 0 && code !== null) this.fail(new Error(`dsh desktop host exited with ${String(code)}${suffix}`))
-        else this.fail(new Error(`dsh desktop host stopped${signal === null ? '' : ` by ${signal}`}${suffix}`))
+        else this.fail(new DesktopShellError(`dsh desktop host stopped${signal === null ? '' : ` by ${signal}`}${suffix}`, 'DESKTOP_HOST_STOPPED'))
         resolve()
       })
     })
@@ -266,7 +267,7 @@ export class DesktopHostProcess {
   ): Promise<DesktopHostControlResponse> {
     const child = this.child
     if (child === undefined || !child.connected || this.failureReported || this.stopping) {
-      throw new Error(`${request.type === 'update-tasks' ? 'desktop update' : 'desktop quit'}: Host is unavailable`)
+      throw new DesktopShellError(`${request.type === 'update-tasks' ? 'desktop update' : 'desktop quit'}: Host is unavailable`, 'DESKTOP_HOST_UNAVAILABLE')
     }
     const requestId = this.nextControlId++
     let timer: ReturnType<typeof setTimeout> | undefined

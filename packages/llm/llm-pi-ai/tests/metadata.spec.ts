@@ -164,10 +164,12 @@ describe('configuration', () => {
   it('names no source and fetches nothing unless enabled with a usable URL', () => {
     expect(resolveMetadataSource(undefined)).toBeUndefined()
     expect(resolveMetadataSource({ enabled: false, url: 'https://example.test/api.json' })).toBeUndefined()
-    expect(() => resolveMetadataSource({ enabled: true })).toThrow('needs modelMetadata.url')
-    expect(() => resolveMetadataSource({ enabled: true, url: '' })).toThrow('needs modelMetadata.url')
-    expect(() => resolveMetadataSource({ enabled: true, url: 'not a url' })).toThrow('not a valid URL')
-    expect(() => resolveMetadataSource({ enabled: true, url: 'http://example.test/api.json' })).toThrow('must use https')
+    const code = 'LLM_PI_AI_INVALID_METADATA_CONFIG'
+    expect(() => resolveMetadataSource({ enabled: true })).toThrow(expect.objectContaining({ code, message: expect.stringContaining('needs modelMetadata.url') as string }))
+    expect(() => resolveMetadataSource({ enabled: true, url: '' })).toThrow(expect.objectContaining({ code, message: expect.stringContaining('needs modelMetadata.url') as string }))
+    expect(() => resolveMetadataSource({ enabled: true, url: 'not a url?key=secret-value' }))
+      .toThrow(expect.objectContaining({ code, message: 'llm-pi-ai: modelMetadata.url is not a valid URL' }))
+    expect(() => resolveMetadataSource({ enabled: true, url: 'http://example.test/api.json' })).toThrow(expect.objectContaining({ code, message: expect.stringContaining('must use https') as string }))
     expect(resolveMetadataSource({ enabled: true, url: 'https://example.test/api.json' }))
       .toEqual({ url: 'https://example.test/api.json', intervalHours: 24 })
     expect(resolveMetadataSource({ enabled: true, url: 'http://localhost:9/api.json', refreshIntervalHours: 6 }))

@@ -22,7 +22,9 @@ describe('resolveResume()', () => {
   })
 
   it('names the candidates when the start is ambiguous', () => {
-    expect(() => resolveResume('3f9', stored)).toThrow('"3f9" matches several sessions: session-3f9a01, session-3f9b02')
+    expect(() => resolveResume('3f9', stored)).toThrow(expect.objectContaining({
+      name: 'HeadlessChoiceError', code: 'HEADLESS_SESSION_AMBIGUOUS', message: '"3f9" matches several sessions: session-3f9a01, session-3f9b02',
+    }))
   })
 
   it('counts the candidates it does not list', () => {
@@ -31,7 +33,9 @@ describe('resolveResume()', () => {
   })
 
   it('fails when no stored session starts with the text', () => {
-    expect(() => resolveResume('zzz', stored)).toThrow('no stored session starts with "zzz"')
+    expect(() => resolveResume('zzz', stored)).toThrow(expect.objectContaining({
+      name: 'HeadlessChoiceError', code: 'HEADLESS_SESSION_NOT_FOUND', message: 'no stored session starts with "zzz"',
+    }))
   })
 
   it('never opens a subagent session', () => {
@@ -83,12 +87,17 @@ describe('resolveModel()', () => {
 
   it('names the providers when a bare id is offered twice', async () => {
     await expect(resolveModel('m', registry({ alpha: ['m'], beta: ['m'] })))
-      .rejects.toThrow('model "m" is offered by several providers: alpha/m, beta/m; name one as provider/model')
+      .rejects.toMatchObject({
+        name: 'HeadlessChoiceError', code: 'HEADLESS_MODEL_AMBIGUOUS',
+        message: 'model "m" is offered by several providers: alpha/m, beta/m; name one as provider/model',
+      })
   })
 
   it('fails when no provider offers the model', async () => {
     await expect(resolveModel('nope', registry({ alpha: ['a1'] })))
-      .rejects.toThrow('no provider offers model "nope"; name it as provider/model')
+      .rejects.toMatchObject({
+        name: 'HeadlessChoiceError', code: 'HEADLESS_MODEL_NOT_FOUND', message: 'no provider offers model "nope"; name it as provider/model',
+      })
   })
 
   it('does not take a model the named provider lacks', async () => {
@@ -104,7 +113,7 @@ describe('resolveModel()', () => {
 
   it('reports a listing failure that is not an Error', async () => {
     const models = registry({ alpha: ['a1'] })
-    models.listModels = () => Promise.reject('refused')
+    models.listModels = () => Promise.resolve().then(() => { throw 'refused' })
     await expect(resolveModel('a1', models)).rejects.toThrow('could not list alpha (refused)')
   })
 

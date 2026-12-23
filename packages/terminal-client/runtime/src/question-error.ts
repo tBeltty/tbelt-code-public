@@ -3,6 +3,8 @@
  * @module @deepseek-ai/dsh-terminal-runtime/question-error
  */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
+
 /** Codes the Host reads from a rejected question; `name` and `code` survive the Remote Event wire. */
 export type QuestionRejectionCode = 'ASK_CANCELLED' | 'ASK_ABORTED' | 'ASK_TIMED_OUT'
 
@@ -17,9 +19,8 @@ const MESSAGES: Record<QuestionRejectionCode, string> = {
  * @param code - the reason the Host reads.
  * @returns an error named `UserQuestionError` that carries the code.
  */
-export function questionError(code: QuestionRejectionCode): Error {
-  const error = new Error(MESSAGES[code]) as Error & { code: string }
+export function questionError(code: QuestionRejectionCode): HarnessError {
+  const error = new HarnessError(MESSAGES[code], code)
   error.name = 'UserQuestionError'
-  error.code = code
   return error
 }

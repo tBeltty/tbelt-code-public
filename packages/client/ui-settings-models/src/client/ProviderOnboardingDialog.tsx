@@ -14,7 +14,7 @@
  * free key, each with a link to create one.
  */
 
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -99,7 +99,7 @@ function popularRank(provider: string): number {
 
 /* v8 ignore next 3 -- closed-union defaults only defend future source widening */
 function assertNever(_value: never): never {
-  throw new Error('unexpected provider onboarding state')
+  throw /* plain-error: unreachable exhaustiveness guard for the closed onboarding state union. */ new Error('unexpected provider onboarding state')
 }
 
 /**
@@ -128,6 +128,21 @@ export function ProviderOnboardingDialog(props: ProviderOnboardingDialogProps): 
   useEffect(() => {
     if (readiness.kind === 'provider-ready' || readiness.kind === 'unavailable') complete()
   }, [complete, readiness.kind])
+
+  const closeCustom = useCallback((changed: boolean) => {
+    setCustomOpen(false)
+    setTemplate(undefined)
+    if (changed) void controller.load()
+    else complete()
+  }, [controller, complete])
+  const finishSetup = useCallback(() => {
+    setPicked(undefined)
+    void controller.load()
+  }, [controller])
+  const closeEditor = useCallback((changed: boolean) => {
+    setPicked(undefined)
+    if (changed) void controller.load()
+  }, [controller])
 
   switch (readiness.kind) {
     case 'loading':
@@ -158,12 +173,7 @@ export function ProviderOnboardingDialog(props: ProviderOnboardingDialogProps): 
             t={t}
             readOnly={!state.writable}
             initial={template}
-            onClose={(changed) => {
-              setCustomOpen(false)
-              setTemplate(undefined)
-              if (changed) void controller.load()
-              else complete()
-            }}
+            onClose={closeCustom}
           />
         </div>
       </OnboardingModal>
@@ -206,49 +216,45 @@ export function ProviderOnboardingDialog(props: ProviderOnboardingDialogProps): 
       ] satisfies OnboardingChoice[])
       : [],
   ]
-  const setup = chosen === undefined
-    ? null
-    : chosen.namespace.ns === 'llm-pi-ai'
-      ? (
+  const setupFor = ({ row, namespace: owner }: (typeof addable)[number]): ReactNode => {
+    if (owner.ns === 'llm-pi-ai') {
+      return (
         <OnboardingProviderSetup
-          key={chosen.row.entry.provider}
-          provider={chosen.row.entry.provider}
-          namespace={chosen.namespace}
-          settingsPath={chosen.row.entry.settingsPath}
+          key={row.entry.provider}
+          provider={row.entry.provider}
+          namespace={owner}
+          settingsPath={row.entry.settingsPath}
           schema={schema}
           operations={operations}
           t={t}
           readOnly={!state.writable}
           setDefault
           submitLabelKey="onboardingStart"
-          onDone={() => {
-            setPicked(undefined)
-            void controller.load()
-          }}
+          onDone={finishSetup}
         />
       )
-      : (
-        <ProviderEditor
-          key={chosen.row.entry.provider}
-          provider={chosen.row.entry.provider}
-          displayName={chosen.row.entry.displayName}
-          hideTitle
-          {...chosen.row.entry.defaultBaseURL === undefined ? {} : { defaultBaseURL: chosen.row.entry.defaultBaseURL }}
-          {...chosen.row.nativeEnv === undefined ? {} : { nativeEnv: chosen.row.nativeEnv }}
-          namespace={chosen.namespace}
-          schema={schema}
-          settingsPath={chosen.row.entry.settingsPath}
-          operations={operations}
-          t={t}
-          readOnly={!state.writable}
-          credentialRequired
-          autoFocusCredential
-          onClose={(changed) => {
-            setPicked(undefined)
-            if (changed) void controller.load()
-          }}
-        />
-      )
+    }
+    return (
+      <ProviderEditor
+        key={row.entry.provider}
+        provider={row.entry.provider}
+        displayName={row.entry.displayName}
+        hideTitle
+        {...row.entry.defaultBaseURL === undefined ? {} : { defaultBaseURL: row.entry.defaultBaseURL }}
+        {...row.nativeEnv === undefined ? {} : { nativeEnv: row.nativeEnv }}
+        namespace={owner}
+        schema={schema}
+        settingsPath={row.entry.settingsPath}
+        operations={operations}
+        t={t}
+        readOnly={!state.writable}
+        credentialRequired
+        autoFocusCredential
+        onClose={closeEditor}
+      />
+    )
+  }
+  const setup = chosen === undefined ? null : setupFor(chosen)
   const later = (
     <button
       type="button"

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Αιτήματα αλλαγών GitLab",
+    "description": "Διαβάζει και γράφει αιτήματα συγχώνευσης GitLab για το μητρώο forge μέσω του GitLab CLI στον host."
+  }
+}

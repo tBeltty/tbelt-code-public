@@ -132,11 +132,13 @@ describe('qualification COS transport with real SDK serialization over a loopbac
       response.once('close', () => { closed.resolve(undefined) })
       received.resolve(undefined)
     })
-    const pending = operation === 'versioning' ? cos.versioningDisabled()
-      : operation === 'read' ? cos.read(key)
-        : cos.put(key, { source: { contents: 'x' }, size: 1,
-          sha512: createHash('sha512').update('x').digest('base64'), forbidOverwrite: true })
-    const rejected = expect(pending).rejects.toMatchObject({ name: 'TimeoutError' })
+    const start = {
+      versioning: () => cos.versioningDisabled(),
+      read: () => cos.read(key),
+      put: () => cos.put(key, { source: { contents: 'x' }, size: 1,
+        sha512: createHash('sha512').update('x').digest('base64'), forbidOverwrite: true }),
+    }[operation]
+    const rejected = expect(start()).rejects.toMatchObject({ name: 'TimeoutError' })
     await received.promise
     vi.advanceTimersByTime(operation === 'versioning' ? 30_000 : 900_000)
     await rejected

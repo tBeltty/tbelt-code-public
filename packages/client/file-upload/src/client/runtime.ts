@@ -2,14 +2,15 @@
 
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { RemoteResult, TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+// Merges the generated `fileUploads` namespace into the Remote face.
+import type {} from '@deepseek-ai/dsh-client-file-upload/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
-import type {
-  ClientFileUploadHooks, EncodedFileUploadRequest, FileUploadFetch, FileUploadValue, ImageUploadValue,
-} from '../types.ts'
+import type { ClientFileUploadHooks, FileUploadFetch, FileUploadValue, ImageUploadValue, RestagedFiles } from '../types.ts'
 import type { FileUploadBody, FileUploadService } from './contract.ts'
 
 interface FileUploadRequest {
@@ -27,15 +28,7 @@ interface FileUploadResponse {
 }
 
 interface FileUploadRemoteContext extends Context {
-  readonly remote: {
-    readonly fileUploads: {
-      upload(
-        sessionId: SessionId,
-        request: EncodedFileUploadRequest,
-        signal?: AbortSignal,
-      ): Promise<RemoteResult<FileUploadValue>>
-    }
-  }
+  readonly remote: Pick<TypertClientRemote, 'fileUploads'>
 }
 
 interface UploadWorkerStart {
@@ -209,6 +202,16 @@ export class FileUploadRuntime extends Service implements FileUploadService {
       },
       signal,
     )
+  }
+
+  /**
+   * Get new receipts for the files of a refused message.
+   * @param sessionId - Session that refused the message.
+   * @param messageId - refused message identity.
+   * @returns one receipt per file of the message in order, or a business error.
+   */
+  restage(sessionId: SessionId, messageId: MessageId): Promise<RemoteResult<RestagedFiles>> {
+    return (this.ctx as FileUploadRemoteContext).remote.fileUploads.restage(sessionId, { messageId })
   }
 
   /**

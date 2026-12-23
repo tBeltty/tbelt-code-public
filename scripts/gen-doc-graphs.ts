@@ -1,12 +1,14 @@
 /**
- * Generate the relationship layer above the module, Cordis, and tool catalogs.
+ * Generate the published relationship graphs above the Cordis and tool catalogs.
  * Enumerable facts come from source; hybrid graphs add manifests for policy the
  * source cannot infer, while curated graphs explain flow and ownership.
- * `--check` verifies the generated set.
+ * `--check` verifies the published graph set and checks that every declared Host event has a dispatcher.
+ * `--print event-producer-consumer|composition` prints the on-demand graphs to stdout.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, relative, resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import ts from 'typescript'
 import { projectCordisCatalog } from '@deepseek-ai/dsh-typert-generator'
 import { CORDIS_CATALOG_POLICY } from './gen-cordis-catalog.ts'
@@ -79,7 +81,6 @@ const GROUP_ORDER = [
   'compact',
   'subagent',
   'tasks',
-  'workflow',
   'web',
   'webhook',
   'spill',
@@ -99,6 +100,21 @@ const GROUP_ORDER = [
 ]
 
 const SERVICE_ROLES: ServiceRole[] = [
+  {
+    key: 'deviceHub',
+    pkg: 'device-hub',
+    title: 'Device directory',
+    mode: 'service',
+    note: 'Associates authenticated Peers with device identities and counts live browser streams for the owner’s device list.',
+  },
+  {
+    key: 'remoteConfig',
+    pkg: 'remote-config',
+    title: 'Remote configuration',
+    mode: 'core',
+    consumers: [],
+    note: 'Retrieves and persists validated configuration by default on Desktop; consumers own the resulting product behavior.',
+  },
   {
     key: 'remoteConnection',
     pkg: 'client-remote-connection',
@@ -127,7 +143,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'deepseek-chat-import',
     title: 'DeepSeek chat export import',
     mode: 'service',
-    note: 'Serves the owner-only upload route that imports each conversation of a DeepSeek chat export as a Session, and the upload limits the browser checks first.',
+    note: 'Serves the owner-only upload route that imports each conversation of a DeepSeek chat export as a Session, '
+      + 'and the limits the browser reads first.',
+  },
+  {
+    key: 'sessionAutoResume',
+    pkg: 'session-auto-resume',
+    title: 'Startup Session resumption',
+    mode: 'service',
+    note: 'Resumes the Sessions the previous Host process interrupted and serves the recovery card view and decisions.',
   },
   {
     key: 'headlessStartup',
@@ -181,6 +205,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Custom MCP servers on the Connectors tab',
     mode: 'service',
     note: 'Streams the MCP server rows of the profile\'s composition to the Connectors tab and runs each save, removal, and switch as one Host operation over the configuration editor, the plugin manager, credentials, and the MCP manager; registers the account of each OAuth server row that is on with `ctx.mcpAccounts` while that service is loaded.',
+  },
+  {
+    key: 'execHostOption',
+    pkg: 'client-ui-exec-host',
+    title: 'Workspaces of folders on execution hosts',
+    mode: 'service',
+    consumers: ['client-ui-exec-host'],
+    note: 'Serves workspaces of folders on execution hosts: follows the registered execution hosts, lists one host\'s directories, creates the local workspace directory of a folder on a host after checking the folder there without listing it, and records that host and folder on each new Session of the workspace through `ctx.execHostPolicy`, which contacts no host.',
   },
   {
     key: 'pluginMarket',
@@ -256,12 +288,21 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Explicit experimental creation from a pinned local commit. Existing write permissions govern checkout and shared Git metadata; the working-directory service owns the resulting Session directory.',
   },
   {
-    key: 'environments',
-    pkg: 'environment',
-    title: 'Execution environments',
+    key: 'execHosts',
+    pkg: 'exec-host',
+    title: 'Execution hosts',
     mode: 'seam',
-    implementations: ['environment-ssh', 'environment-ssh-config', 'environment-local'],
+    implementations: ['exec-host-ssh', 'exec-host-ssh-config', 'exec-host-local'],
     note: 'Providers contribute stable handles, display names and transports. The registry executes each run through the selected handle with one shared protocol.',
+  },
+  {
+    key: 'execHostPolicy',
+    pkg: 'exec-host-policy',
+    title: 'Tool call host selection',
+    mode: 'service',
+    implementations: ['exec-host-policy'],
+    consumers: ['tool-fs', 'tool-bash', 'tool-fs-search', 'agent-instructions', 'tool-skill', 'sandbox-policy', 'harness-dev-context', 'cli-account', 'working-directory-context', 'client-ui-exec-host', 'subagent'],
+    note: 'A Host plugin reads and records the machines a Session may use and the one its calls run on; the same selection decides which entries the execution-host registry offers and where a bound call runs, and a local child copies its parent\'s list through `setAllowedHosts` and starts on its parent\'s current host, which its starting directory change names. Plugins that build model context read from it whether the model can switch hosts.',
   },
   {
     key: 'workingDirectory',
@@ -269,7 +310,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Session working directory',
     mode: 'seam',
     implementations: ['working-directory'],
-    consumers: ['tool-fs', 'tool-bash', 'tool-pwsh', 'subagent', 'sdk-jsonrpc-server', 'sandbox-policy', 'api-workspace-files', 'api-terminal-controller', 'workspace-changes', 'file-reference-local', 'tool-skill', 'agent-instructions', 'tool-lsp'],
+    consumers: ['tool-fs', 'tool-bash', 'tool-pwsh', 'subagent', 'sdk-jsonrpc-server', 'sandbox-policy', 'api-workspace-files', 'api-terminal-controller', 'workspace-changes', 'file-reference-local', 'tool-skill', 'agent-instructions', 'tool-lsp', 'working-directory-context', 'harness-dev-context', 'cli-account'],
     note: 'One Session projection owns the effective execution directory, which only Host operations move. The filesystem validates changes and user context reports them; model tools resolve paths from the directory, the sandbox boundary, file views, and discovery follow it, and original metadata stays fixed.',
   },
   {
@@ -308,6 +349,16 @@ const SERVICE_ROLES: ServiceRole[] = [
     key: 'cuaPrograms', pkg: 'cua', title: 'Computer Use program environments',
     mode: 'core', consumers: ['cua-mcp'],
     note: 'The provider owns the retained cua_run_code runtime; a host without a model releases one Agent\'s environment and reads the configured screenshot request target through it.',
+  },
+  {
+    key: 'cuaCompanionLauncher', pkg: 'cua', title: 'Computer Use companion launch',
+    mode: 'seam', implementations: ['cua-macos'], consumers: ['app-cast'],
+    note: 'The macOS helper application starts its bundled app-cast companion so previews use its Screen Recording grant.',
+  },
+  {
+    key: 'appCastOverlays', pkg: 'app-cast', title: 'Application preview overlays',
+    mode: 'seam', implementations: ['cua-animations'], consumers: ['app-cast'],
+    note: 'Plugins publish independent snapshots for keyed Client overlays. The animator supplies pointer motion.',
   },
   {
     key: 'sharedTexture',
@@ -404,6 +455,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Validates bounded browser audio before provider dispatch.',
   },
   {
+    key: 'sidechat',
+    pkg: 'client-ui-sidechat',
+    title: 'Side conversation Remote and records',
+    mode: 'core',
+    consumers: ['client-ui-sidechat'],
+    note: 'Forks a side conversation at its source\'s latest event with the inherited queue canceled, records it on its source, and projects the source\'s list; its Client half calls the fork from `/side` and lists the records in the Session panel.',
+  },
+  {
     key: 'sessionStatus',
     pkg: 'client-ui-session-status',
     title: 'Host Session reading records',
@@ -412,18 +471,18 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Stores owner reading acknowledgements and manual unread marks outside Session history; its Client half follows committed changes over Remote, acknowledges loaded completions, and serves the Session status table.',
   },
   {
+    key: 'desktopFiles',
+    pkg: 'api-workspace-files',
+    title: 'Native desktop file actions',
+    mode: 'service',
+    note: 'Verifies Host paths before invoking the native opener or listing available applications.',
+  },
+  {
     key: 'sessionController',
     pkg: 'api-session-controller',
     title: 'Host Session Remote controller',
     mode: 'core',
-    note: 'Owns Session commands, cold reads, durable-event following, live control state, model catalogs, workspace opening, and Agent activation policy.',
-  },
-  {
-    key: 'sessionFileReferences',
-    pkg: 'api-session-controller',
-    title: 'Session-addressed file-reference Remote adapter',
-    mode: 'core',
-    note: 'Delegates file-reference discovery through the Session Controller\'s established Agent lookup policy.',
+    note: 'Owns Session commands, cold reads, durable-event following, live control state, and Agent activation policy.',
   },
   {
     key: 'sessionSkillCatalog',
@@ -452,6 +511,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Host browser-authorization Remote controller',
     mode: 'core',
     note: 'Projects browser sign-in attempts onto the generated Remote namespace; tokens stay on the Host.',
+  },
+  {
+    key: 'modelController',
+    pkg: 'api-settings-controller',
+    title: 'Host model catalog and default',
+    mode: 'service',
+    note: 'Lists available models and initializes the account model selection.',
   },
   {
     key: 'settingsController',
@@ -524,7 +590,10 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Durable session persistence seam',
     mode: 'seam',
     implementations: ['session-persistence-jsonl'],
-    consumers: ['agent-loop', 'tool-bash', 'hooks-claude-code', 'hooks-codex', 'session-query', 'session-query-sqlite', 'message-feedback'],
+    consumers: [
+      'agent-loop', 'session-data-persisted', 'tool-bash', 'hooks-claude-code', 'hooks-codex', 'session-query', 'session-query-sqlite',
+      'message-feedback',
+    ],
     note: 'The JSONL backend persists the SessionEvent vocabulary as one artifact per Session.',
   },
   {
@@ -556,6 +625,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'core',
     implementations: [],
     note: 'Validated, hot-reloadable per-tool/per-command-argument-pattern deny/ask/allow rule table read live from its plugin Config; the tools guard enforces deny and ask decisions on every call.',
+  },
+  {
+    key: 'sessionData',
+    pkg: 'session-data',
+    title: 'Session data seam',
+    mode: 'seam',
+    implementations: ['session-data-persisted'],
+    consumers: ['agent-loop', 'session-projection', 'session-projection-cache', 'session-query', 'session-store'],
+    note: 'Creates, opens for writing or reading, and forks the event data that Sessions and cold observations are built on, and holds the State Map: registered states folded over each log, read by key, decoded from and restored through checkpoint rows.',
   },
   {
     key: 'configEditor',
@@ -710,8 +788,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'File reference discovery',
     mode: 'seam',
     implementations: ['file-reference-local'],
-    consumers: ['api-session-controller'],
-    note: 'The interface returns path-only completion candidates within an Agent cwd; providers own namespace access and ranking without reading file contents.',
+    consumers: [],
+    note: 'The interface returns path-only completion candidates within an Agent cwd and owns the `fileReferences` Remote namespace, so providers own namespace access and ranking without reading file contents or adding a transport adapter.',
   },
   {
     key: 'sessionReferenceResolver',
@@ -779,15 +857,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Session projection units',
     mode: 'core',
     consumers: ['api-session-controller', 'tool-todo', 'session-title'],
-    note: 'Domains register state-driven fold units; the eager drive keeps per-session watermark states and the Session controller serves baselines and pushes changed values.',
+    note: 'Domains register state-driven fold units, whose state lives on sessionData; the view pass maps state to client views, and the Session controller serves baselines and pushes changed values.',
   },
   {
     key: 'sessionProjectionCache',
     pkg: 'session-projection-cache',
     title: 'Persisted projection cache',
     mode: 'core',
-    consumers: ['api-session-controller', 'session-query', 'session-reference'],
-    note: 'Durably checkpoints projection unit states per session (throttled + turn/end/detach mandatory points), serves cached projection views, and accelerates prepared-Session projection hydration.',
+    consumers: ['session-data-persisted'],
+    note: 'Durably checkpoints registered states per session (throttled + turn/end/detach mandatory points) and serves identity-checked rows that a read open restores and the zero-I/O read decodes.',
   },
   {
     key: 'skills',
@@ -949,8 +1027,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'PTC execution seam',
     mode: 'seam',
     implementations: ['ptc-runtime-node'],
-    consumers: ['tool-registry-ptc', 'workflow-ptc'],
-    note: 'Runs programs against host-provided async bindings; tool-registry-ptc owns PTC presentation and workflow-ptc owns workflow orchestration.',
+    consumers: ['tool-registry-ptc'],
+    note: 'Runs programs with asynchronous Host bindings. The PTC tool registry binds the tools available to the agent.',
   },
   {
     key: 'fs',
@@ -977,8 +1055,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Subagent provider and continuation service',
     mode: 'seam',
     implementations: ['subagent-spawn-in-process', 'subagent-fork-in-process', 'subagent-acp', 'subagent-codex', 'subagent-claude-code', 'subagent-dsh-sdk'],
-    consumers: ['tool-subagent', 'tool-subagent-control', 'tool-ralph'],
-    note: 'Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results.',
+    consumers: ['tool-subagent', 'tool-subagent-control'],
+    note: 'Providers prepare local children or execute external tasks. One activation manager owns both lifecycles. The delegation tool selects a backend, and control tools deliver local follow-ups.',
   },
   {
     key: 'speechToText',
@@ -1081,15 +1159,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Composes the __DSH_BOOT__ entry graph from an incremental dsh.client scan, serves plugin bundles, and notifies rebuilt/graph-changed subscribers.',
   },
   {
-    key: 'workflowEngine',
-    pkg: 'workflow',
-    title: 'Workflow script engine',
-    mode: 'seam',
-    implementations: ['workflow-ptc'],
-    consumers: ['tool-workflow', 'tool-ralph'],
-    note: 'One engine per context, as in bash, with no named-provider registry; the general workflow and fixed Ralph consumers start runs whose agent() calls fan out through ctx.subagents.',
-  },
-  {
     key: 'webhookRuntime',
     pkg: 'webhook',
     title: 'Webhook rule runtime',
@@ -1131,10 +1200,10 @@ const SERVICE_ROLES: ServiceRole[] = [
   },
 ]
 
-function generatedHeader(title: string): string[] {
+function generatedHeader(title: string, command = 'pnpm run gen-doc-graphs'): string[] {
   return [
     '<!-- Generated by scripts/gen-doc-graphs.ts - do not edit by hand.',
-    '     Run `pnpm run gen-doc-graphs` to regenerate. -->',
+    `     Run \`${command}\` to regenerate. -->`,
     '',
     `# ${title}`,
     '',
@@ -1143,14 +1212,6 @@ function generatedHeader(title: string): string[] {
 
 function maintenanceFooter(source: string): string[] {
   return [`Maintenance mode: ${source}.`, '']
-}
-
-function graphIndexLink(rel: string): string {
-  return relative('docs', rel).replaceAll('\\', '/')
-}
-
-function linkFromDoc(docRel: string, targetRel: string): string {
-  return relative(dirname(docRel), targetRel).replaceAll('\\', '/')
 }
 
 function mermaidCode(value: string): string {
@@ -1162,7 +1223,8 @@ function repoLink(path: string, label: string, up = '..'): string {
 }
 
 function sourceLink(source: string, up = '..'): string {
-  return repoLink(source.split(':')[0] ?? source, `\`${source}\``, up)
+  const file = source.split(':')[0] ?? source
+  return repoLink(file, `\`${file}\``, up)
 }
 
 function pkgLink(pkg: Pkg | undefined, fallback: string, up = '..'): string {
@@ -1263,23 +1325,20 @@ function stripYamlScalar(value: string): string {
   return value.trim().replace(/^['"]|['"]$/g, '')
 }
 
-const APP_EXAMPLES = [
-  {
-    id: 'dsh_base',
-    rel: 'apps/cli/composition.md',
-    title: 'DSH Base Composition',
-    label: 'packages/bundle/base/cordis.patch.yml',
-    config: 'packages/bundle/base/cordis.patch.yml',
-    summary: 'The dsh-base bundle patch shared by the web, headless, sdk, and acp profiles; their mode bundles and user layers patch over it, while sdk-minimal owns a separate standalone tree.',
-  },
-]
+const BASE_COMPOSITION = {
+  id: 'dsh_base',
+  title: 'DSH Base Composition',
+  label: 'packages/bundle/base/cordis.patch.yml',
+  config: 'packages/bundle/base/cordis.patch.yml',
+  summary: 'The dsh-base bundle patch shared by the web, headless, sdk, sdk-preset, and acp profiles; their mode bundles and user layers patch over it, while sdk-minimal owns a separate standalone tree.',
+}
 
-type AppExample = typeof APP_EXAMPLES[number]
+type AppExample = typeof BASE_COMPOSITION
 
 function renderAppComposition(example: AppExample): string {
   const plugins = parseExampleCordis(example.config)
   const maintenance = 'hybrid: the patch row list is parsed from its `cordis.yml`; app package expansion is curated from package source'
-  const lines = generatedHeader(example.title)
+  const lines = generatedHeader(example.title, 'pnpm run gen-doc-graphs --print composition')
   lines.push(
     example.summary,
     '',
@@ -1299,7 +1358,7 @@ function renderAppComposition(example: AppExample): string {
     '| --- | --- |',
     ...plugins.map(plugin => `| \`${plugin.id}\` | \`${plugin.name}\` |`),
     '',
-    `Source config: [\`${example.config}\`](${linkFromDoc(example.rel, example.config)}).`,
+    `Source config: \`${example.config}\`.`,
   )
   lines.push('', ...maintenanceFooter(maintenance))
   return lines.join('\n')
@@ -1708,23 +1767,10 @@ function listenerPackages(listeners: Set<string>, pkgsByShort: Map<string, Pkg>)
   return [...listeners].sort().map(pkg => pkgLink(pkgsByShort.get(pkg), pkg)).join(', ')
 }
 
-function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): string {
-  const relations = collectEventRelations()
-  const pkgsByShort = new Map(pkgs.map(pkg => [pkg.short, pkg]))
-  const maintenance = 'generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program'
-  const lines = generatedHeader('Event Producer And Consumer Matrix')
-  lines.push(
-    'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
-    '',
-    'Application listeners are outside this package matrix. Desktop Host subscribes to `plugin-manager/operation` through [`installOperationDiagnostics`](../apps/desktop-host/src/operation-diagnostics.ts) and forwards bounded records to the shell.',
-    '',
-  )
-  const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']
-  for (const event of [...events].sort((a, b) => a.name.localeCompare(b.name))) {
-    const relation = relations.get(event.name) ?? { dispatchers: new Map<string, Set<string>>(), listeners: new Set<string>() }
-    rows.push(`| \`${event.name}\` | \`${event.mode}\` | ${sourceLink(event.source)} | ${relationPackages(relation.dispatchers, pkgsByShort)} | ${listenerPackages(relation.listeners, pkgsByShort)} |`)
-  }
-  lines.push(rows.join('\n'))
+function assertDeclaredEventsDispatched(
+  events: readonly EventEntry[],
+  relations: ReadonlyMap<string, EventRelation>,
+): void {
   // Every declared event needs a dispatcher: zero means dead vocabulary or an
   // unrecognized semantic dispatch form. Listener-free extension points remain
   // valid. Client-declared events are exempt: the relation scan seeds the HOST
@@ -1743,6 +1789,26 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
       + '(teach scripts/gen-doc-graphs.ts that form)',
     )
   }
+}
+
+function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): string {
+  const relations = collectEventRelations()
+  assertDeclaredEventsDispatched(events, relations)
+  const pkgsByShort = new Map(pkgs.map(pkg => [pkg.short, pkg]))
+  const maintenance = 'generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program'
+  const lines = generatedHeader('Event Producer And Consumer Matrix', 'pnpm run gen-doc-graphs --print event-producer-consumer')
+  lines.push(
+    'This matrix shows which packages dispatch each harness-owned event and which packages listen to it. Events are many-to-many, so the dense relation data is presented as a table rather than one large graph. Receiver and event-name types also cover contained dispatch sites that deliberately bypass `ctx.emit`, such as subagent lifecycle containment.',
+    '',
+    'Application listeners are outside this package matrix. Desktop Host subscribes to `plugin-manager/operation` through [`installOperationDiagnostics`](../apps/desktop-host/src/operation-diagnostics.ts) and forwards bounded records to the shell.',
+    '',
+  )
+  const rows = ['| Event | Mode | Declared in | Dispatchers | Listeners |', '| --- | --- | --- | --- | --- |']
+  for (const event of [...events].sort((a, b) => a.name.localeCompare(b.name))) {
+    const relation = relations.get(event.name) ?? { dispatchers: new Map<string, Set<string>>(), listeners: new Set<string>() }
+    rows.push(`| \`${event.name}\` | \`${event.mode}\` | ${sourceLink(event.source)} | ${relationPackages(relation.dispatchers, pkgsByShort)} | ${listenerPackages(relation.listeners, pkgsByShort)} |`)
+  }
+  lines.push(...rows)
   const declared = new Set(events.map(event => event.name))
   const extra = [...relations.keys()].filter(event => !declared.has(event)).sort()
   if (extra.length > 0) {
@@ -1756,7 +1822,7 @@ function renderEventRelations(pkgs: Pkg[], events: readonly EventEntry[]): strin
       '',
       '## Non-harness or undeclared event strings seen in package source',
       '',
-      extraRows.join('\n'),
+      ...extraRows,
     )
   }
   lines.push('', ...maintenanceFooter(maintenance))
@@ -1928,55 +1994,26 @@ function renderToolPipeline(): string {
 function renderDocs(): GraphDoc[] {
   const pkgs = collectPackageGraph(root, GROUP_ORDER, 'gen-doc-graphs')
   const { model } = projectCordisCatalog(root, CORDIS_CATALOG_POLICY)
-  const docs: GraphDoc[] = [
+  assertDeclaredEventsDispatched(model.events, collectEventRelations())
+  return [
     { rel: 'docs/capability-seams.md', content: renderCapabilitySeams(pkgs, model.services) },
-    ...APP_EXAMPLES.map(example => ({ rel: example.rel, content: renderAppComposition(example) })),
-    { rel: 'docs/event-producer-consumer.md', content: renderEventRelations(pkgs, model.events) },
     { rel: 'docs/agent-lifecycle.md', content: renderLifecycle() },
     { rel: 'docs/tool-execution-pipeline.md', content: renderToolPipeline() },
   ]
-  docs.unshift({ rel: 'docs/graph-atlas.md', content: renderIndex(docs) })
-  return docs
 }
 
-function renderIndex(docs: GraphDoc[]): string {
-  const labels: Record<string, string> = {
-    'docs/capability-seams.md': 'capability seams and core services',
-    'apps/cli/composition.md': 'dsh shared base composition',
-    'docs/event-producer-consumer.md': 'event producer/consumer matrix',
-    'docs/agent-lifecycle.md': 'agent turn and step lifecycle',
-    'docs/tool-execution-pipeline.md': 'tool execution pipeline',
+function renderPrintDoc(target: string): string {
+  switch (target) {
+    case 'composition':
+      return renderAppComposition(BASE_COMPOSITION)
+    case 'event-producer-consumer': {
+      const pkgs = collectPackageGraph(root, GROUP_ORDER, 'gen-doc-graphs')
+      const { model } = projectCordisCatalog(root, CORDIS_CATALOG_POLICY)
+      return renderEventRelations(pkgs, model.events)
+    }
+    default:
+      throw new Error(`gen-doc-graphs: unknown --print target ${JSON.stringify(target)} (expected "event-producer-consumer" or "composition")`)
   }
-  const modes: Record<string, string> = {
-    'docs/capability-seams.md': 'hybrid generated',
-    'apps/cli/composition.md': 'hybrid generated',
-    'docs/event-producer-consumer.md': 'hybrid generated',
-    'docs/agent-lifecycle.md': 'curated',
-    'docs/tool-execution-pipeline.md': 'curated',
-  }
-  const rows = [
-    '| [module dependency graph](module-graph.md) | `generated` |',
-    '| [tool schema catalog and package map](tool-catalog.md) | `generated` |',
-    ...docs.map((doc) => {
-      const link = graphIndexLink(doc.rel)
-      return `| [${labels[doc.rel] ?? link}](${link}) | \`${modes[doc.rel] ?? 'generated'}\` |`
-    }),
-  ]
-  const maintenance = 'mixed: each linked page declares generated, hybrid, or curated mode'
-  return [
-    ...generatedHeader('Documentation Graph Index'),
-    'These diagrams show relationships that the generated catalogs do not. Use them to find package relationships, capability seams, event flow, model-facing tools, app composition, and runtime lifecycle paths. Exact signatures and type definitions still live in the [subsystem pages](subsystems/core.md) (types + the generated Cordis API regions) and [tool-catalog.md](tool-catalog.md).',
-    '',
-    'The process decision behind this index is recorded in [the documentation graph Decision Record](../docs/decisions/archived/process/2026-07-03-documentation-graph-atlas.md).',
-    '',
-    '| Graph | Mode |',
-    '| --- | --- |',
-    ...rows,
-    '',
-    'Regenerate with `pnpm run gen-doc-graphs`; verify freshness with `pnpm run verify-doc-graphs`.',
-    '',
-    ...maintenanceFooter(maintenance),
-  ].join('\n')
 }
 
 function memoize<A extends readonly unknown[], R>(
@@ -2037,9 +2074,23 @@ export function withMemoizedFileSystemProbes<T>(run: () => T, system: ts.System 
 }
 
 function main(): void {
+  const { values } = parseArgs({
+    options: {
+      check: { type: 'boolean' },
+      print: { type: 'string' },
+    },
+  })
+  if (values.check && values.print !== undefined) {
+    throw new Error('gen-doc-graphs: --check and --print cannot be combined')
+  }
+  if (values.print !== undefined) {
+    const target = values.print
+    process.stdout.write(withMemoizedFileSystemProbes(() => renderPrintDoc(target)))
+    return
+  }
   // renderDocs reads the workspace only; generated pages are written after the memo is removed.
   const docs = withMemoizedFileSystemProbes(renderDocs)
-  if (process.argv.includes('--check')) {
+  if (values.check) {
     const stale: string[] = []
     for (const doc of docs) {
       const abs = resolve(root, doc.rel)

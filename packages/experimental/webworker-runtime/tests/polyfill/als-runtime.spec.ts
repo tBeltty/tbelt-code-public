@@ -391,3 +391,52 @@ function recordingCausality(): {
   const rejected: AlsToken = await als.pause(Promise.reject(new Error('e')))
   check('a rejected token exposes ok/error/snapshot', Object.keys(rejected).sort(), ['error', 'ok', 'snapshot'])
 }
+
+// ---------------------------------------------------------------------------
+// 9. delegate: the operand of `yield*`. Each step starts from the delegating
+//    generator's snapshot, and completion or failure travels inside a token.
+// ---------------------------------------------------------------------------
+
+{
+  const state = recordingCausality()
+  const als = createAlsRuntime(state.causality)
+  const received: unknown[] = []
+  const inner = async function* (): AsyncGenerator<unknown, string> {
+    try {
+      received.push(yield state.current)
+    } catch (reason) {
+      yield `caught:${(reason as Error).message}`
+    }
+    return 'done'
+  }
+
+  state.current = 'generator'
+  const delegated = als.delegate(inner())
+  state.current = 'consumer'
+  check('delegate is its own async iterable', delegated[Symbol.asyncIterator]() === delegated, true)
+  check('delegate runs the inner step in the captured snapshot', await delegated.next(), { value: 'generator', done: false })
+  check('delegate completes with a token', await delegated.next('sent'),
+    { done: true, value: { ok: true, value: 'done', snapshot: 'generator' } })
+  check('delegate forwards the sent value', received, ['sent'])
+
+  const thrown = als.delegate(inner())
+  await thrown.next()
+  check('delegate forwards throw to the inner generator', await thrown.throw?.(new Error('boom')), { value: 'caught:boom', done: false })
+
+  const returned = als.delegate(inner())
+  await returned.next()
+  check('delegate forwards return without a token', await returned.return?.('early'), { value: 'early', done: true })
+}
+
+{
+  const als = createAlsRuntime(recordingCausality().causality)
+  const failure = new Error('step failed')
+  const failed = await als.delegate({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(failure) }) }).next()
+  check('a failed step completes with a rejected token', [failed.done, (failed.value as AlsToken).ok], [true, false])
+  check('the rejected token carries the original error', (failed.value as AlsToken).error === failure, true)
+
+  const bare = als.delegate({ [Symbol.asyncIterator]: () => ({ next: () => Promise.resolve({ done: false, value: 1 }) }) })
+  check('return on a source without return ends the delegation', await bare.return?.('value'), { done: true, value: 'value' })
+  const refused = (await bare.throw?.(failure))?.value as AlsToken
+  check('throw on a source without throw reports a TypeError', [refused.ok, refused.error instanceof TypeError], [false, true])
+}

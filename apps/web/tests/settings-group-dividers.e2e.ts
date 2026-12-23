@@ -20,15 +20,15 @@ async function setTheme(page: Page, colorScheme: 'dark' | 'light') {
 }
 
 async function assertBuiltInCardEdges(settings: Locator, hairline: string) {
-  for (const group of ['data', 'updates']) {
-    const outlet = settings.locator(`[data-slot="settings.general.group.${group}.item"]`)
-    const roots = outlet.locator(':scope > [data-slot-item] > *')
-    await roots.waitFor()
-    expect(await roots.count()).toBe(1)
-    expect((await borders(roots)).bottom).toBe('0px')
-    expect(await outlet.evaluate(element => getComputedStyle(element.parentElement!.parentElement!.parentElement!).borderBottomWidth))
-      .toBe(hairline)
-  }
+  // tBelt Code mounts no Data management row, so Updates is the built-in group left to measure.
+  expect(await settings.locator('[data-slot="settings.general.group.data.item"] > [data-slot-item]').count()).toBe(0)
+  const outlet = settings.locator('[data-slot="settings.general.group.updates.item"]')
+  const roots = outlet.locator(':scope > [data-slot-item] > *')
+  await roots.last().waitFor()
+  expect(await roots.count()).toBe(1)
+  expect((await borders(roots.last())).bottom).toBe('0px')
+  expect(await outlet.evaluate(element => getComputedStyle(element.parentElement!.parentElement!.parentElement!).borderBottomWidth))
+    .toBe(hairline)
 }
 
 async function borders(row: Locator) {
@@ -44,6 +44,8 @@ for (const { fixture, slot } of CASES) {
       extraInstallAnchors: [join(FIXTURES, `fixture-settings-slots-${fixture}`, 'package.json')],
     })
     onTestFinished(() => scaffold.close())
+    // The product starts dark; only the System preference follows the emulated color scheme.
+    await scaffold.ctx.settings.update('ui-theme', { preference: 'system' })
     const entryId = await scaffold.ctx.loader.create({ name: `@fixture/settings-slots-${fixture}` })
     const browser = await chromium.launch()
     onTestFinished(() => browser.close())
@@ -51,7 +53,7 @@ for (const { fixture, slot } of CASES) {
     const tripwire = watchConsole(page)
     onTestFailed(() => saveFailureShot(page, `web-e2e-settings-dividers-${fixture}`))
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await openSettings(page, 'en')
+    await openSettings(page)
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
     await settings.getByRole('button', { name: 'General', exact: true }).click()
     const outlet = settings.locator(`[data-slot="${slot}"]`)

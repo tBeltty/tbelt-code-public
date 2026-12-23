@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-terminal-views",
   "description": "Pure terminal views: transcript, tool lines, composer, approval prompt and session choice for the terminal client",
-  "version": "0.2.3-alpha.3",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -23,7 +23,10 @@
   },
   "files": [
     "lib/index.js",
-    "lib/types/**/*.d.ts"
+    "lib/types/**/*.d.ts",
+    "lib/types/**/*.d.ts.map",
+    "lib/**/*.js.map",
+    "src"
   ],
   "license": "MIT",
   "dependencies": {

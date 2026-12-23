@@ -85,8 +85,8 @@ Read these pages when the package-level contract is not enough. They move from t
 - [Host runner](../cordis-host-runner/README.md) — the registry and run round trip this package answers.
 - [Tool package](../tool-cordis/README.md) — read-only runtime API discovery.
 - [UI package](../ui-cordis/README.md) — the panel and cards that operate this face.
-- Extensions subsystem — the generated `ctx.dynamicCordisRunner` API and `cordis/*` events.
-- Client shells and dynamic packages Decision Record — package placement and build faces for the client halves.
+- [Extensions subsystem](../../../docs/subsystems/extensions.md) — the generated `ctx.dynamicCordisRunner` API and `cordis/*` events.
+- Web client stack rules — package placement, dependency rules, and build faces for the client halves.
 
 -----
 

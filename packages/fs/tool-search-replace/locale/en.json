@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Search and replace editing",
+    "description": "Edit files with search and replace blocks that still match when the whitespace differs slightly."
+  }
+}

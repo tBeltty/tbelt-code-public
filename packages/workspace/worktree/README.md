@@ -57,9 +57,11 @@ Choose it when one repository serves several concurrent sessions. A single sessi
 | `timeoutMs`, `outputMaxBytes`, `setupTimeoutMs` | 60 s, 8 MiB, 10 min | Bounds for one git command and one setup command |
 | `grantGitAccess` | `true` | Contribute the git directories a confined `git commit` needs |
 
-The generated configuration catalog is the exhaustive source for every accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-worktree) is the exhaustive source for every accepted field.
 
 `ctx.worktrees.create({ repoPath, name?, baseRef? })` returns the new path, branch, qualified base ref, starting commit, primary checkout, and warnings. A failed copy, link, or setup command becomes a warning and the worktree stays usable. `list(repoPath)` reports every worktree with its branch, head, primary, locked, and prunable state. `uncommittedChanges(path)` lists what a removal would lose. `remove({ path, force?, keepBranch? })` refuses the primary checkout and locked worktrees, and refuses uncommitted changes unless `force` is set. It deletes the branch only when it is fully merged.
+
+Every failure the service reports is a `WorktreeServiceError` whose `code` is one member of `WorktreeServiceErrorCode` in [`src/errors.ts`](src/errors.ts), which documents each condition. Filesystem errors keep their Node code.
 
 -----
 
@@ -97,7 +99,7 @@ The sandbox side registers an extra-roots provider with `ctx.sandboxPolicy`. For
 - [Subprocess capability](../../subprocess/README.md) — how git and setup commands run.
 - [Workspace controller](../../api/workspace-controller/README.md#worktrees) — the Remote commands and client service that create and remove worktrees for a GUI.
 - [Workspace changes](../../deliverables/workspace-changes/README.md) — turn summaries, which read a worktree like any repository.
-- Workspace subsystem — how projects and worktrees relate.
+- [Workspace subsystem](../../../docs/subsystems/workspace.md) — how projects and worktrees relate.
 - Session worktrees decision — why roots come from host state.
 
 <a id="model-experience"></a>

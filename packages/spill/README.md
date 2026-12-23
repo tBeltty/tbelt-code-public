@@ -33,10 +33,9 @@ Three packages play the spill roles; the subsystem reference owns the exhaustive
 <a id="related-documentation"></a>
 ## Related documentation
 
-Start with the subsystem reference for the shared vocabulary, then the design decision.
+Start with the subsystem reference for the shared vocabulary.
 
-- Spill subsystem — the `SaveTextSpill`/`SpillRef` vocabulary, ownership, and backend relationships.
-- Tool output spill decision — the capability boundary between storage, retention, and tool-owned output handling.
+- [Spill subsystem](../../docs/subsystems/spill.md) — the `SaveTextSpill`/`SpillRef` vocabulary, ownership, and backend relationships.
 
 <a id="dev-note"></a>
 ## Dev Note

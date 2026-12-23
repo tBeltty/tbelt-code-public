@@ -1,12 +1,7 @@
 /**
- * SessionInput shell: owns the per-session Lexical editor (text + chip
- * truth) and the pure SubmitMachine (phase/claim/attempt), and choreographs
- * everything between them — projections and InputState publication, the
- * scoped-event application verbs, the submit transaction plumbing
- * (adjudicate via the session's InputTriggerController; claim.submit; default
- * sink), the notice channel, and the draft persistence mirror.
- * Package-private; the hub alone constructs it and wires the scoped event
- * listeners onto it.
+ * Coordinates the Session's Lexical editor, submit state and draft persistence. The input hub owns
+ * construction and scoped event wiring.
+ * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
@@ -214,6 +209,8 @@ export class SessionInputShell implements SessionInput {
   private pendingCommand: { readonly token: string; readonly rev: number } | undefined
   /** The in-flight claim resolution for a restored command chip. */
   private commandRestore: AbortController | undefined
+  /** Callbacks for content whose first save waits for a store writer. */
+  private readonly draftSaved: (() => void)[] = []
   /** The mounted composer's file-picker opener (scoped pick-files event target). */
   private filePicker: Parameters<ComposerKeyboard['bindFilePicker']>[0] | undefined
   private readonly unsubscribeInbox: (() => void) | undefined
@@ -345,7 +342,43 @@ export class SessionInputShell implements SessionInput {
 
   /** Persist the latest document without changing the editor or binding a writer. */
   persistCurrentDraft(): void {
-    this.persistDraft?.(this.draftSnapshot)
+    this.saveDraft(this.draftSnapshot)
+  }
+
+  /** Write one draft through the bound store writer, if any. */
+  private saveDraft(draft: DraftSnapshot): void {
+    if (this.persistDraft === undefined) return
+    this.persistDraft(draft)
+    for (const saved of this.draftSaved.splice(0)) saved()
+  }
+
+  /**
+   * Run a callback once the current draft is in the store: immediately while a
+   * writer is bound, otherwise after the next writer saves it.
+   * @param saved - callback for the saved draft.
+   */
+  whenDraftSaved(saved: () => void): void {
+    if (this.persistDraft === undefined) this.draftSaved.push(saved)
+    else saved()
+  }
+
+  /**
+   * Put a message the Host refused back into the draft. Text already in the
+   * draft stays first and unchanged; the message follows it after an empty
+   * line. The draft takes nothing while a send or command owns it, or while it
+   * holds a command line, whose arguments the message would join.
+   * @param text - the message's text, possibly empty.
+   * @param attachments - draft ids of the message's restored attachments.
+   * @returns whether the draft now holds the message.
+   */
+  returnMessage(text: string, attachments: readonly DraftAttachmentId[]): boolean {
+    const { phase, draft } = this.snapshot
+    if (this.disposed || phase !== 'plain' || draft.trimStart().startsWith('/')) return false
+    if (text !== '') {
+      if (draft === '') this.setDraft(text)
+      else this.draftEditor.appendDraft(`\n${text}`)
+    }
+    return this.addAttachments(attachments)
   }
 
   /**
@@ -685,13 +718,11 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
-   * Return the keyboard to the composer with the caret it last held. Lexical's
-   * own focus restores its stored selection; a bare DOM focus on the
-   * contenteditable would land the caret at the start instead.
+   * Return the keyboard to the composer with the caret its editor last held;
+   * a bare DOM focus on the contenteditable would land the caret at the start instead.
    */
   focus(): void {
-    this.editor.getRootElement()?.focus({ preventScroll: true })
-    this.editor.focus()
+    this.draftEditor.focus()
   }
 
   // ---- wiring-layer extras (not on the frozen SessionInput face) ----
@@ -974,7 +1005,7 @@ export class SessionInputShell implements SessionInput {
     const draft = this.draftSnapshot
     if (draft !== this.lastPublishedDraft) {
       this.lastPublishedDraft = draft
-      this.persistDraft?.(draft)
+      this.saveDraft(draft)
     }
   }
 }

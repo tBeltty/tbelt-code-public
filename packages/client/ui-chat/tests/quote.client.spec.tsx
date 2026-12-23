@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Chat quotes: message encoding, the selection action, the composer dock, and sent-bubble chips. */
+/** Chat quotes: message encoding, the selection action, and the composer dock. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
@@ -7,14 +7,10 @@ import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-tes
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { en } from '../src/client/locale.ts'
-import { createChatQuotes, formatQuotes, normalizeQuoteText, splitQuotedMessage } from '../src/client/quote/quotes.ts'
+import { createChatQuotes, formatQuotes, normalizeQuoteText } from '../src/client/quote/quotes.ts'
 import { QuoteDock } from '../src/client/quote/QuoteChip.tsx'
 import { isQuoteShortcut, QuoteSelectionAction } from '../src/client/quote/QuoteSelectionAction.tsx'
 import type { QuoteShortcut } from '../src/client/contract/slots.ts'
-import { PendingSteeringBubble } from '../src/client/chat/MessageItem.tsx'
-import type { ChatNodeViewProps, UserContentInput } from '../src/client/contract/slots.ts'
-import { unusedImageLoader } from './reasoning-component-fixture.tsx'
-import { createUserContentFixture } from './user-content-component-fixture.tsx'
 
 const t = makeTranslate(en, commonEn)
 const SID = 'quote-session' as SessionId
@@ -27,13 +23,9 @@ describe('quote message text', () => {
     expect(normalizeQuoteText(' \n\t ')).toBe('')
   })
 
-  it('round-trips quotes through the message prefix', () => {
+  it('formats quotes as the message prefix', () => {
     const prefix = formatQuotes([{ text: 'Le quitó el llanto.\n\nLe dejó una obsesión.' }, { text: 'otra' }])
     expect(prefix).toBe('> Le quitó el llanto.\n>\n> Le dejó una obsesión.\n\n> otra')
-    expect(splitQuotedMessage(`${prefix}\n\nSuena a contraste binario\n\n> mine`)).toEqual({
-      quotes: ['Le quitó el llanto.\n\nLe dejó una obsesión.', 'otra'],
-      body: 'Suena a contraste binario\n\n> mine',
-    })
   })
 
   it('puts a quote comment right after its blockquote', () => {
@@ -42,29 +34,6 @@ describe('quote message text', () => {
     quotes.add(SID, 'text', '  \r\n why?  ')
     quotes.add(SID, 'plain', '   ')
     expect(quotes.store.getSnapshot()[SID]).toEqual([{ id: 1, text: 'text', comment: 'why?' }, { id: 2, text: 'plain' }])
-  })
-
-  it('leaves messages without a leading quote block followed by text unchanged', () => {
-    for (const text of ['plain', '> only a quote', '> quote\n\n  ', '>not a quote\n\ntext', '> excerpt\nplan comment\n\ntext']) {
-      expect(splitQuotedMessage(text)).toEqual({ quotes: [], body: text })
-    }
-  })
-})
-
-describe('sent quote chips', () => {
-  it('shows each leading quote as a chip before the typed text', () => {
-    const renderUserContent = createUserContentFixture()
-    const renderFactorySlot: ChatNodeViewProps['renderFactorySlot'] = (name, input) => {
-      if (name !== 'conversation.chat.user.content') throw new Error(`Unexpected user Factory: ${name}`)
-      return renderUserContent(input as UserContentInput, () => null, t)
-    }
-    render(
-      <PendingSteeringBubble content={[{ type: 'text', text: '> Le quitó el llanto.\n\nSuena a contraste binario' }]}
-        loadImage={unusedImageLoader} renderFactorySlot={renderFactorySlot} t={t} />,
-    )
-    const chip = document.querySelector('[data-message-quote]')
-    expect(chip?.textContent).toBe('Le quitó el llanto.')
-    expect(chip?.parentElement?.textContent).toBe('Le quitó el llanto.Suena a contraste binario')
   })
 })
 

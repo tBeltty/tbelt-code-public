@@ -6,12 +6,14 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { CommandFileReceiptResolver } from '@deepseek-ai/dsh-commands'
-import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId, UserMessage } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-projection'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { handleFileUploadHttp } from './http-route.ts'
 import { FILE_UPLOAD_PATH } from './protocol.ts'
 import type {
-  EncodedFileUploadRequest, FileUploadReceiptId, FileUploadValue, ImageUploadValue, StagedAttachment,
+  EncodedFileUploadRequest, FileUploadReceiptId, FileUploadValue, ImageUploadValue, RestagedFiles, RestageFilesRequest,
+  StagedAttachment,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -56,7 +58,7 @@ class PromptFileBindingGuard implements PromptFileBinding {
 
 /** Host service owning upload storage and receipts keyed by each receiving Agent's exact Session. */
 export class FileUploads extends TypertRemoteService {
-  static inject = ['agents', 'attachments', 'commands', 'connection']
+  static inject = ['agents', 'attachments', 'commands', 'connection', 'sessionProjections']
 
   private readonly stagedFiles = new WeakMap<Session, Map<FileUploadReceiptId, StagedFileUpload>>()
   // Inside a method called through `ctx.fileUploads`, Cordis returns a new proxy
@@ -117,6 +119,33 @@ export class FileUploads extends TypertRemoteService {
       ...(request.name === undefined ? {} : { name: request.name }),
     }))
     return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+  }
+
+  /**
+   * Stage the stored files of one refused message under new receipts, so the
+   * person can send them again without the browser holding their bytes. The
+   * receipts bound to the refused send are retired. Receipts last as long as
+   * the Host process, while the refused message and its files are durable, so
+   * this also works after a restart.
+   * @param agent - receiving Agent resolved from the Remote Agent scope.
+   * @param request - identity of a message refused in this Agent's Session.
+   * @returns one receipt per file of the message; none when the message has no files.
+   * @throws RemoteError when the Session lists no such refused message, for example because the person already sent another one.
+   */
+  @Remote('restage')
+  restage(agent: Agent, request: RestageFilesRequest): RestagedFiles {
+    this.assertOrdinaryAgent(agent)
+    const listed: readonly unknown[] = this.ctx.sessionProjections
+      .getProjections(agent.session, ['inbox']).values.inbox?.refused ?? []
+    // The wire view reuses the messages the Session log holds.
+    const message = (listed as readonly UserMessage[]).find(({ id }) => id === request.messageId)
+    if (message === undefined) throw fileNotStaged()
+    this.retireMessage(agent.session, message)
+    return {
+      files: message.content.flatMap(block => block.type === 'file'
+        ? [{ receiptId: this.stage(agent, { type: 'file', attachment: block.attachment }), file: block.attachment }]
+        : []),
+    }
   }
 
   /**
@@ -291,9 +320,12 @@ export class FileUploads extends TypertRemoteService {
   }
 
   private observeSessionEvent(session: Session, event: SessionEvent): void {
-    if (event.type !== 'user/message' || event.data.source.kind !== 'user'
-      || !('rpcId' in event.data.source)) return
-    if (typeof event.data.source.rpcId === 'string') this.retire(session, event.data.source.rpcId)
+    if (event.type === 'user/message') this.retireMessage(session, event.data)
+  }
+
+  /** Retire the receipts one settled prompt was sent with. */
+  private retireMessage(session: Session, { source }: UserMessage): void {
+    if (source.kind === 'user' && 'rpcId' in source && typeof source.rpcId === 'string') this.retire(session, source.rpcId)
   }
 
   private retire(session: Session, requestId: string): void {

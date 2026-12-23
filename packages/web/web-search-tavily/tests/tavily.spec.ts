@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import WebRuntime from '@deepseek-ai/dsh-web'
-import { TAVILY_PROVIDER_ID, TavilySearchProvider } from '@deepseek-ai/dsh-web-search-tavily'
 import * as tavilyPlugin from '@deepseek-ai/dsh-web-search-tavily'
-import { mapTavilyResponse, mapTavilyResult } from '../src/provider.ts'
+import { TAVILY_PROVIDER_ID, TavilySearchProvider, mapTavilyResponse, mapTavilyResult } from '../src/provider.ts'
 
 const options = { apiKey: 'tvly-key', baseURL: 'https://api.tavily.test', searchDepth: 'basic' as const, includeAnswer: false }
 

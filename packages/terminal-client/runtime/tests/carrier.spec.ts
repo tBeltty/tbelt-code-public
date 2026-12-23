@@ -64,6 +64,7 @@ describe('in-process carrier', () => {
       for await (const value of transport.openStream('x/y', {}, new AbortController().signal)) expect(value).toBeUndefined()
     })().catch((caught: unknown) => caught)
     expect(error).toMatchObject({
+      code: 'TERMINAL_CLIENT_STREAM_FAILED',
       message: 'no such endpoint',
       dshRemoteStreamFailure: { kind: 'remote', code: 'host/failed', details: { kind: 'test' } },
     })

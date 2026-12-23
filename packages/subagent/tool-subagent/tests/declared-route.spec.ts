@@ -125,6 +125,7 @@ describe('declared preset route', () => {
     )
     const result = await callSubagent(ctx, args)
     expect(result.isError).toBe(true)
+    expect(result.error).toMatchObject({ info: { name: 'SubagentError', code: 'UNSUPPORTED_CAPABILITY' } })
     expect(text(result)).toContain('declares a model route, which provider "custom-spawn" cannot apply')
     expect(onStart).not.toHaveBeenCalled()
   })

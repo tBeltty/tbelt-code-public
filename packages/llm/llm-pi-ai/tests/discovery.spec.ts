@@ -177,9 +177,30 @@ describe('catalog-route model discovery', () => {
   })
 
   it('keeps the catalog answer when a live route\'s protocol has no readable listing', async () => {
+    const request = vi.fn<typeof fetch>().mockRejectedValue(new Error('unexpected network request'))
+    vi.stubGlobal('fetch', request)
     const ctx = await harness()
-    const models = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'google', apiKey: 'typed', live: true })
-    expect(models.map(model => model.id).sort()).toEqual(getBuiltinModels('google').map(model => model.id).sort())
+    const models = await ctx.llm.discoverModels('llm-pi-ai', { provider: 'google-vertex', apiKey: 'typed', live: true })
+    expect(models.map(model => model.id).sort()).toEqual(getBuiltinModels('google-vertex').map(model => model.id).sort())
+    expect(models).not.toHaveLength(0)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('reads the Gemini listing of the live Google route and keeps the catalog facts of the models it knows', async () => {
+    const known = getBuiltinModels('google')[0]!
+    const server = await listingServer({ body: JSON.stringify({
+      models: [{ name: `models/${known.id}`, displayName: 'Listed name' }, { name: 'models/listed-only' }],
+    }) })
+    const ctx = await harness()
+    const models = await ctx.llm.discoverModels('llm-pi-ai', {
+      provider: 'google', baseURL: server.url, apiKey: 'typed', live: true,
+    })
+    expect(models.map(({ id, name }) => ({ id, name }))).toEqual([
+      { id: known.id, name: known.name }, { id: 'listed-only', name: 'listed-only' },
+    ])
+    expect(models[0]?.contextWindow).toBe(known.contextWindow)
+    expect(server.paths).toEqual(['/models?pageSize=1000'])
+    expect(server.headers[0]?.['x-goog-api-key']).toBe('typed')
   })
 
   it('needs no endpoint for a route the catalog describes', async () => {

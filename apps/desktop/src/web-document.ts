@@ -1,6 +1,7 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
+import { DesktopShellError } from './shell-error.ts'
 
 const MIME: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -44,7 +45,7 @@ export async function authenticateWebHost(url: string): Promise<string> {
   const response = await fetch(url, { redirect: 'manual' })
   const cookie = response.headers.get('set-cookie')
   await response.body?.cancel()
-  if (response.status !== 303 || cookie === null) throw new Error('Desktop Host authentication failed')
+  if (response.status !== 303 || cookie === null) throw new DesktopShellError('Desktop Host authentication failed', 'DESKTOP_HOST_AUTHENTICATION_FAILED')
   const end = cookie.indexOf(';')
   return end < 0 ? cookie : cookie.slice(0, end)
 }

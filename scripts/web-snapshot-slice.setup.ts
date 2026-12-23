@@ -5,7 +5,7 @@
  * runner task mode of every test outside this worker's slice, and of every `describe` left without a
  * test in the slice, to `'skip'`, so their tests and `beforeEach`/`afterEach` hooks do not run.
  * Changing `task.mode` after collection relies on Vitest runner internals that are not public API,
- * verified on Vitest 4.1.11. A worker fails instead of running the whole file when its collected file
+ * verified on Vitest 4.1.12. A worker fails instead of running the whole file when its collected file
  * is not the planned file or when the file has fewer tests than slices.
  */
 import type { RunnerTestCase, RunnerTestFile, RunnerTestSuite } from 'vitest'

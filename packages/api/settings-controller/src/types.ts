@@ -1,11 +1,13 @@
 /**
- * Browser-safe failure vocabulary of the configuration surfaces this package
- * serves. The redacted views themselves live with their seam in
+ * Browser-safe failure vocabulary and model catalog values of the configuration
+ * surfaces this package serves. The redacted views live with their seam in
  * `@deepseek-ai/dsh-settings/types`, whose Cordis event declarations already
  * register that file for the Client compilation face.
  *
  * @module @deepseek-ai/dsh-api-settings-controller/types
  */
+
+import type { LlmModelBadge } from '@deepseek-ai/dsh-llm/types'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
@@ -93,4 +95,67 @@ export interface AuthorizationAttemptView {
   readonly prompt?: AuthorizationPromptView
   /** Failure diagnostic once `status` is `failed`. */
   readonly failure?: string
+}
+
+/** One adapter-owned reasoning effort for an exact model route. */
+export interface ModelReasoningEffort {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+}
+
+/** Selectable reasoning metadata for one exact model route. */
+export interface ModelReasoning {
+  readonly efforts: readonly ModelReasoningEffort[]
+  readonly defaultEffort?: string
+}
+
+/** Published list price of one model route, in US dollars per million tokens. */
+export interface ModelPricing {
+  readonly input: number
+  readonly output: number
+  readonly cacheRead?: number
+  readonly cacheWrite?: number
+}
+
+/** One model displayed inside its provider group. */
+export interface ModelCatalogModel {
+  readonly id: string
+  readonly name: string
+  readonly description?: string
+  readonly reasoning?: ModelReasoning
+  /** Advertised price when the provider adapter knows it; absent means unknown. */
+  readonly pricing?: ModelPricing
+  /** Provider-authored label shown beside the name; display data only. */
+  readonly badge?: LlmModelBadge
+}
+
+/** One provider and its successfully loaded model catalog. */
+export interface ModelProviderGroup {
+  readonly id: string
+  readonly name: string
+  readonly models: readonly ModelCatalogModel[]
+}
+
+/** One provider whose model catalog lookup failed. */
+export interface ModelCatalogFailure {
+  readonly id: string
+  readonly name: string
+  readonly message: string
+}
+
+/** Exact model route saved as the deployment default. */
+export interface ModelCatalogSelection {
+  readonly provider: string
+  readonly model: string
+  readonly reasoningEffort?: string
+}
+
+/** Host-generation model catalog and the default used by unconfigured Sessions. */
+export interface ModelCatalog {
+  readonly default: ModelCatalogSelection
+  /** Provider routes with at least one currently available catalog model. */
+  readonly routableProviders: readonly string[]
+  readonly groups: readonly ModelProviderGroup[]
+  readonly failures: readonly ModelCatalogFailure[]
 }

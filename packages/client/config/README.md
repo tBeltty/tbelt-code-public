@@ -49,7 +49,6 @@ The package exports types through `./types` and both faces, and its Host and Cli
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Decision Record: browser plugin configuration sync
 - [Client Modules synced plugin configuration](../modules/README.md#synced-plugin-configuration)
 
 -----

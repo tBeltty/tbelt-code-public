@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commande de question annexe",
+    "description": "Posez une question avec /btw sans interrompre l'agent et transmettez-lui l'échange comme contexte."
+  }
+}

@@ -1,20 +1,10 @@
 /**
- * The task tab's body: one retained task's detail in the right Sidebar.
- *
- * The tab's layout record stores nothing durable. It selects its task from the
- * shared Host catalog by the navigation parameters it was opened with and
- * renders the same `TaskDetail` component the Tasks page renders, so both views
- * offer identical fields, Host edits and runs, saved deliveries, confirmed
- * deletion, and the linked Session entry. A record restored by a reload carries
- * no parameters, so the body falls back to the provider-owned binding that the
- * navigation wrote; a task that an unsaved draft or a confirmed deletion retained
- * keeps the detail on screen after the catalog row disappears, and an applied
- * deletion closes this tab once the catalog refresh after it settles; without a
- * retained task, the body reports that the task is gone.
- *
- * The catalog read and deletion name only the task id, so neither activates a Session.
+ * Restores task identity from the tab binding when navigation parameters are absent. Retain unsaved
+ * details through catalog changes and close after confirmed deletion and refresh. Reading or deleting by
+ * task ID never activates a Session.
+ * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { IconClockOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -108,6 +98,8 @@ export function ScheduleTaskTab(props: ScheduleTaskTabProps): ReactNode {
     taskBindings.forget(sessionId, { id: tab.id, kind: tab.kind, contentId: tab.contentId })
   }, [taskBindings, sessionId, tab.id, tab.kind, tab.contentId, recovered, navigated, answered, catalogRecord])
 
+  const closeTab = useCallback((): void => { tab.actions.close() }, [tab.actions])
+
   if (task === undefined) {
     // A tab this window cannot name a task for has nothing left to load once a
     // read succeeds, so it states the task's absence rather than reporting a load
@@ -131,7 +123,7 @@ export function ScheduleTaskTab(props: ScheduleTaskTabProps): ReactNode {
       {...detail.props}
       task={task}
       authoritative={catalogRecord !== undefined}
-      onDeleted={() => { tab.actions.close() }}
+      onDeleted={closeTab}
     />
   </div>
 }

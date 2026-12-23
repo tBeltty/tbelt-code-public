@@ -50,7 +50,7 @@ interface TypeRef {
 interface Paste {
   /** Full source text: leading JSDoc (when present) through the closing token. */
   text: string
-  /** Source pointer `packages/…/file.ts:line` of the declaration. */
+  /** Repository-relative source file of the declaration. */
   source: string
 }
 
@@ -859,7 +859,7 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
         continue
       }
       pastedDeclByName.set(name, declKey)
-      pastes.push({ text: pasteText(resolved.ctx, resolved.decl), source: declKey })
+      pastes.push({ text: pasteText(resolved.ctx, resolved.decl), source: resolved.ctx.rel })
       checkMemberDocs(resolved.ctx, resolved.decl, violations)
       const names = new Set<string>()
       collectTypeNames(resolved.decl, names)
@@ -904,7 +904,7 @@ export function collectConfigCatalog(scanRoot: string = root): CatalogEntry[] {
     }
     const allKeys = foldComposed(entry)
     const mainPaste = entry.pastes?.[0]
-    const mainFile = mainPaste?.source.split(':')[0]
+    const mainFile = mainPaste?.source
     const mainCtx = mainFile !== undefined ? cache.get(resolve(scanRoot, mainFile)) : undefined
     const mainDecl = mainCtx && entry.configTypeName !== undefined ? findTypeDecl(mainCtx, entry.configTypeName) : null
     if (!mainCtx || !mainDecl) {
@@ -951,7 +951,7 @@ function renderConfigEntry(entry: CatalogEntry, byName: Map<string, CatalogEntry
     out.push(`Depends on: ${entry.refs.map(r => refLink(r, byName)).join(' · ')}`, '')
   }
   const source = entry.pastes?.[0]?.source ?? entry.entry
-  out.push(`Source: [\`${source}\`](../${source.split(':')[0]})`, '')
+  out.push(`Source: [\`${source}\`](../${source})`, '')
   return out
 }
 
@@ -989,7 +989,7 @@ export function render(entries: CatalogEntry[]): string {
     '',
     '## Seam packages (not directly loadable)',
     '',
-    'Abstract service classes — a deployment loads a concrete implementation package instead ([capability seams](../docs/decisions/implemented/architecture/2026-06-13-capability-seams.md)).',
+    'Abstract service classes — a deployment loads a concrete implementation package instead ([capability seams](glossary.md#capability-seam)).',
     '',
     ...entries.filter(e => e.kind === 'seam').map(e => renderTerse(e, ` — abstract \`${e.className ?? ''}\``)),
     '',

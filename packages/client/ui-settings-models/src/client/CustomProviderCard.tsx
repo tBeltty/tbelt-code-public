@@ -1,31 +1,11 @@
 /**
- * The card that declares a provider pi-ai does not ship — a gateway, a
- * self-hosted server, or a provider newer than the installed catalog.
- *
- * This is a create, not an edit, which is why it is its own form rather than
- * the provider editor with extra fields: the route id is being *chosen* here,
- * and the settings address does not exist until it is. It renders as the
- * custom-API panel of the section's add card; the card's mode switch names it
- * when both modes are offered, and with the custom mode alone the card shows
- * this form directly. One `settings.mutate` sets the whole profile at
- * `providers.<route>`; the key travels separately through `credentials/set`
- * under the reference the profile records, exactly as an existing provider's
- * key does.
- *
- * The three fields a hand-declared route cannot default — endpoint, protocol,
- * and at least one model — are required here rather than at load. Create
- * checks the card: each unmet requirement is marked on its own field, the
- * keyboard moves to the first one, and nothing is written.
- *
- * There is deliberately no provider-scoped reasoning-effort control, here or
- * on the editor card: effort is a per-MODEL capability, and the models under
- * one provider disagree about it, so a provider-scoped control can only be set
- * to a value some of them reject. Each model row of a hand-declared route
- * declares its own `reasoningEfforts` instead, and the composer's model picker
- * offers each model those levels.
+ * Creates a route only after validating its endpoint, protocol and models. The route ID determines the
+ * settings path. Write the profile in one mutation and store its key separately through credentials.
+ * Reasoning levels belong to individual models.
+ * @see [Adding and deleting providers](../../README.md#adding-and-deleting-providers)
  */
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { cleartextRemote, isHttpUrl, ROUTE_PATTERN } from '@deepseek-ai/dsh-presentation-settings'
@@ -103,7 +83,7 @@ export interface CustomProviderCardProps {
  * @returns the creation card.
  */
 export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
-  const { taken, protocols, reasoningLevels, operations, t, onBusyChange } = props
+  const { taken, protocols, reasoningLevels, operations, t, onBusyChange, onClose } = props
   // The write is checked against the revision on which this draft was opened.
   const [openedAt] = useState(() => props.revision)
   const [route, setRoute] = useState(() => props.initial?.route ?? '')
@@ -220,14 +200,21 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       const firstModel = models[0]
       /* v8 ignore else -- submit stays disabled until `ready`, which requires a model */
       if (firstModel !== undefined) await operations.setDefaultModel(route, String(firstModel.id))
-      props.onClose(true)
+      onClose(true)
     } finally {
       setBusy(false)
     }
   }
 
+  const cancel = useCallback((): void => { onClose(committed) }, [committed, onClose])
+
+  const submit = useCallback((): void => {
+    if (ready) void create()
+    else setRefused({ attempt: refused.attempt + 1, unmet })
+  }, [create, ready, refused.attempt, unmet])
+
   return (
-    <div ref={card} className={styles['editor']}>
+    <div ref={card} className={styles['editor']} data-footer-note={failure !== undefined || undefined}>
       {/* The two names of the route sit side by side, as do the protocol and
           the endpoint whose example it decides; a narrow card stacks each pair. */}
       <div className={styles['fieldPair']}>
@@ -344,11 +331,8 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
         submitDisabled={disabled}
         submitLabelKey="create"
         submitBusyLabelKey="creating"
-        onCancel={() => { props.onClose(committed) }}
-        onSubmit={() => {
-          if (ready) void create()
-          else setRefused({ attempt: refused.attempt + 1, unmet })
-        }}
+        onCancel={cancel}
+        onSubmit={submit}
       >
         {failure !== undefined ? <p className={styles['error']}>{failure}</p> : null}
       </EditorFooter>

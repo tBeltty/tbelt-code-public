@@ -7,14 +7,14 @@ import { runOpen } from '../../src/panels/open.ts'
 import { runOrganize } from '../../src/panels/organize.ts'
 import { runPlan } from '../../src/panels/plan.ts'
 import { runStatus } from '../../src/panels/status.ts'
-import { callEvent, fakePanelContext, scriptedUi, turnEnd, userEvent, withProjection } from '../fakes.ts'
+import { callEvent, fakePanelContext, scriptedUi, turnEnd, userEvent, wireEvent, withProjection } from '../fakes.ts'
 
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 const failure = { ok: false as const, error: { code: 'x', message: 'refused' } }
 const SESSION = 'session-3f9a0c1e-0000'
 
 describe('fork panel', () => {
-  const start = (turn: number) => ({ type: 'turn/start', seq: turn * 100, time: 1, data: { turn } }) as unknown as TranscriptEvent
+  const start = (turn: number) => wireEvent('turn/start', turn * 100, 1, { turn })
   const rig = () => {
     const events: TranscriptEvent[] = [start(1), userEvent('Fix the build'), turnEnd()]
     const ctx = fakePanelContext()
@@ -207,40 +207,40 @@ describe('open panel', () => {
 
   it('opens the directory in the chosen application', async () => {
     const ctx = fakePanelContext()
-    ctx.remote.session.workspacePathApplications.mockResolvedValue(apps)
+    ctx.remote.desktopFiles.applications.mockResolvedValue(apps)
     const { ui, log } = scriptedUi(['app:term'])
     await runOpen('', ctx, ui)
-    expect(ctx.remote.session.workspacePathApplications).toHaveBeenCalledWith({ path: '/work/app' })
-    expect(ctx.remote.session.openWorkspacePath).toHaveBeenCalledWith({ path: '/work/app', application: 'term' })
+    expect(ctx.remote.desktopFiles.applications).toHaveBeenCalledWith({ path: '/work/app' })
+    expect(ctx.remote.desktopFiles.open).toHaveBeenCalledWith({ path: '/work/app', application: 'term' })
     expect(texts(log, 'info')).toEqual(['Opened /work/app.'])
   })
 
   it('resolves a typed path and can show it in the file manager', async () => {
     const ctx = fakePanelContext()
-    ctx.remote.session.workspacePathApplications.mockResolvedValue(apps)
+    ctx.remote.desktopFiles.applications.mockResolvedValue(apps)
     await runOpen('src', ctx, scriptedUi(['reveal']).ui)
-    expect(ctx.remote.session.openWorkspacePath).toHaveBeenCalledWith({ path: '/work/app/src', action: 'reveal' })
+    expect(ctx.remote.desktopFiles.open).toHaveBeenCalledWith({ path: '/work/app/src', action: 'reveal' })
   })
 
   it('says when the Host cannot open applications', async () => {
     const ctx = fakePanelContext()
-    ctx.remote.session.canOpenWorkspacePath.mockResolvedValueOnce({ ok: true, value: false })
+    ctx.remote.desktopFiles.canOpen.mockResolvedValueOnce({ ok: true, value: false })
     const { ui, log } = scriptedUi([])
     await runOpen('', ctx, ui)
     expect(texts(log, 'info')).toEqual(['This host cannot open applications.'])
-    expect(ctx.remote.session.workspacePathApplications).not.toHaveBeenCalled()
+    expect(ctx.remote.desktopFiles.applications).not.toHaveBeenCalled()
   })
 
   it('stops on a refusal at each step and when the person leaves', async () => {
     const ctx = fakePanelContext()
-    ctx.remote.session.workspacePathApplications.mockResolvedValueOnce(failure)
+    ctx.remote.desktopFiles.applications.mockResolvedValueOnce(failure)
     const listing = scriptedUi([])
     await runOpen('', ctx, listing.ui)
     expect(texts(listing.log, 'warn')).toEqual(['Could not open it: refused'])
-    ctx.remote.session.workspacePathApplications.mockResolvedValue(apps)
+    ctx.remote.desktopFiles.applications.mockResolvedValue(apps)
     await runOpen('', ctx, scriptedUi([undefined]).ui)
-    expect(ctx.remote.session.openWorkspacePath).not.toHaveBeenCalled()
-    ctx.remote.session.openWorkspacePath.mockResolvedValueOnce(failure)
+    expect(ctx.remote.desktopFiles.open).not.toHaveBeenCalled()
+    ctx.remote.desktopFiles.open.mockResolvedValueOnce(failure)
     const opening = scriptedUi(['app:code'])
     await runOpen('', ctx, opening.ui)
     expect(texts(opening.log, 'warn')).toEqual(['Could not open it: refused'])

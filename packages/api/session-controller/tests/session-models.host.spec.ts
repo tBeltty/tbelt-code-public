@@ -1,11 +1,11 @@
 /**
- * Session Controller model-directory and selection behavior: dynamic provider grouping,
- * provider-local catalog failures, logged-selection restoration without stale
- * catalog injection, unavailable-model refusals, and the prompt-assembly
+ * Session Controller model selection behavior: logged-selection restoration
+ * without stale catalog injection, unavailable-model refusals, and the prompt-assembly
  * boundary for a running selection change.
  */
 import { AgentModel, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createInboxStub, createLiveSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
 import { describe, expect, it, vi, onTestFinished } from 'vitest'
@@ -20,10 +20,9 @@ import type {
   LlmModelReasoningInfo, LlmProviderInfo, LlmResolvedModelInfo, StreamChunk,
   UserMessage,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
-import { buildModelCatalog } from '../src/catalog.ts'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { createSessionTestRemote } from './test-remote.ts'
@@ -97,6 +96,7 @@ async function harness(logged?: {
   sessionId: SessionId
 }> {
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(LlmRuntime)
@@ -120,7 +120,7 @@ async function harness(logged?: {
     { provider: 'duplicate', id: 'same', name: 'Same' },
     { provider: 'duplicate', id: 'same', name: 'Same Again' },
   ]))
-  const session = ctx.sessions.create()
+  const session = await createLiveSession(ctx, { id: brandString<SessionId>('model-list-request-session') })
   if (logged !== undefined) {
     const { adapterDefaults, ...config } = logged
     session.append('request/header', {
@@ -150,7 +150,7 @@ async function harness(logged?: {
     followup: vi.fn(),
     steer: vi.fn(),
   } satisfies Agent
-  await ctx.agents.register(agent)
+  await registerTestAgent(ctx, agent)
   return { ctx, agent, sessionId: session.id }
 }
 
@@ -171,7 +171,7 @@ function registerTextOnly(ctx: Context): void {
 function currentSelection(ctx: Context, sessionId: SessionId) {
   const session = ctx.sessions.get(sessionId)
   if (session === undefined) throw new Error('expected a live test Session')
-  return ctx.sessionProjections.snapshot(session).values.modelSelection?.next
+  return ctx.sessionProjections.getProjections(session).values.modelSelection?.next
     ?? ctx.agentDefaultModel.currentSelection()
 }
 
@@ -330,98 +330,20 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
-  it('groups successful providers and leaves an unlisted current selection out of the catalog', async () => {
+  it('restores an unlisted logged selection without adding it to the catalog', async () => {
     const { ctx, sessionId } = await harness({
       provider: 'deepseek-official',
       model: 'private-preview',
       reasoningEffort: brandString<ReasoningEffortId>('max'),
     })
-    const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
+    await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
 
-    const catalog = expectValue(await remote.modelCatalog())
     expect(currentSelection(ctx, sessionId)).toEqual({
       provider: 'deepseek-official',
       model: 'private-preview',
       reasoningEffort: 'max',
     })
-    expect(catalog.groups).toEqual([{
-      id: 'deepseek-official',
-      name: 'DeepSeek',
-      models: [
-        { id: 'deepseek-chat', name: 'DeepSeek Chat', reasoning: REASONING },
-        {
-          id: 'deepseek-reasoner',
-          name: 'DeepSeek Reasoner',
-          description: 'Reasoning model',
-          reasoning: REASONING,
-        },
-      ],
-    }])
-    expect(catalog.failures).toEqual([
-      { id: 'broken', name: 'Broken Provider', message: 'catalog offline' },
-      { id: 'metadata-broken', name: 'Metadata Broken', message: 'reasoning metadata offline' },
-      {
-        id: 'duplicate',
-        name: 'Duplicate Provider',
-        message: 'adapter returned invalid or duplicate model metadata for provider "duplicate"',
-      },
-    ])
-    await ctx.fiber.dispose()
-  })
-
-  it('preserves optional catalog metadata and string provider failures', async () => {
-    const { ctx } = await harness()
-    ctx.llm.registerAdapter(['plain'], new CatalogAdapter('Plain', [
-      { provider: 'plain', id: 'plain-model', name: 'Plain Model' },
-      { provider: 'plain', id: 'badged-model', name: 'Badged Model', badge: { text: { en: 'New', zh: '新' }, tone: 'info' } },
-    ]))
-    ctx.llm.registerAdapter(['described-reasoning'], new CatalogAdapter('Described Reasoning', [
-      { provider: 'described-reasoning', id: 'reasoning-model', name: 'Reasoning Model' },
-    ], {
-      efforts: [{ id: brandString<ReasoningEffortId>('high'), name: 'High', description: 'More thinking' }],
-    }))
-    ctx.llm.registerAdapter(['priced'], new class extends CatalogAdapter {
-      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
-        return Promise.resolve({ provider, id: model, name: model, pricing: { input: 0.25, output: 1.25, cacheRead: 0.025 } })
-      }
-    }('Priced', [{ provider: 'priced', id: 'priced-model', name: 'Priced Model' }]))
-    ctx.llm.registerAdapter(['string-failure'], new class extends CatalogAdapter {
-      override listModels(): Promise<readonly LlmModelInfo[]> {
-        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- non-Error provider normalization is the scenario.
-        return Promise.reject('string catalog failure')
-      }
-    }('String Failure', []))
-    await createSessionTestRemote(ctx, {
-      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
-      cwd: '/tmp',
-    })
-
-    const catalog = await buildModelCatalog(ctx)
-    expect(catalog.groups).toEqual(expect.arrayContaining([
-      { id: 'plain', name: 'Plain', models: [
-        { id: 'plain-model', name: 'Plain Model' },
-        { id: 'badged-model', name: 'Badged Model', badge: { text: { en: 'New', zh: '新' }, tone: 'info' } },
-      ] },
-      {
-        id: 'priced',
-        name: 'Priced',
-        models: [{ id: 'priced-model', name: 'Priced Model', pricing: { input: 0.25, output: 1.25, cacheRead: 0.025 } }],
-      },
-      {
-        id: 'described-reasoning',
-        name: 'Described Reasoning',
-        models: [{
-          id: 'reasoning-model',
-          name: 'Reasoning Model',
-          reasoning: {
-            efforts: [{ id: 'high', name: 'High', description: 'More thinking' }],
-          },
-        }],
-      },
-    ]))
-    expect(catalog.failures).toContainEqual({
-      id: 'string-failure', name: 'String Failure', message: 'string catalog failure',
-    })
+    expect(await ctx.llm.isModelInCatalog('deepseek-official', 'private-preview')).toBe(false)
     await ctx.fiber.dispose()
   })
 
@@ -503,16 +425,17 @@ describe('Web session model selection', () => {
     })
     ctx.agents.setFactory({
       async createAgent(ownerCtx, options) {
-        const session = ctx.sessions.create(options.sessionId)
+        const session = await createLiveSession(ctx, { id: options.sessionId })
         const agentOptions = options.agentOptions ?? {}
         const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
         const model = new AgentModel(() => projection.stateOf(session), session, agentOptions)
         const agent: Agent = { ...template, id: session.id, session, ctx: ownerCtx, options: agentOptions, model }
         await options.setup?.(ownerCtx, agent)
-        await ctx.agents.register(agent)
+        await registerTestAgent(ctx, agent)
         return { agent, dispose: () => Promise.resolve() }
       },
       resume: () => Promise.reject(new Error('unexpected resume')),
+      createFromData: () => Promise.reject(new Error('unexpected createFromData')),
     })
     const first = expectValue(await remote.create({ cwd: '/tmp' }))
     const second = expectValue(await remote.create({ cwd: '/tmp' }))
@@ -718,8 +641,8 @@ describe('Web session model selection', () => {
     }))
     expect(admitted).toMatchObject({ ok: true, value: { accepted: true } })
     expect(followup).toHaveBeenCalledOnce()
-    const unavailableCatalog = await buildModelCatalog(ctx)
-    expect(unavailableCatalog.routableProviders.includes(currentSelection(ctx, sessionId).provider)).toBe(false)
+    const saved = currentSelection(ctx, sessionId)
+    expect(await ctx.llm.isModelInCatalog(saved.provider, saved.model)).toBe(false)
 
     expect(await remote.selectModel(request({
       sessionId, provider: 'deepseek-official', model: 'unlisted-but-served',
@@ -780,13 +703,11 @@ describe('Web session model selection', () => {
       cwd: '/tmp',
     })
 
-    const catalog = await buildModelCatalog(ctx)
-    // Passed through rather than repaired: matching no group is precisely what
-    // makes the composer seat prompt for a selection instead of naming a model
-    // the deployment cannot reach.
+    // Passed through rather than repaired: matching no catalog entry is precisely
+    // what makes the composer seat prompt for a selection instead of naming a
+    // model the deployment cannot reach.
     expect(currentSelection(ctx, sessionId)).toEqual({ provider: 'deleted-gateway', model: 'deleted-model' })
-    expect(catalog.groups.flatMap(group => group.models.map(model => `${group.id}/${model.id}`)))
-      .not.toContain('deleted-gateway/deleted-model')
+    expect(await ctx.llm.isModelInCatalog('deleted-gateway', 'deleted-model')).toBe(false)
     await ctx.fiber.dispose()
   })
 

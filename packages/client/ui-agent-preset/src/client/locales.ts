@@ -8,6 +8,10 @@ export type AgentPresetSettingsKey =
   | 'builtInGroup'
   | 'customGroup'
   | 'seatHint'
+  | 'composerSeatHint'
+  | 'composerSeatLabel'
+  | 'composerNoticeTitle'
+  | 'composerNoticeBody'
   | 'headerHint'
   | 'nav'
   | 'sectionIntro'
@@ -15,6 +19,8 @@ export type AgentPresetSettingsKey =
   | 'view'
   | 'presetStandardName'
   | 'presetStandardDescription'
+  | 'presetChatName'
+  | 'presetChatDescription'
   | 'presetPtcName'
   | 'presetPtcDescription'
   | 'presetMinimalName'
@@ -65,6 +71,11 @@ export const en = {
   sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to tBelt Code.',
 
   seatHint: 'Choose the agent preset for your new task',
+  composerSeatHint: 'Choose the agent preset this task continues with',
+  composerSeatLabel: 'Agent preset: {name}',
+  composerNoticeTitle: 'You can switch modes before starting the conversation',
+  composerNoticeBody:
+    'The mode sets the agent’s tools and how it works. Use Standard mode to carry out tasks, or Chat mode for conversation and everyday search.',
   headerHint: 'The agent preset chosen when this task started',
   nav: 'Agent presets',
 
@@ -74,6 +85,9 @@ export const en = {
   presetStandardName: 'Standard mode',
   presetStandardDescription:
     'Work with code, files, and information. Suitable for most tasks, with search, editing, terminal commands, and other tools available as needed.',
+  presetChatName: 'Chat mode',
+  presetChatDescription:
+    'A plain conversation. It searches the web and reads links as needed, and does not read or change files or run commands.',
   presetPtcName: 'PTC mode',
   presetPtcDescription:
     'Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results.',
@@ -134,12 +148,18 @@ export const es = {
   builtInGroup: 'Integrados', customGroup: 'Personalizados',
   sectionIntro: 'Elige las herramientas del agente y cómo trabaja. Usa el modo Estándar para el día a día, o el modo Creador para añadir capacidades a tBelt Code.',
   seatHint: 'Elige el preajuste de agente para tu tarea nueva',
+  composerSeatHint: 'Elige el preajuste de agente con el que sigue esta tarea',
+  composerSeatLabel: 'Preajuste de agente: {name}',
+  composerNoticeTitle: 'Puedes cambiar de modo antes de empezar la conversación',
+  composerNoticeBody: 'El modo define las herramientas del agente y cómo trabaja. Usa el modo estándar para realizar tareas o el modo chat para conversar y hacer búsquedas cotidianas.',
   headerHint: 'El preajuste de agente elegido al empezar esta tarea',
   nav: 'Preajustes de agente',
   setDefault: 'Usar en tareas nuevas',
   view: 'Ver configuración',
   presetStandardName: 'Modo estándar',
   presetStandardDescription: 'Trabaja con código, archivos e información. Sirve para la mayoría de las tareas, con búsqueda, edición, comandos de terminal y otras herramientas disponibles cuando hacen falta.',
+  presetChatName: 'Modo chat',
+  presetChatDescription: 'Una conversación sencilla. Busca en la web y lee enlaces cuando hace falta; no lee ni modifica archivos ni ejecuta comandos.',
   presetPtcName: 'Modo PTC',
   presetPtcDescription: 'Incluye todas las capacidades del modo estándar. Se adapta mejor a las tareas que llaman a herramientas por lotes y luego filtran, organizan, deduplican, cuentan o resumen los resultados.',
   presetMinimalName: 'Modo mínimo',
@@ -191,12 +211,18 @@ export const el = {
   builtInGroup: 'Ενσωματωμένες', customGroup: 'Προσαρμοσμένες',
   sectionIntro: 'Επιλέξτε τα εργαλεία του πράκτορα και πώς λειτουργεί. Χρησιμοποιήστε την Τυπική λειτουργία για καθημερινές εργασίες ή τη λειτουργία Δημιουργού για να προσθέσετε δυνατότητες στο tBelt Code.',
   seatHint: 'Επιλέξτε την προεπιλογή πράκτορα για τη νέα εργασία σας',
+  composerSeatHint: 'Επιλέξτε την προεπιλογή πράκτορα με την οποία συνεχίζει αυτή η εργασία',
+  composerSeatLabel: 'Προεπιλογή πράκτορα: {name}',
+  composerNoticeTitle: 'Μπορείτε να αλλάξετε λειτουργία πριν ξεκινήσετε τη συζήτηση',
+  composerNoticeBody: 'Η λειτουργία ορίζει τα εργαλεία του πράκτορα και πώς δουλεύει. Χρησιμοποιήστε την Τυπική λειτουργία για να εκτελέσετε εργασίες ή τη λειτουργία Συνομιλίας για συζήτηση και καθημερινές αναζητήσεις.',
   headerHint: 'Η προεπιλογή πράκτορα που επιλέχθηκε όταν ξεκίνησε αυτή η εργασία',
   nav: 'Προεπιλογές πράκτορα',
   setDefault: 'Ορισμός ως προεπιλογή για νέες εργασίες',
   view: 'Προβολή ρυθμίσεων',
   presetStandardName: 'Τυπική λειτουργία',
   presetStandardDescription: 'Εργαστείτε με κώδικα, αρχεία και πληροφορίες. Ταιριάζει στις περισσότερες εργασίες, με αναζήτηση, επεξεργασία, εντολές τερματικού και άλλα εργαλεία όταν χρειάζονται.',
+  presetChatName: 'Λειτουργία Συνομιλίας',
+  presetChatDescription: 'Μια απλή συζήτηση. Αναζητά στο διαδίκτυο και διαβάζει συνδέσμους όταν χρειάζεται· δεν διαβάζει ούτε αλλάζει αρχεία και δεν εκτελεί εντολές.',
   presetPtcName: 'Λειτουργία PTC',
   presetPtcDescription: 'Περιλαμβάνει όλες τις δυνατότητες της Τυπικής λειτουργίας. Ταιριάζει καλύτερα σε εργασίες που καλούν εργαλεία κατά παρτίδες και μετά φιλτράρουν, οργανώνουν, αφαιρούν διπλότυπα, μετρούν ή συνοψίζουν τα αποτελέσματα.',
   presetMinimalName: 'Ελάχιστη λειτουργία',
@@ -247,12 +273,18 @@ export const fr = {
   builtInGroup: 'Intégrés', customGroup: 'Personnalisés',
   sectionIntro: 'Choisissez les outils de l’agent et son mode de fonctionnement. Utilisez le mode Standard pour les tâches courantes, ou le mode Créateur pour ajouter des fonctionnalités à tBelt Code.',
   seatHint: 'Choisissez le préréglage d’agent pour votre nouvelle tâche',
+  composerSeatHint: 'Choisissez le préréglage d’agent avec lequel cette tâche continue',
+  composerSeatLabel: 'Préréglage d’agent\u00a0: {name}',
+  composerNoticeTitle: 'Vous pouvez changer de mode avant de commencer la conversation',
+  composerNoticeBody: 'Le mode définit les outils de l’agent et son fonctionnement. Utilisez le mode Standard pour réaliser des tâches ou le mode Discussion pour converser et faire des recherches courantes.',
   headerHint: 'Le préréglage d’agent choisi au démarrage de cette tâche',
   nav: 'Préréglages d’agent',
   setDefault: 'Définir comme valeur par défaut des nouvelles tâches',
   view: 'Voir la configuration',
   presetStandardName: 'Mode Standard',
   presetStandardDescription: 'Travaillez avec du code, des fichiers et des informations. Convient à la plupart des tâches, avec la recherche, la modification, les commandes de terminal et d’autres outils disponibles selon les besoins.',
+  presetChatName: 'Mode Discussion',
+  presetChatDescription: 'Une conversation simple. Il recherche sur le web et lit des liens au besoin\u00a0; il ne lit ni ne modifie de fichiers et n’exécute aucune commande.',
   presetPtcName: 'Mode PTC',
   presetPtcDescription: 'Inclut toutes les fonctionnalités du mode Standard. Convient mieux aux tâches qui appellent des outils par lots, puis filtrent, organisent, dédoublonnent, comptent ou résument les résultats.',
   presetMinimalName: 'Mode Minimal',

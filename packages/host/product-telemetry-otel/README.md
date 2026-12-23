@@ -23,7 +23,7 @@ Send selected product usage events to an OTLP/HTTP collector. Events carry a nam
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin in a Cordis composition with the application identity; override the collector endpoint when needed. The Desktop composition mounts it when [product analytics](../../client/product-analytics/README.md) is enabled; ordinary Web does not. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
+Mount the plugin in a Cordis composition with the application identity; override the collector endpoint when needed. Desktop and Web mount it under the [product analytics policy](../../client/product-analytics/README.md). Web supplies the running dsh version through the profile context. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
 
 ```yaml
 - name: '@deepseek-ai/dsh-otel'
@@ -75,9 +75,9 @@ The adapter injects `otel` and creates an independent ordinary-event channel thr
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Product telemetry — consumer types and service reference.
+- [Product telemetry](../../../docs/subsystems/product-telemetry.md) — consumer types and service reference.
 - [Session telemetry](../../session/session-telemetry-otel/README.md) — separate feedback-authorized Session reporting.
-- Testing policy — Loader composition and network fixtures.
+- [Testing policy](../../../docs/testing.md) — Loader composition and network fixtures.
 
 -----
 

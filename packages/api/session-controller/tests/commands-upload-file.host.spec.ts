@@ -1,8 +1,9 @@
 import { AgentModel, modelSelectionProjectionDefinition } from '@deepseek-ai/dsh-agent'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { Context, FiberState } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import { createInboxStub } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { MemorySessionDataService, createInboxStub, createLiveSession, createUnpublishedSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Agent, InboxTarget } from '@deepseek-ai/dsh-agent'
 import AttachmentStore from '@deepseek-ai/dsh-attachment'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
@@ -13,12 +14,14 @@ import type {
 } from '@deepseek-ai/dsh-attachment'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { MessageSource, UserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, type SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { type SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { inboxProjectionDefinition } from '../../../core/agent-loop/src/inbox.ts'
 import { ApiSessionAgentController } from '../src/agent.ts'
 import { SessionCommandController } from '../src/commands.ts'
 import type { SessionRequestId } from '../src/types.ts'
@@ -65,10 +68,12 @@ async function uploadHarness(
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(CommandRuntime)
-  const session = ctx.sessions.create(SESSION, {
+  const session = await createLiveSession(ctx, {
+    id: SESSION,
     ...(seed === undefined ? {} : { seed, inheritedEventCount: SessionLogOffset(seed.length) }),
     meta: { cwd: '/workspace', ...(origin === undefined ? {} : { origin }), ...(seed === undefined ? {} : { isSeeded: true }) },
   })
@@ -98,7 +103,7 @@ async function uploadHarness(
     cancel: vi.fn(),
   } satisfies Agent
   agent.ctx = createScope(ctx, agent).ctx
-  const disposeAgent = await ctx.agents.register(agent)
+  const disposeAgent = await registerTestAgent(ctx, agent)
   const saveFile = vi.fn((input: SaveFileAttachment): Promise<FileAttachmentRef> => Promise.resolve({
     attachmentId: brandString<AttachmentId>(`sha256:${'cd'.repeat(32)}`),
     name: input.name ?? 'file',
@@ -419,7 +424,7 @@ describe('Session file uploads', () => {
     const { ctx, uploads, agent, disposeAgent } = await uploadHarness()
     await disposeAgent()
     const resolveAgent = vi.fn(async () => {
-      await ctx.agents.register(agent)
+      await registerTestAgent(ctx, agent)
       return agent
     })
     const resolverOwner = {
@@ -561,7 +566,10 @@ describe('Session file uploads', () => {
   })
 
   it('does not reuse inherited acceptance when a copied message is reinserted in the child', async () => {
-    const ancestor = Session.create(brandString<SessionId>('ancestor'))
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(MemorySessionDataService)
+    const ancestor = await createUnpublishedSession(ctx, { id: brandString<SessionId>('ancestor') })
     const message = createUserMessage({ content: [{ type: 'text', text: 'parent input' }], source: USER_SOURCE })
     ancestor.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] })
     ancestor.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
@@ -738,6 +746,43 @@ describe('Session file uploads', () => {
       action: { kind: 'remove' },
     })).toEqual({ accepted: true })
     expect(uploads.resolve(agent, receipt.receiptId)).toBeUndefined()
+  })
+
+  it('gives the files of a refused message new receipts and retires the ones it was sent with', async () => {
+    const { ctx, controller, uploads, agent, followup } = await uploadHarness()
+    await ctx.sessionProjections.register(inboxProjectionDefinition)
+    const sent = await uploads.upload(agent, { data: 'AAAA', name: 'plan.pdf' }, new AbortController().signal)
+    await controller.prompt(promptRequest([
+      { type: 'file', receiptId: sent.receiptId },
+      { type: 'text', text: 'review this' },
+    ]), USER_SOURCE)
+    const message = followup.mock.calls[0]?.[0] as UserMessage
+    // Queued input is not refused yet.
+    expect(() => uploads.restage(agent, { messageId: message.id })).toThrow(expect.objectContaining({ code: 'session/attachment-invalid' }))
+
+    agent.session.append('turn/start', { turn: 1 })
+    agent.session.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
+    agent.session.append('turn/end', { turn: 1, reason: { kind: 'error', error: { message: 'limit', code: 'SPEND_LIMIT' } } })
+    agent.inbox.remove(message.id)
+    const { files } = uploads.restage(agent, { messageId: message.id })
+    expect(files.map(({ file }) => file)).toEqual([sent.file])
+    expect(files[0]?.receiptId).not.toBe(sent.receiptId)
+    expect(uploads.resolve(agent, sent.receiptId)).toBeUndefined()
+    expect(uploads.resolve(agent, files[0]!.receiptId)).toEqual({ type: 'file', attachment: sent.file })
+
+    await controller.prompt({
+      ...promptRequest([{ type: 'file', receiptId: files[0]!.receiptId }, { type: 'text', text: 'review this' }]),
+      requestId: 'req-2' as SessionRequestId,
+    }, { kind: 'user', rpcId: 'req-2' as SessionRequestId })
+    expect((followup.mock.calls[1]?.[0] as UserMessage).content).toEqual(message.content)
+    // The person sent it again, so it is no longer refused.
+    expect(() => uploads.restage(agent, { messageId: message.id })).toThrow(expect.objectContaining({ code: 'session/attachment-invalid' }))
+  })
+
+  it('refuses to restage when the Host has no inbox projection', async () => {
+    const { uploads, agent } = await uploadHarness()
+    expect(() => uploads.restage(agent, { messageId: createUserMessage({ content: [], source: USER_SOURCE }).id }))
+      .toThrow(expect.objectContaining({ code: 'session/attachment-invalid' }))
   })
 
   it('keeps separate names for identical bytes uploaded more than once', async () => {

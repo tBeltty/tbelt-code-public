@@ -1,13 +1,6 @@
-- heading "Official connectors" [level=3]
+- heading "Connectors" [level=2]
 - button "Add MCP server"
-- list:
-  - listitem:
-    - button "Open Notion": Notion
-    - text: Use Notion pages, databases, and other authorized content in conversations.
-    - switch "Notion" [checked]
-  - listitem:
-    - text: Linear Use Linear issues, projects, and comments in conversations.
-    - button "Install Linear": Install
-- heading "Custom MCP servers" [level=3]
-- paragraph: No custom servers yet.
-- list
+- button "Notion"
+- status
+- switch "Enable Notion" [checked]
+- button "Linear"

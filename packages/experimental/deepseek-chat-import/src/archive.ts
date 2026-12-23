@@ -5,6 +5,7 @@
  */
 
 import { setImmediate as nextTurn } from 'node:timers/promises'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { Unzip, UnzipInflate, unzip } from 'fflate'
 import type { FlateError, Unzipped, UnzipFile, UnzipFileInfo } from 'fflate'
 import type { DeepseekChatImportFailureReason } from './types.ts'
@@ -44,8 +45,8 @@ export interface ExportStreamHandler {
   reject(entry: ExportEntryInfo, error: ExportEntryError): void
 }
 
-/** The upload cannot be imported as a whole; `reason` selects the user-facing explanation. */
-export class ExportSourceError extends Error {
+/** The upload cannot be imported as a whole; code `DEEPSEEK_EXPORT_UNUSABLE`, and `reason` selects the user-facing explanation. */
+export class ExportSourceError extends HarnessError {
   override readonly name = 'ExportSourceError'
 
   /**
@@ -54,12 +55,12 @@ export class ExportSourceError extends Error {
    * @param options - underlying cause.
    */
   constructor(readonly reason: DeepseekChatImportFailureReason, message: string, options?: ErrorOptions) {
-    super(message, options)
+    super(message, 'DEEPSEEK_EXPORT_UNUSABLE', options)
   }
 }
 
-/** One entry cannot be read: it exceeds the per-entry byte limit, or its data is damaged. */
-export class ExportEntryError extends Error {
+/** One entry cannot be read: it exceeds the per-entry byte limit, or its data is damaged; code `DEEPSEEK_EXPORT_ENTRY_UNREADABLE`. */
+export class ExportEntryError extends HarnessError {
   override readonly name = 'ExportEntryError'
 
   /**
@@ -68,7 +69,7 @@ export class ExportEntryError extends Error {
    * @param options - underlying cause.
    */
   constructor(message: string, readonly oversized: boolean, options?: ErrorOptions) {
-    super(message, options)
+    super(message, 'DEEPSEEK_EXPORT_ENTRY_UNREADABLE', options)
   }
 }
 
@@ -196,9 +197,14 @@ async function streamEntries(
   const inflate = (file: UnzipFile, info: ExportEntryInfo): void => {
     const entry: Inflating = { info, chunks: [], received: 0, error: undefined }
     file.ondata = (dataError: FlateError | null, chunk: Uint8Array, final: boolean) => {
+      // fflate never marks a failure as final and reports it again for each later slice of the entry.
+      if (entry.error !== undefined) return
       if (dataError !== null) {
-        entry.error ??= new ExportEntryError(`${info.name} cannot be decompressed`, false, { cause: dataError })
-      } else if (chunk.length > 0) {
+        entry.error = new ExportEntryError(`${info.name} cannot be decompressed`, false, { cause: dataError })
+        finish(entry)
+        return
+      }
+      if (chunk.length > 0) {
         entry.received += chunk.length
         // Bytes past the limit are counted but not kept; the entry is reported
         // as oversized instead of being delivered.
@@ -273,7 +279,7 @@ function sizeFailure(entry: Inflating, maxEntryBytes: number): ExportEntryError 
  * Why one entry exceeds the per-entry limit or disagrees with its declared
  * size; undefined when the entry is acceptable.
  */
-function entrySizeError(entry: UnzipFileInfo, maxEntryBytes: number): ExportEntryError | undefined {
+function entrySizeError(entry: ExportEntryInfo, maxEntryBytes: number): ExportEntryError | undefined {
   if (entry.originalSize > maxEntryBytes) {
     return new ExportEntryError(
       `${entry.name} declares ${entry.originalSize} uncompressed bytes, more than the ${maxEntryBytes}-byte entry limit`, true)

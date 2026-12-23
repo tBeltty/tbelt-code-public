@@ -110,12 +110,11 @@ The library is built on one boundary: share the timing and classification, keep 
 <a id="further-exploration"></a>
 ## Further Exploration
 
-Read these pages when you need the consumers or the boundary decision behind the library.
+Read these pages for the main consumers and the untimed local-file rule.
 
-- Timeout-deadline library Decision Record — the shared-timing, local-kill boundary.
 - [Tool-call timeout policy](../../guard/timeout-policy/README.md) — the consumer that enforces declared tool timeouts.
 - [Bash provider](../../shell/bash-local/README.md) — a foreground deadline consumer that kills a process group.
-- Filesystem subsystem — why local file IO runs untimed.
+- [Filesystem subsystem](../../../docs/subsystems/filesystem.md) — why local file IO runs untimed.
 
 -----
 

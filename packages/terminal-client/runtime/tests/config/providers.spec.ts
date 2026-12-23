@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { protocolChoices, runProviders, valueAt } from '../../src/config/providers.ts'
-import type { RemotePort, SettingsNamespacePort } from '../../src/ports.ts'
-import { fakeNamespaces, fakeSessionRemote, scriptedUi } from '../fakes.ts'
+import type { SettingsNamespacePort } from '../../src/ports.ts'
+import { fakeNamespaces, fakeSessionRemote, remoteOver, scriptedUi } from '../fakes.ts'
 
 const CUSTOM = '\u0000custom'
 const protocolSchema = {
@@ -33,8 +33,8 @@ function rig(options: {
     value: { writable: options.writable ?? true, namespaces: options.namespaces ?? [ns()] },
   })
   n.credentials.describe.mockResolvedValue({ ok: true, value: options.keys ?? {} })
-  if (options.catalog !== undefined) session.modelCatalog.mockResolvedValue(options.catalog)
-  const remote = { ...n, session, $on: () => () => {} } as unknown as RemotePort
+  if (options.catalog !== undefined) n.models.catalog.mockResolvedValue(options.catalog as never)
+  const remote = remoteOver(n, session)
   return { n, session, remote }
 }
 const flat = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
@@ -112,7 +112,7 @@ describe('/providers', () => {
     await runProviders(refused.remote, ui)
     expect(flat(log, 'info').at(-1)).toContain('Acme')
     const thrown = rig()
-    thrown.session.modelCatalog.mockRejectedValue(new Error('x'))
+    thrown.n.models.catalog.mockRejectedValue(new Error('x'))
     thrown.n.llm.discoverModels.mockResolvedValue({ ok: true, value: [{ id: 'm1' }] } as never)
     await runProviders(thrown.remote, scriptedUi(['acme', 'setup', 'sk-test', ['m1']]).ui)
     expect(thrown.session.setDefaultModel).toHaveBeenCalled()
@@ -397,10 +397,10 @@ describe('/providers custom provider', () => {
     const single = { type: 'object', dict: { providers: { type: 'dict', inner: { type: 'object', dict: { api: { type: 'union', list: [{ type: 'const', value: 'only' }] } } } } } }
     const one = custom({ namespaces: [ns({ schema: single })] })
     await runProviders(one.remote, scriptedUi([CUSTOM, '', 'gw', 'N', 'http://x/v1', '', 'm']).ui)
-    expect(one.n.settings.mutate.mock.calls[0]![1][0]).toMatchObject({ value: expect.objectContaining({ api: 'only' }) })
+    expect(one.n.settings.mutate.mock.calls[0]![1][0]).toMatchObject({ value: { api: 'only' } })
     const none = custom({ namespaces: [ns({ schema: { type: 'object', dict: {} } })] })
     await runProviders(none.remote, scriptedUi([CUSTOM, '', 'gw', 'N', 'http://x/v1', '', 'm']).ui)
-    expect(none.n.settings.mutate.mock.calls[0]![1][0]).toMatchObject({ value: expect.objectContaining({ api: 'openai-completions' }) })
+    expect(none.n.settings.mutate.mock.calls[0]![1][0]).toMatchObject({ value: { api: 'openai-completions' } })
   })
 })
 

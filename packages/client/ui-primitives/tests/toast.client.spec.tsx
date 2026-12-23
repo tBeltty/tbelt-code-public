@@ -2,6 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { ImageLightbox } from '../src/client/ImageLightbox.tsx'
+import { Modal } from '../src/client/Modal.tsx'
 import { Toast } from '../src/client/Toast.tsx'
 
 afterEach(cleanup)
@@ -106,6 +108,25 @@ describe('Toast', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('marks the banner while any modal dialog or lightbox is open', () => {
+    const noop = (): void => {}
+    const scene = (modal: boolean, lightbox: boolean) => <>
+      <Toast text="saved" onDone={noop} />
+      <Modal open={modal} title="Settings" closeLabel="Close" onClose={noop}>Body</Modal>
+      {lightbox && <ImageLightbox src="data:," alt="Photo" labels={{ dialog: 'Image', close: 'Close image' }} onClose={noop} />}
+    </>
+    const view = render(scene(false, false))
+    const marked = (): boolean => view.getByRole('alert').hasAttribute('data-over-dialog')
+    expect(marked()).toBe(false)
+    view.rerender(scene(true, false))
+    expect(marked()).toBe(true)
+    view.rerender(scene(true, true))
+    view.rerender(scene(false, true))
+    expect(marked()).toBe(true)
+    view.rerender(scene(false, false))
+    expect(marked()).toBe(false)
   })
 
   it('renders without an icon and cancels its timer on unmount', () => {

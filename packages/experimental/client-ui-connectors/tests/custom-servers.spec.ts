@@ -569,7 +569,7 @@ it('switches a row through the plugin manager by its Loader entry id, which chan
 })
 
 it.each<[string, Partial<ChangeResult>, string]>([
-  ['takes effect after a restart', { application: 'restart-required' }, 'the switch is saved and takes effect after DSH restarts'],
+  ['takes effect after a restart', { application: 'restart-required' }, 'the switch is saved and takes effect after tBelt Code restarts'],
   ['another patch decides', { application: 'overridden' }, 'a home patch or command-line overlay decides whether this server is on'],
   ['left the row failed', { application: 'failed', error: { code: 'operation-error', diagnostic: 'connection refused' } }, 'connection refused'],
   ['failed without a diagnostic', { application: 'failed', error: { code: 'operation-error' } }, 'operation-error'],

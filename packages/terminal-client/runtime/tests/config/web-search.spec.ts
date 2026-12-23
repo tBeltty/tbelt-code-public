@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runWebSearch } from '../../src/config/web-search.ts'
-import type { RemotePort } from '../../src/ports.ts'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 const AUTO = '\u0000automatic'
 const webNs = (value: unknown = {}) => ({ ns: 'web', schema: {}, value, secrets: [], revision: 7 })
@@ -19,7 +18,7 @@ function rig(options: {
     value: { writable: options.writable ?? true, namespaces: (options.namespaces ?? [webNs(options.value)]) as never },
   })
   n.credentials.describe.mockResolvedValue({ ok: true, value: options.keys ?? {} })
-  return { n, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, remote: remoteOver(n) }
 }
 const warns = (log: { kind: string; text: string }[]) => log.filter(entry => entry.kind === 'warn').map(entry => entry.text)
 

@@ -101,3 +101,24 @@ it('drops a run silently when the plugin unloads before its result', async () =>
   expect(view.getByRole('status').textContent).toBe('run.running')
   expect(d.report).not.toHaveBeenCalled()
 })
+
+it('shows the message of a command that ends in an error', async () => {
+  const view = mount(createCommandRunner(deps({
+    run: vi.fn(async () => ({ id, result: Promise.reject(new Error('connection lost')) })),
+  })))
+  fireEvent.click(view.getByRole('button', { name: 'run.action' }))
+  await waitFor(() => { expect(view.getByRole('status').textContent).toBe('run.failed(connection lost)') })
+})
+
+it('ignores a refused report after the plugin unloads', async () => {
+  const report = Promise.withResolvers<string | null>()
+  const d = deps({ report: vi.fn(() => report.promise) })
+  const view = mount(createCommandRunner(d))
+  fireEvent.click(view.getByRole('button', { name: 'run.action' }))
+  await waitFor(() => { expect(d.report).toHaveBeenCalledOnce() })
+  const shown = view.getByRole('status').textContent
+  d.lifetime.abort()
+  report.resolve('session closed')
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(view.getByRole('status').textContent).toBe(shown)
+})

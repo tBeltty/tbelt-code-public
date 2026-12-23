@@ -163,7 +163,7 @@ describe('Artifacts page', () => {
     expect(turns.map(turn => turn.getAttribute('data-artifacts-turn'))).toEqual(['3', '1'])
     expect(view.getByText('Turn 3')).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: 'Preview out/report.md in sidebar' }))
-    expect(openResource).toHaveBeenCalledExactlyOnceWith('dsh-resource://file/session/session/out/report.md')
+    expect(openResource).toHaveBeenCalledExactlyOnceWith('dsh-resource://file/session/session//work/out/report.md')
     fireEvent.click(view.getAllByRole('button', { name: 'Native file action' })[1] as HTMLElement)
     expect(openPresented).toHaveBeenCalledWith('session', 4, 0, 'open', undefined)
   })

@@ -1,5 +1,6 @@
 {
   "meta": {
-    "title": "ui-dockkit"
+    "title": "ui-dockkit",
+    "description": "Provide the engine and components for split and docked panel layouts."
   }
 }

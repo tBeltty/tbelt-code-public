@@ -48,7 +48,7 @@ A provider failure becomes `speech/transcription-failed`; when the provider thro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-Voice input subsystem
+[Voice input subsystem](../../../docs/subsystems/voice-input.md)
 
 -----
 

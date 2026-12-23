@@ -34,7 +34,7 @@ When the registry plugin activates, it calls `modules.installRealmRegistry(this)
 ## Further Exploration
 
 - [Client modules](../modules/README.md)
-- Web client architecture
+- [Web client architecture](../../../docs/subsystems/web-client.md)
 - [Client entry](src/client/index.ts)
 
 <a id="model-experience"></a>

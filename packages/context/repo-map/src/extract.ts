@@ -24,5 +24,9 @@ export async function extractFileSymbols(path: string): Promise<RepoMapFileResul
   const source = await readFile(path, 'utf8')
   const parsed = await parseSource(path, source)
   if ('diagnostic' in parsed) return { path, symbols: [], diagnostic: parsed.diagnostic }
-  return { path, language: parsed.language, symbols: extractSymbols(parsed.tree) }
+  try {
+    return { path, language: parsed.language, symbols: extractSymbols(parsed.tree) }
+  } finally {
+    parsed.tree.delete()
+  }
 }

@@ -15,7 +15,7 @@ import { Context } from '@deepseek-ai/cordis'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as FsPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import * as GitSafetyNet from '@deepseek-ai/dsh-git-safety-net'
-import { CHECKPOINT_REF } from '@deepseek-ai/dsh-git-safety-net'
+import { CHECKPOINT_REF } from '../src/git-plumbing.ts'
 
 const contexts: Context[] = []
 const roots: string[] = []

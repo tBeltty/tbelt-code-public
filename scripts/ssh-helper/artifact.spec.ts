@@ -5,6 +5,8 @@ import { create as createTar } from 'tar'
 import { expect, it, onTestFinished } from 'vitest'
 import { artifactManifestSchema, fileDigest, payloadFiles, SSH_HELPER_TARGETS, verifyPayload } from './artifact.ts'
 import { macosDeploymentVersions } from './native.ts'
+import { buildSshHelper } from '../build-exe-for-ssh-helper.ts'
+import { MACOS_X64_UNSUPPORTED } from '../executable-packaging.ts'
 import { extractHelper } from '../verify-ssh-helper-artifact.ts'
 import { prepareSshRelease } from './release.ts'
 
@@ -76,6 +78,13 @@ it('extracts and verifies a portable archive in a new directory', async () => {
   expect(await readFile(join(directory, 'dsh-ssh-helper'), 'utf8')).toBe('fixture executable')
 })
 
+it('refuses an artifact for Intel Macs, which has no working executable', async () => {
+  const test = await fixture()
+  expect(SSH_HELPER_TARGETS).toEqual(['node24-linux-x64', 'node24-linux-arm64', 'node24-macos-arm64'])
+  expect(() => artifactManifestSchema.parse({ ...test.metadata, target: 'node24-macos-x64' })).toThrow('target')
+  await expect(buildSshHelper(['--target=node24-macos-x64', '--dry-run'])).rejects.toThrow(MACOS_X64_UNSUPPORTED)
+})
+
 it('reads minimum macOS versions without accepting a linked library version as the OS version', () => {
   expect(macosDeploymentVersions('Load command 0\ncmd LC_VERSION_MIN_MACOSX\nversion 11.0\nLoad command 1\ncmd LC_LOAD_DYLIB\ncurrent version 1311.100.3\nLoad command 2\ncmd LC_BUILD_VERSION\nminos 14.0\nsdk 15.1\n'))
     .toEqual(['11.0', '14.0'])
@@ -104,8 +113,8 @@ it('publishes only a complete clean-source matrix with native and no-Node eviden
       await writeFile(join(archives, `${target}.landlock.json`), JSON.stringify({ manifest, runtime, expectedBackend: 'landlock-run' }))
     }
   }
-  expect(await prepareSshRelease(archives, '1.0.0', test.metadata.commit)).toHaveLength(5)
-  expect((await readFile(join(archives, 'SHA256SUMS'), 'utf8')).trim().split('\n')).toHaveLength(4)
+  expect(await prepareSshRelease(archives, '1.0.0', test.metadata.commit)).toHaveLength(4)
+  expect((await readFile(join(archives, 'SHA256SUMS'), 'utf8')).trim().split('\n')).toHaveLength(3)
   await expect(prepareSshRelease(archives, '1.0.0', 'b'.repeat(40))).rejects.toThrow()
   const report = join(archives, 'node24-linux-x64.ssh.json')
   const evidence = JSON.parse(await readFile(report, 'utf8')) as { runtime: { checks: string[] } }

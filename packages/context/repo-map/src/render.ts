@@ -44,10 +44,11 @@ export function orderFilesByRecency(files: readonly RankedFile[]): RankedFile[] 
  * produced no symbols contributes no block and no bytes. Never truncates a
  * file's block mid-symbol — an omitted file is omitted entirely, so a
  * consumer can retry with more files dropped from the tail rather than
- * repairing a partial block.
+ * repairing a partial block. Without any block the header alone says nothing,
+ * so the text is empty.
  * @param orderedFiles - files already in priority order (see {@link orderFilesByRecency}).
  * @param byteBudget - the UTF-8 byte cap the returned text must not exceed.
- * @returns the rendered text, always `byteBudget`-or-under.
+ * @returns the rendered text, always `byteBudget`-or-under, or `''` when no file contributes a block.
  */
 export function renderRepoMap(orderedFiles: readonly RankedFile[], byteBudget: number): string {
   let text = HEADER
@@ -60,5 +61,5 @@ export function renderRepoMap(orderedFiles: readonly RankedFile[], byteBudget: n
     text += block
     bytes += blockBytes
   }
-  return text
+  return text === HEADER ? '' : text
 }

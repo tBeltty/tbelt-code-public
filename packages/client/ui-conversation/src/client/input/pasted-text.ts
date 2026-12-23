@@ -25,6 +25,16 @@ const CODE_LINE = new RegExp(
 /** Line starts that mark Markdown rather than plain code. */
 const MARKDOWN_LINE = /^(?:#{1,6} |\s*[-*+] |\s*\d+\. |>|```|\|.*\|)/
 
+/** Whether the whole text parses as JSON. */
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text)
+    return true
+  } catch (_notJson) {
+    return false
+  }
+}
+
 /**
  * Pick the file extension that matches the pasted content.
  * @param text - pasted plain text.
@@ -32,14 +42,7 @@ const MARKDOWN_LINE = /^(?:#{1,6} |\s*[-*+] |\s*\d+\. |>|```|\|.*\|)/
  */
 export function pastedTextExtension(text: string): PastedTextExtension {
   const trimmed = text.trim()
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      JSON.parse(trimmed)
-      return 'json'
-    } catch (_notJson) {
-      // Not JSON: fall through to the line heuristics below.
-    }
-  }
+  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJson(trimmed)) return 'json'
   const lines = text.split('\n').filter(line => line.trim() !== '')
   const code = lines.filter(line => CODE_LINE.test(line)).length
   const markdown = lines.filter(line => MARKDOWN_LINE.test(line)).length

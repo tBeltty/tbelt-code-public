@@ -1,5 +1,6 @@
 {
   "meta": {
-    "title": "ui-slots"
+    "title": "ui-slots",
+    "description": "Provide the slot registry with which browser plugins compose the interface."
   }
 }

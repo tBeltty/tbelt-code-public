@@ -18,8 +18,10 @@
     { "path": "../../client/connection/tsconfig.client.json" },
     { "path": "../../client/store" },
     { "path": "../../core/session" },
+    { "path": "../../core/session-store" },
     { "path": "../../host/directory-picker" },
     { "path": "../../typert/protocol" },
+    { "path": "../../util/error" },
     { "path": "../../workspace/workspace" }
   ]
 }

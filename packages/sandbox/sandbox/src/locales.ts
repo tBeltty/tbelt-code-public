@@ -1,36 +1,47 @@
 /** Locale-owned sandbox approval text; audit inputs remain verbatim. */
 
+import type { EscalationHost } from './escalation.ts'
+
 /** English escalation messages. */
 export const en = {
   escalation: (mode: string, justification: string): string => `Allow this operation with ${mode} permissions: ${justification}`,
-} satisfies Record<string, unknown>
+  escalationIn: (mode: string, host: string, directory: string, justification: string): string =>
+    `Allow this operation on ${host} in ${directory} with ${mode} permissions: ${justification}`,
+}
 
 /**
  * Build translations for the existing Client localized-text resolver.
  * @param mode - requested sandbox mode.
  * @param justification - raw model justification, preserved in every translation.
+ * @param host - the execution host the call runs on, named in every translation; absent for this host.
  * @returns localized approval text.
  */
-export function escalationDisplayReason(mode: string, justification: string): Record<'en' | 'es' | 'el' | 'fr', string> {
-  return {
-    en: en.escalation(mode, justification),
-    es: es.escalation(mode, justification),
-    el: el.escalation(mode, justification),
-    fr: fr.escalation(mode, justification),
-  }
+export function escalationDisplayReason(
+  mode: string, justification: string, host?: EscalationHost,
+): Record<'en' | 'es' | 'el' | 'fr', string> {
+  const text = (locale: typeof en): string => host === undefined
+    ? locale.escalation(mode, justification)
+    : locale.escalationIn(mode, host.name, host.directory, justification)
+  return { en: text(en), es: text(es), el: text(el), fr: text(fr) }
 }
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   escalation: (mode: string, justification: string): string => `Permitir esta operación con permisos ${mode}: ${justification}`,
+  escalationIn: (mode: string, host: string, directory: string, justification: string): string =>
+    `Permitir esta operación en ${host} dentro de ${directory} con permisos ${mode}: ${justification}`,
 } satisfies typeof en
 
 /** Greek dictionary, checked against the English keys. */
 export const el = {
   escalation: (mode: string, justification: string): string => `Να επιτραπεί αυτή η λειτουργία με δικαιώματα ${mode}: ${justification}`,
+  escalationIn: (mode: string, host: string, directory: string, justification: string): string =>
+    `Να επιτραπεί αυτή η λειτουργία στο ${host} μέσα στο ${directory} με δικαιώματα ${mode}: ${justification}`,
 } satisfies typeof en
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
   escalation: (mode: string, justification: string): string => `Autoriser cette opération avec les permissions ${mode} : ${justification}`,
+  escalationIn: (mode: string, host: string, directory: string, justification: string): string =>
+    `Autoriser cette opération sur ${host} dans ${directory} avec les permissions ${mode} : ${justification}`,
 } satisfies typeof en

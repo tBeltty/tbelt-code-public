@@ -36,11 +36,11 @@ Six small plugins cover these patterns; each README below explains when to keep,
 <a id="related-documentation"></a>
 ## Related documentation
 
-Start with the tools subsystem reference for the tool-call pipeline, then the reminder's configuration and the timeout-library decision behind the policy.
+Start with the tools subsystem reference for the tool-call pipeline, then the reminder's configuration and the timeout library behind the policy.
 
-- Tools subsystem reference — the tool-call pipeline and decisions both guards build on.
-- Generated configuration catalog — every accepted field of the repeat-call reminder.
-- Timeout deadline library Decision Record — the timing/termination split `timeout-policy` enforces.
+- [Tools subsystem reference](../../docs/subsystems/tools.md) — the tool-call pipeline and decisions both guards build on.
+- [Generated configuration catalog](../../docs/config-catalog.md#deepseek-aidsh-repeat-tool-reminder) — every accepted field of the repeat-call reminder.
+- [dsh-timeout](../util/timeout/README.md) — the shared timeout library and timing/termination split `timeout-policy` enforces.
 
 <a id="dev-note"></a>
 ## Dev Note

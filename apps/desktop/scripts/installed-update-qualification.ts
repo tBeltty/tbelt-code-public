@@ -82,7 +82,8 @@ export async function readInstalledUpdateRun(path: string): Promise<InstalledUpd
     || !Array.isArray(row.versions) || row.versions.length !== 2 || row.versions.some(version => typeof version !== 'string')) {
     throw new Error('installed update: manifest identity, location, versions, or test destination changed')
   }
-  validateVersions(row.versions as [string, string])
+  const versions = row.versions as [string, string]
+  validateVersions(versions)
   if (typeof row.source !== 'object' || row.source === null || Array.isArray(row.source)) {
     throw new Error('installed update: missing source version and commit')
   }
@@ -93,7 +94,21 @@ export async function readInstalledUpdateRun(path: string): Promise<InstalledUpd
     || typeof row.createdAt !== 'string' || !Number.isFinite(Date.parse(row.createdAt))) {
     throw new Error('installed update: invalid source version, commit, file list, or creation time')
   }
-  return row as unknown as InstalledUpdateRun
+  return {
+    schemaVersion: 1,
+    id: row.id,
+    root: row.root,
+    createdAt: row.createdAt,
+    source: { version: source.version, commit: source.commit, dirtyFiles: source.dirtyFiles as string[] },
+    versions,
+    appId: row.appId,
+    productName: row.productName,
+    environment: row.environment,
+    origin: row.origin,
+    bucket: row.bucket,
+    feedKey: row.feedKey,
+    binPrefix: row.binPrefix,
+  }
 }
 
 interface JournalRecord {
@@ -158,7 +173,17 @@ function parseRecord(line: string, sequence: number): JournalRecord {
     || (row.targetVersion !== undefined && (typeof row.targetVersion !== 'string' || valid(row.targetVersion) !== row.targetVersion))) {
     throw new Error('installed update: unsupported or inconsistent journal record; raw input is withheld')
   }
-  return row as unknown as JournalRecord
+  return {
+    pid: row.pid as number,
+    sequence,
+    time: row.time,
+    version: row.version,
+    event: row.event,
+    ...row.phase === undefined ? {} : { phase: row.phase },
+    ...row.targetVersion === undefined ? {} : { targetVersion: row.targetVersion },
+    ...row.failedOperation === undefined ? {} : { failedOperation: row.failedOperation },
+    ...row.percent === undefined ? {} : { percent: row.percent },
+  }
 }
 
 /**

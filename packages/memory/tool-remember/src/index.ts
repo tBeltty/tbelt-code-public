@@ -9,8 +9,9 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool } from '@deepseek-ai/dsh-tools'
-import { MEMORY_ENTRY_TYPES } from '@deepseek-ai/dsh-memory-storage'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-memory-storage'
+import { MEMORY_ENTRY_TYPES } from '@deepseek-ai/dsh-memory-storage/spec'
 
 export const name = 'tool-remember'
 export const inject = ['tools', 'memoryStorage']
@@ -83,7 +84,7 @@ export function apply(ctx: Context): void {
       if (!exec.agent) {
         // Memory scoping resolves from the calling session's cwd; a
         // non-agent caller has no session to scope a project-tier entry to.
-        throw new Error('remember_fact requires an owning agent session')
+        throw new ToolContextUnavailableError('remember_fact requires an owning agent session')
       }
       const cwd = exec.agent.session.header.cwd
       const result = await ctx.memoryStorage.writeEntry({

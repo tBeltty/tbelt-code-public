@@ -48,7 +48,7 @@ Choose it when a preset mounts many tools and most tasks use few of them. Skip i
 | `groups[].description` | required | One line on when the group is worth enabling |
 | `groups[].tools` | required | Registered tool names the group hides; a tool belongs to one group |
 
-The generated configuration catalog is the exhaustive source for the accepted fields. A blank or repeated group name, an empty tool list, a tool in two groups, or a group that names `enable_tools` fails at load.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-groups) is the exhaustive source for the accepted fields. A blank or repeated group name, an empty tool list, a tool in two groups, or a group that names `enable_tools` fails at load.
 
 ### What the model gets
 
@@ -78,7 +78,8 @@ On `agent/created`, the plugin resolves each group against the agent's tool view
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, group validation, per-agent masks, prompt section, `enable_tools` |
+| [`src/index.ts`](src/index.ts) | Plugin entry: `Config` schema, per-agent masks, prompt section, `enable_tools` |
+| [`src/groups.ts`](src/groups.ts) | Group declarations and their validation |
 
 ### Export shape
 
@@ -92,7 +93,7 @@ The plugin is a function plugin: it exports `name`, `inject`, `Config`, and `app
 ## Further Exploration
 
 - [Tools](../../core/tools/README.md) — `restrict()` and per-scope visibility.
-- Generated tool catalog — the `enable_tools` schema the model receives.
+- [Generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-groups) — the `enable_tools` schema the model receives.
 - [Preset group](../README.md) — sibling packages that compose agent capabilities.
 
 -----
@@ -125,7 +126,7 @@ Prefix-stable. The text depends only on configuration and tool registration, not
 
 #### What the model sees
 
-The generated `enable_tools` schema: one required `group` parameter restricted to the configured names. Success returns `Enabled <group>: <tools>. Use them from your next step.` or `<group> is already enabled: <tools>.` A group with no tools in the agent returns `group "<name>" has no tools in this mode`.
+The generated [`enable_tools` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-groups): one required `group` parameter restricted to the configured names. Success returns `Enabled <group>: <tools>. Use them from your next step.` or `<group> is already enabled: <tools>.` A group with no tools in the agent returns `group "<name>" has no tools in this mode`.
 
 #### Token effect
 

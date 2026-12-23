@@ -1,5 +1,5 @@
 // First-run onboarding in Web and Desktop shells must not open a credential dialog or write credentials.
-import { readFile } from 'node:fs/promises'
+import { credentialKeyId, credentialKeyScope } from '@deepseek-ai/dsh-credentials'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Browser, type Page } from 'playwright'
@@ -39,8 +39,13 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
 
   it('offers the provider dialog and Models settings without a credential dialog or credential write', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-onboarding-native'))
-    const credentialPath = join(scaffold.harnessHome, '.credentials.yaml')
-    const credentials = await readFile(credentialPath, 'utf8')
+    const credentialWrites: string[] = []
+    scaffold.ctx.on('credentials/reference-updated', (ref) => { credentialWrites.push(ref) })
+    scaffold.ctx.on('credentials/record-updated', (key) => {
+      // Signing in and recognizing this browser update Token's device journal.
+      if (credentialKeyScope(key) === 'host-authentication-token' && credentialKeyId(key).startsWith('device-credentials-')) return
+      credentialWrites.push(key)
+    })
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
 
     for (const reload of [false, true]) {
@@ -62,7 +67,7 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       await settings.getByRole('button', { name: 'Models', exact: true }).click()
       await settings.getByLabel('API key', { exact: true }).waitFor()
       expect(await page.getByRole('dialog', { name: 'Add an API key to get started' }).count()).toBe(0)
-      expect(await readFile(credentialPath, 'utf8')).toBe(credentials)
+      expect(credentialWrites).toEqual([])
       const aria = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(join(SNAPSHOT_DIR, desktop ? 'models-desktop.expected.md' : 'models.expected.md'), aria, MODE)
       await page.keyboard.press('Escape')

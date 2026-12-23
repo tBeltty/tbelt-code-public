@@ -1,12 +1,7 @@
 /**
- * Model selection plugin, browser half — TWO entries over ONE per-session
- * directory owned by ModelDirectoryResolver (`ctx.modelDirectories`). The /model popupSelect
- * contribution and the composer's named `conversation.input.model` seat share
- * one Host-generation `session/modelCatalog` catalog, combine it with the Session's
- * durable model-selection projection, and submit through their Session's owning Remote service.
- * A switch made in either entry is what the other shows next. Failures
- * ride each entry's own retry surface (popup shell error/retry; seat menu
- * inline error) without forking the state. Continuable subagents use the same entries with their own Session id.
+ * Shares one model directory per Session between /model and the composer. Each entry handles its own
+ * retries, including when targeting a continuable subagent.
+ * @see [Understand the implementation](../../README.md#understand-the-implementation)
  * The seat's Add model entry reads the optional `settingsNavigation` service when its menu opens.
  * A third entry shows the Session's spend under the composer while the Host
  * serves the `spendBudget` Remote.
@@ -38,7 +33,7 @@ import { en, es, el, fr, type ModelKey } from './locales.ts'
 export { ModelDirectory } from './directory.ts'
 export type { ModelDirectoryState } from './directory.ts'
 export { ModelDirectoryResolver } from './service.ts'
-export type { ModelLabelOwner, ModelSelectInjected, SpendPillInjected } from './slots.ts'
+export type { ModelLabelOwner, ModelSelectInjected, ModelTeamIconOwner, SpendPillInjected } from './slots.ts'
 export type { ModelKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -117,7 +112,7 @@ const SPENDING_SECTION = 'spending'
  * Required services: the contribution registry, the seat's slot registry, locale, the service's own faces, and the
  * `uiResponsive` owner of the seat's `useMobile` prop.
  */
-export const inject = ['commandUi', 'locale', 'sessions', 'slots', 'remote', 'remote.session', 'remote.subagents', 'uiResponsive']
+export const inject = ['commandUi', 'locale', 'sessions', 'slots', 'remote', 'remote.session', 'remote.models', 'remote.subagents', 'uiResponsive']
 
 /**
  * Client plugin body: mount ModelDirectoryResolver, register the `model` dictionaries,
@@ -187,6 +182,7 @@ export function apply(ctx: ClientContext): void {
       locale: NS,
       children: {
         'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
+        'conversation.input.model.teamIcon': { kind: 'single', scope: 'session', inline: true },
         'conversation.input.model.options': { kind: 'list', scope: 'session' },
         'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
       },

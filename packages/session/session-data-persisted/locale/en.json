@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "session-data-persisted",
+    "description": "Keep session logs in memory and save them through the mounted persistence backend to create, resume, and read sessions."
+  }
+}

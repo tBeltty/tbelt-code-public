@@ -1,24 +1,7 @@
 /**
- * The sandbox POLICY home (`ctx.sandboxPolicy`): the single owner of the
- * deployment's sandbox fallbacks plus per-session resolution: the file-effect
- * {@link SandboxMode}, the `workspace-write` root, the explicit extra writable
- * directories from configuration and live Session registrations, and the override
- * kit (the `sandbox/mode` event, its fold, and its write path; the fold is the
- * `sandboxMode` session-projection unit
- * registered here, while the event and write path come from
- * `./session-mode.ts`).
- * Before each agent request, the owner also contributes the resolved policy to
- * the cache-safe runtime-context snapshot. The agent loop logs that snapshot as
- * model history, so replay reconstructs the same mode and root the enforcing
- * consumers resolve without rewriting the stable system prompt.
- *
- * Enforcing filesystem, one-shot bash, and terminal backends read the SAME
- * resolved policy here. The context describes that policy without inventorying
- * capabilities, while each backend retains its own enforcement dialect and each
- * tool owns its operation-specific denial and escalation guidance. The service
- * reads session state once at each operation boundary; executors and providers
- * remain session-free.
- *
+ * Resolves one policy per operation for filesystem, shell and terminal enforcement. Publish that policy
+ * through the logged request context so replay sees the same mode and roots. Backends own enforcement.
+ * @see [Resolution precedence](../README.md#resolution-precedence)
  * @module @deepseek-ai/dsh-sandbox-policy
  */
 
@@ -27,11 +10,13 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import { z as zod } from 'zod'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import { SandboxInvalidRootError } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-system-prompt'
+import type {} from '@deepseek-ai/dsh-exec-host-policy'
 import type {} from '@deepseek-ai/dsh-working-directory'
 
 export { SANDBOX_MODES, setSandboxMode } from './session-mode.ts'
@@ -62,7 +47,7 @@ function resolveAdditionalWritableRoots(roots: readonly string[] | undefined): r
 function renderPolicyContext(policy: SandboxExecutionPolicy): string {
   switch (policy.mode) {
     case 'read-only':
-      return 'Current DSH file policy: read-only. Any available operation enforced by the DSH file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.'
+      return 'Current tBelt Code file policy: read-only. Any available operation enforced by the tBelt Code file sandbox cannot modify files in the standing mode. Do not refuse a required modification from this policy alone: try an available tool normally and follow any denial and escalation guidance it returns.'
     case 'workspace-write': {
       const additional = policy.additionalWritableRoots
       const additionalText = additional === undefined
@@ -70,10 +55,10 @@ function renderPolicyContext(policy: SandboxExecutionPolicy): string {
         : ` Additional writable directories: ${JSON.stringify(additional)}. On Windows, these additional grants apply to file tools only, not sandboxed processes.`
       const extra = policy.extraWritableRoots ?? []
       const extraText = extra.length === 0 ? '' : ` It may also modify files under: ${extra.map(root => JSON.stringify(root)).join(', ')}.`
-      return `Current DSH file policy: workspace-write. Any available operation enforced by the DSH file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${additionalText}${extraText} Some platform temporary areas may also be writable.`
+      return `Current tBelt Code file policy: workspace-write. Any available operation enforced by the tBelt Code file sandbox may modify files under the session workspace: ${JSON.stringify(policy.workspaceRoot)}.${additionalText}${extraText} Some platform temporary areas may also be writable.`
     }
     case 'danger-full-access':
-      return 'Current DSH file policy: danger-full-access. The DSH file sandbox does not restrict file modifications by available operations.'
+      return 'Current tBelt Code file policy: danger-full-access. The tBelt Code file sandbox does not restrict file modifications by available operations.'
     /* v8 ignore next 4 -- SandboxMode is a typed same-process closed union; this branch is only the static exhaustiveness guard. */
     default: {
       const mode: never = policy.mode
@@ -133,7 +118,7 @@ export interface Config {
 
 /** Inputs that select the sandbox policy for one capability call. */
 export interface SandboxPolicyRequest {
-  /** Calling session; its immutable cwd becomes the workspace boundary. */
+  /** Calling Session whose current workspace root supplies the boundary. */
   session?: Session
   /** Explicit approved mode override, which outranks session policy. */
   mode?: SandboxMode
@@ -150,7 +135,7 @@ const sandboxModeStateSchema = zod.union([
  * The sandbox-policy service (`ctx.sandboxPolicy`). Owns the deployment
  * default mode, fallback workspace root, session-scoped directory grants, and
  * request-time policy section. Tool layers call {@link resolve} for each execution so a session's
- * mode log and immutable cwd travel together to every enforcing capability.
+ * mode and current workspace root travel together to every enforcing capability.
  */
 export class SandboxPolicyService extends Service {
   // Inline schema call: the config catalog walks `static Config` statically.
@@ -206,12 +191,23 @@ export class SandboxPolicyService extends Service {
         order: scope.systemPrompt.getContextOrder('SANDBOX_POLICY'),
         text: (context) => {
           const session = context.agent?.session
-          return session === undefined
-            ? ''
-            : renderPolicyContext(this.resolve({ session }))
+          return session === undefined ? '' : renderPolicyContext(this.contextPolicy(session))
         },
       })
     })
+  }
+
+  /**
+   * The policy the model reads: the resolved one or, while a selected execution host is the agent's only machine, the
+   * policy that host's calls carry as `remoteSandboxPolicy` derives it: rooted at the selected directory, without this
+   * machine's additional writable directories.
+   */
+  private contextPolicy(session: Session): SandboxExecutionPolicy {
+    const policy = this.resolve({ session })
+    if (this.ctx.get('execHostPolicy')?.canSwitchHosts(session) !== false) return policy
+    const onlyHost = this.ctx.get('workingDirectory')?.host(session)
+    if (onlyHost === undefined) return policy
+    return { mode: policy.mode, workspaceRoot: onlyHost.cwd }
   }
 
   /**
@@ -262,7 +258,9 @@ export class SandboxPolicyService extends Service {
     const roots = new Set<string>()
     for (const provider of this.extraRootProviders) {
       for (const root of provider({ workspaceRoot, ...session === undefined ? {} : { session } })) {
-        if (!isAbsolute(root)) throw new Error(`sandbox-policy: extra writable root must be an absolute execution-world path: ${JSON.stringify(root)}`)
+        if (!isAbsolute(root)) {
+          throw new HarnessError(`sandbox-policy: extra writable root must be an absolute execution-world path: ${JSON.stringify(root)}`, 'SANDBOX_INVALID_ROOT')
+        }
         roots.add(root)
       }
     }

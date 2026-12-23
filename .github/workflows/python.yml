@@ -1,0 +1,76 @@
+name: Python
+
+# Runs the Python tests when their code or a file they read changes. The
+# hand-started CI run calls this workflow too, so the full gate includes them.
+on:
+  push:
+    branches: [main]
+    paths: &python-paths
+      - .github/workflows/python.yml
+      - python/**
+      - LICENSE
+      - THIRD_PARTY_NOTICES.md
+      - package.json
+      - scripts/build-python-release.py
+      - scripts/check-macos-deployment-target.py
+      - scripts/fixtures/office-render.py
+      - scripts/fixtures/office-render/**
+      - scripts/smoke-python-runtime.py
+      - scripts/snapshots/python-sdk-single-exe/**
+      - packages/computer-use/cua-macos/native/build_app.py
+      - packages/computer-use/cua-macos/native/tests/*.py
+      - packages/core/session/src/types.ts
+      - packages/sdk/server/tests/fixtures/**
+  pull_request:
+    branches: [main]
+    paths: *python-paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python tests
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      # The Python of the runtime that Desktop and the SDK bundle.
+      UV_PYTHON: '3.12.14'
+      UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/tmp/py-sdk-venv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update && sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The approval and command tests start the built CLI and skip without it.
+      - name: Build the CLI
+        run: pnpm run build:artifacts
+
+      - name: Install the locked Python environment
+        run: |
+          pipx install uv==0.12.21
+          uv sync --project python/sdk --group test --locked
+
+      - name: Python SDK tests
+        run: uv run --project python/sdk --group test --locked pytest python/sdk/tests -ra
+
+      # The other tests of this directory need macOS, a signed helper or a desktop session.
+      - name: Computer-use helper tests
+        working-directory: packages/computer-use/cua-macos/native/tests
+        run: uv run --no-project python -m unittest -v test_build_app test_cleanup test_native_test_support

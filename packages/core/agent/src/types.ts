@@ -43,6 +43,12 @@ export type InboxTarget = 'next-turn' | 'next-step'
 export interface InboxState {
   readonly 'next-turn': readonly UserMessage[]
   readonly 'next-step': readonly UserMessage[]
+  /**
+   * Messages a person wrote that left the queue unsent because their turn was
+   * refused, oldest first. They run only when the person sends them again, and
+   * they are listed until that person's next message. Absent when there are none.
+   */
+  readonly refused?: readonly UserMessage[] | undefined
 }
 
 /**
@@ -54,6 +60,8 @@ export interface InboxState {
 export interface InboxWireState {
   readonly 'next-turn': readonly JsonValue[]
   readonly 'next-step': readonly JsonValue[]
+  /** Refused messages waiting for the person to send them again; absent when there are none. */
+  readonly refused?: readonly JsonValue[]
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

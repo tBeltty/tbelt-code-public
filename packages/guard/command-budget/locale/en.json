@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Budget command",
+    "description": "See session and monthly model spend and set or clear spend limits with /budget."
+  }
+}

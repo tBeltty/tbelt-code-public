@@ -12,7 +12,8 @@
     { "path": "../../util/atomic-write" },
     { "path": "../../util/home-paths" },
     { "path": "../memory-redact" },
-    { "path": "../../fs/fs" }
+    { "path": "../../fs/fs" },
+    { "path": "../../util/error" }
   ],
   "include": [
     "src"

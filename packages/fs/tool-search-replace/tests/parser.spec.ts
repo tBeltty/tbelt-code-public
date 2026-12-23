@@ -37,6 +37,8 @@ describe('parseSearchReplaceBlocks', () => {
   })
 
   it('throws SearchReplaceParseError when no blocks are present', () => {
-    expect(() => parseSearchReplaceBlocks('just some text, no markers')).toThrow(SearchReplaceParseError)
+    expect(() => parseSearchReplaceBlocks('just some text, no markers')).toThrow(expect.objectContaining({
+      name: 'SearchReplaceParseError', code: 'INVALID_ARGS',
+    }))
   })
 })

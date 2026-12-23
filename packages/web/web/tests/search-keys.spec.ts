@@ -1,15 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
-import WebRuntime, {
-  errorDetail,
-  providerFailureCode,
-  requestProviderJson,
-  SearchApiKey,
-  searchKeySource,
-  WebError,
-  type WebSearchProvider,
-} from '@deepseek-ai/dsh-web'
+import WebRuntime, { WebError, type WebSearchProvider } from '@deepseek-ai/dsh-web'
+import { SearchApiKey, searchKeySource } from '../src/api-key.ts'
+import { errorDetail, providerFailureCode, requestProviderJson } from '../src/provider-http.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()

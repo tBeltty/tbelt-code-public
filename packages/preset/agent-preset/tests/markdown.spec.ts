@@ -54,8 +54,16 @@ describe('parseAgentFile', () => {
     expect(file.rules).toEqual(expected)
   })
 
+  it('names an invalid file name by its own code', () => {
+    expect(() => parseAgentFile('Bad_Id', '')).toThrow(expect.objectContaining({ name: 'AgentFileError', code: 'AGENT_FILE_INVALID_ID', message: expect.stringContaining('not a valid agent id') as string }))
+  })
+
+  it('refuses a permission pattern the rule engine cannot parse', () => {
+    expect(() => parseAgentFile('a', '---\npermission:\n  bash:\n    "rm [": deny\n---'))
+      .toThrow(expect.objectContaining({ code: 'PERMISSION_RULES_INVALID_TABLE', message: expect.stringContaining('not a valid pattern') as string }))
+  })
+
   it.each([
-    ['Bad_Id', '', 'not a valid agent id'],
     ['a', '---\ntools: x\n---', 'unknown front matter key "tools"'],
     ['a', '---\nskills: fetch\n---', 'skills must be a list of skill names'],
     ['a', '---\nskills:\n  - Bad_Name\n---', 'skills entry "Bad_Name" is not a skill name'],
@@ -71,9 +79,8 @@ describe('parseAgentFile', () => {
     ['a', '---\npermission: deny\n---', 'permission must be a map'],
     ['a', '---\npermission:\n  edit: maybe\n---', 'permission.edit must be one of'],
     ['a', '---\npermission:\n  bash:\n    "rm *": 3\n---', 'permission.bash.rm * must be one of'],
-    ['a', '---\npermission:\n  bash:\n    "rm [": deny\n---', 'not a valid pattern'],
   ])('rejects %s with %s', (id, text, message) => {
-    expect(() => parseAgentFile(id, text)).toThrow(message)
+    expect(() => parseAgentFile(id, text)).toThrow(expect.objectContaining({ name: 'AgentFileError', code: 'AGENT_FILE_INVALID_CONTENT', message: expect.stringContaining(message) as string }))
   })
 })
 
@@ -210,7 +217,9 @@ describe('AgentPresetMarkdown plugin', () => {
     const seen = await boot({}, { dirs: [join(tmpdir(), 'dsh-agent-markdown-missing-dir')], extends: 'standard' })
     expect(seen.registered.size).toBe(1)
     const relative = new AgentPresetMarkdown(new Context(), { dirs: ['relative'], pollIntervalMs: 2_000 })
-    await expect(relative[Service.init]().next()).rejects.toThrow('must be an absolute path')
+    await expect(relative[Service.init]().next()).rejects.toMatchObject({
+      name: 'AgentFileError', code: 'AGENT_FILE_INVALID_DIRECTORY', message: expect.stringContaining('must be an absolute path') as string,
+    })
     const file = new AgentPresetMarkdown(new Context(), { dirs: [join(root as string, 'agents', 'ignored.txt')], pollIntervalMs: 2_000 })
     await expect(file[Service.init]().next()).rejects.toThrow('ENOTDIR')
   })

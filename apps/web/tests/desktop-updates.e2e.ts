@@ -47,10 +47,10 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
           await page.waitForSelector('[class*="frame"]')
           await expect.poll(() => page.evaluate(() => (window as FixtureWindow).updateFixture.listeners.size)).toBe(1)
-          const availableLabel = locale === 'zh-CN' ? 'Update' : 'Update'
-          const retryLabel = locale === 'zh-CN' ? 'Retry update' : 'Retry update'
-          const errorDetail = locale === 'zh-CN' ? 'Could not download the update. Please try again.' : 'Could not download the update. Please try again.'
-          const readyLabel = locale === 'zh-CN' ? 'Install and Restart' : 'Install and Restart'
+          const availableLabel = 'Update'
+          const retryLabel = 'Retry update'
+          const errorDetail = 'Could not download the update. Please try again.'
+          const readyLabel = 'Install and Restart'
           const version = '0.1.5-nightly.20260911'
           // The carrier exposes semantic states; Web copy follows its own locale.
           const available = presentDesktopUpdate({ phase: 'available', version })
@@ -80,8 +80,8 @@ describe('web e2e: Desktop update workspace chrome', () => {
           await expect.poll(opens).toBe(2)
           await page.screenshot({ path: join(evidence, 'downloading.png') })
 
-          const collapse = locale === 'zh-CN' ? 'Collapse sidebar' : 'Collapse sidebar'
-          const expand = locale === 'zh-CN' ? 'Open sidebar' : 'Open sidebar'
+          const collapse = 'Collapse sidebar'
+          const expand = 'Open sidebar'
           await page.getByRole('button', { name: collapse, exact: true }).click()
           const toggle = page.getByRole('button', { name: expand, exact: true })
           const badge = toggle.getByRole('img', { name: '58%', exact: true })

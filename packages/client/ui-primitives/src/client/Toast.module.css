@@ -40,7 +40,7 @@
 
 /* Over a dialog the banner moves to the top edge so it covers less of the
    dialog; it stays click-through, so no dialog control is blocked. */
-:global(body):has([aria-modal='true']) .toast {
+.toast[data-over-dialog] {
   top: 12px;
 }
 

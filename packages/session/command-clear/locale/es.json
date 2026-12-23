@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Comando para limpiar",
+    "description": "Borre el contexto de la sesión con /clear."
+  }
+}

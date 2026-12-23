@@ -40,7 +40,7 @@ Load a spill backend and set `maxInlineTokens` in estimated tokens:
 |---|---|---|
 | `maxInlineTokens` | omitted | Estimated token cap for retained text, images, image descriptions, and notices; omission disables retention |
 
-The generated configuration catalog is the exhaustive source for every accepted field. A negative or fractional cap fails plugin load rather than corrupting per-call behavior.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-spill-policy) is the exhaustive source for every accepted field. A negative or fractional cap fails plugin load rather than corrupting per-call behavior.
 
 ### What the model sees
 
@@ -113,7 +113,7 @@ Read these pages when the package-level contract is not enough.
 - [Spill storage service](../spill/README.md) — the `saveText` contract behind the policy's replacement.
 - [dsh-spill-local](../spill-local/README.md) — the local backend that stores the spilled text.
 - [Token meter](../../llm/token-meter/README.md) — shared text estimates and route image accounting.
-- Tool output spill decision — the capability boundary and design rationale.
+- [Spill subsystem](../../../docs/subsystems/spill.md) — the shared vocabulary, ownership, and backend relationships.
 
 -----
 

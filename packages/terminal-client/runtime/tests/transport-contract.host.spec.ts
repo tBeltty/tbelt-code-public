@@ -110,7 +110,7 @@ function scriptHost(mock: RemoteMock): void {
     data: 'QUJD',
   }))
   mock.unary('session/rename', ok({ title: 'Fix the build', seq: 9 }))
-  mock.unary('session/modelCatalog', ok({
+  mock.unary('models/catalog', ok({
     default: { provider: 'p1', model: 'm1' },
     routableProviders: ['p1'],
     groups: [{ id: 'p1', name: 'Provider One', models: [{ id: 'm1', name: 'Model One' }, { id: 'm2', name: 'Model Two' }] }],
@@ -142,7 +142,7 @@ function scriptHost(mock: RemoteMock): void {
   mock.unary('agentPresets/select', ok({}))
   mock.unary('permissionPresets/catalog', ok({ options: [{ value: 'default', name: 'Default' }], defaultOptions: [], defaultPreset: 'default' }))
   mock.unary('session/projections', ok({ asOfSeq: -1, values: { subagentCatalog: [] } }))
-  mock.unary('session/page', ok({ records: history.map(wire), hasMore: false }))
+  mock.unary('session/events', ok({ records: history.map(wire), hasMore: false }))
   mock.unary('$events/result', ok(undefined))
   mock.unary('commands/execute', ok(undefined))
   mock.unary('skills/list', ok({ skills: [{ name: 'review', description: 'Review changes' }] }))
@@ -154,7 +154,7 @@ function scriptHost(mock: RemoteMock): void {
   mock.unary('messageFeedback/list', ok({ ok: true, value: { items: [] } }))
   mock.unary('sessionFeedback/record', ok({ ok: true }))
   mock.unary('session/fork', ok({ sessionId: 'session-forked' }))
-  mock.unary('session/canOpenWorkspacePath', ok(true))
+  mock.unary('desktopFiles/canOpen', ok(true))
   mock.stream('session/follow', ([request], stream) => {
     const id = (request as { address: { sessionId: string } }).address.sessionId
     stream.push({
@@ -205,7 +205,7 @@ async function exercise(client: TestClient, mock: RemoteMock): Promise<void> {
   expect(mock.remote['session']!['rename']).toHaveBeenCalledWith({ sessionId: OLD, title: 'Fix the build' })
   await vi.waitFor(() => { expect(sessions.list.getSnapshot().byId[OLD]?.title).toBe('Fix the build') })
 
-  const catalog = await remote.session.modelCatalog()
+  const catalog = await remote.models.catalog()
   expect(catalog).toMatchObject({ ok: true, value: { default: { provider: 'p1', model: 'm1' } } })
   await expect(remote.session.selectModel({ sessionId: OLD, provider: 'p1', model: 'm2' })).resolves.toMatchObject({
     ok: true, value: { selected: { provider: 'p1', model: 'm2' } },
@@ -314,7 +314,7 @@ async function exercisePanels(client: TestClient, mock: RemoteMock): Promise<voi
   expect(calls('sessionFeedback', 'record')[0]).toEqual([{ sessionId: OLD, text: 'good' }])
   await expect(remote.session.fork({ sessionId: OLD, atSeq: 4 })).resolves.toMatchObject({ ok: true, value: { sessionId: 'session-forked' } })
   expect(calls('session', 'fork')[0]).toEqual([{ sessionId: OLD, atSeq: 4 }])
-  await expect(remote.session.canOpenWorkspacePath()).resolves.toMatchObject({ ok: true, value: true })
+  await expect(remote.desktopFiles.canOpen()).resolves.toMatchObject({ ok: true, value: true })
 
   expect(jobs.state.getSnapshot()).toMatchObject({ rows: {}, observed: {} })
   expect(workspaces.list.getSnapshot()).toMatchObject({ items: [], phase: 'ready' })

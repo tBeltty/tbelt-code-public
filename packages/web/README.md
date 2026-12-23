@@ -40,10 +40,9 @@ Ten packages play the web roles; the subsystem reference owns the exhaustive voc
 <a id="related-documentation"></a>
 ## Related documentation
 
-Start with the subsystem reference for the shared vocabulary, then the design decision behind the single provider-selection service.
+Start with the subsystem reference for the shared vocabulary.
 
-- Web subsystem — the search/fetch requests and results, provider availability, `WebError`, and the fetch network policy.
-- Web capability seam decision — why search and fetch share one provider-selection service.
+- [Web subsystem](../../docs/subsystems/web.md) — the search/fetch requests and results, provider availability, `WebError`, and the fetch network policy.
 
 <a id="dev-note"></a>
 ## Dev Note

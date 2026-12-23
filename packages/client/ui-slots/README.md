@@ -31,7 +31,7 @@ A designer may choose a Component Factory for a component or assembly they consi
 
 Factory `children` remain ordinary global Slots and must match `SlotMap`, while local `slots` select one Component per occurrence. An occurrence inherits its render-position scope; `renderFactorySlot()` does not accept a Session identity. Shared Store handles use ordinary scope resolution. A Store factory stays lazy until an occurrence first materializes, then creates one handle for that render position and rejects a persistent Store spec whose key would collide across occurrences.
 
-In DOM queries, `[data-slot-factory]` marks a rendered Factory, and `[data-slot-factory-children]` marks a mounted local component explicitly selected by its caller. See the Factory DOM migration guide for selector examples and how to declare inline roots.
+In DOM queries, `[data-slot-factory]` marks a rendered Factory, and `[data-slot-factory-children]` marks a mounted local component explicitly selected by its caller. See the [Factory DOM migration guide](../../../docs/upgrade-guide/v0.2.3-alpha.2/factory-content-roots/guide.md) for selector examples and how to declare inline roots.
 
 ### The five framework props shares
 
@@ -75,9 +75,8 @@ The ordinary Slot design is one table: declaration = render authorization = runt
 These pages cover the engine, the renderer, and the composition model.
 
 - [ui-renderer](../ui-renderer/README.md) — the React slot renderer implementing this package's install contract.
-- Slot system standard — the definitive composition model.
-- Component Factories — reusable definitions, local Component selection, and occurrence lifetimes.
-- Web client architecture — the loading chain and object layer this registry plugs into.
+- [Web Client Slots](../../../docs/subsystems/slots.md) — slot ownership, extension rules, and the shipped hierarchy.
+- [Web client architecture](../../../docs/subsystems/web-client.md) — the loading chain and object layer this registry plugs into.
 
 -----
 

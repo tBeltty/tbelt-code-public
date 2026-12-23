@@ -1,3 +1,5 @@
+import { HarnessError } from '@deepseek-ai/dsh-llm'
+
 /** Stable failure classes a manual `/clear` can raise, for command-layer message mapping. */
 export type ManualClearErrorCode =
   | 'busy'
@@ -6,8 +8,8 @@ export type ManualClearErrorCode =
   | 'persistence'
 
 /** One classified `/clear` failure, distinguishing expected outcomes from defects. */
-export class ManualClearError extends Error {
-  override readonly name = 'ManualClearError'
+export class ManualClearError extends HarnessError {
+  override readonly code: ManualClearErrorCode
 
   /**
    * Create one classified clear failure.
@@ -16,10 +18,12 @@ export class ManualClearError extends Error {
    * @param options - optional original failure.
    */
   constructor(
-    readonly code: ManualClearErrorCode,
+    code: ManualClearErrorCode,
     message: string,
     options?: ErrorOptions,
   ) {
-    super(message, options)
+    super(message, code, options)
+    this.name = 'ManualClearError'
+    this.code = code
   }
 }

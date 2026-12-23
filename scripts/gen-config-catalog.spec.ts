@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collectConfigCatalog } from './gen-config-catalog.ts'
+import { collectConfigCatalog, render, type CatalogEntry } from './gen-config-catalog.ts'
 
 const roots: string[] = []
 const sharedSchema = `
@@ -278,5 +278,23 @@ export const Shared = makeSchema()
 export const Shared = Schema.union([MissingSchema])
 `)
     expect(() => collectConfigCatalog(root)).toThrow("schema alias 'MissingSchema' must name a const or named value import")
+  })
+})
+
+describe('config catalog rendering', () => {
+  it('links each config declaration by its source file', () => {
+    const entries: CatalogEntry[] = [
+      {
+        pkg: '@deepseek-ai/dsh-demo',
+        dir: 'packages/demo/demo',
+        entry: 'packages/demo/demo/src/index.ts',
+        kind: 'config',
+        inject: ['jobs'],
+        pastes: [{ text: 'export interface DemoConfig {}', source: 'packages/demo/demo/src/index.ts' }],
+      },
+    ]
+    const page = render(entries)
+    expect(page).toContain('Source: [`packages/demo/demo/src/index.ts`](../packages/demo/demo/src/index.ts)')
+    expect(page).not.toContain('index.ts:3')
   })
 })

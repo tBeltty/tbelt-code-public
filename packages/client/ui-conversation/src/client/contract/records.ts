@@ -4,7 +4,7 @@
 
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
-import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
+import type { ContentBlock, ReachedSpendLimit } from '@deepseek-ai/dsh-llm/types'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { LlmRetryEventData } from '@deepseek-ai/dsh-llm-retry/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
@@ -149,6 +149,8 @@ export interface TurnErrorNode {
    * turn closed after DSH stopped.
    */
   code?: string
+  /** The spending limits that refused the turn, stated in the app's language in place of `message`. */
+  spendLimits?: readonly ReachedSpendLimit[]
 }
 
 /** Durable notice for a turn ended by the per-request output-token cap. */

@@ -25,11 +25,15 @@ export default defineConfig({
   ],
   test: {
     execArgv: vitestExecArgv,
+    setupFiles: [
+      './scripts/test-proxy-environment.ts', './scripts/replay-network-setup.ts', './apps/web/tests/support/replay-browser-network.ts',
+    ],
     // Serial, main, and sliced long-file projects; see scripts/web-snapshot-projects.ts.
     projects: webSnapshotProjects([
       'apps/web/tests/**/*.e2e.ts',
       'apps/web/tests/**/*.snapshot.ts',
       'packages/experimental/inspector/tests/client-browser.e2e.ts',
+      'packages/client/ui-device-info/tests/built-lib.e2e.ts',
     ], configDefaults.exclude),
     // Local and record runs stay serial. CI runs workspace-mutating HMR and
     // dynamic Cordis lifecycle coverage before parallelizing the remaining files.

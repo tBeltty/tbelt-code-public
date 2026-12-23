@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-terminal-client/client-tree
  */
 import { createRequire } from 'node:module'
+import { TerminalClientError } from './error.ts'
 import { NodeModuleTable } from './module-table.ts'
 import type { InProcessTransport } from './carrier.ts'
 import type { ClientServicesPort } from './ports.ts'
@@ -63,7 +64,7 @@ export interface ClientTreeSources {
    * @param specifier - package name of the plugin.
    * @returns the absolute path of its `lib/client.js`.
    */
-  bundleFile(specifier: string): string
+  readonly bundleFile: (specifier: string) => string
 }
 
 /**
@@ -77,8 +78,9 @@ function installedBundleFile(specifier: string): string {
   try {
     return require.resolve(`${specifier}/client`)
   } catch (error) {
-    throw new Error(
+    throw new TerminalClientError(
       `terminal client: cannot find the built client bundle of ${specifier}; run the client build first`,
+      'TERMINAL_CLIENT_BUNDLE_NOT_FOUND',
       { cause: error },
     )
   }
@@ -106,7 +108,10 @@ export async function installedSources(): Promise<ClientTreeSources> {
 function connected(root: ClientRoot): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`terminal client: no connection to the Host within ${String(CONNECT_TIMEOUT_MS / 1000)} seconds`))
+      reject(new TerminalClientError(
+        `terminal client: no connection to the Host within ${String(CONNECT_TIMEOUT_MS / 1000)} seconds`,
+        'TERMINAL_CLIENT_CONNECTION_TIMEOUT',
+      ))
     }, CONNECT_TIMEOUT_MS)
     root.inject(['connection', 'sessions'], () => {
       const connection = root.get('connection') as {

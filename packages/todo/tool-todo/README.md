@@ -31,7 +31,7 @@ Choose it when one agent session should own the task list and whole-list updates
 
 ### Minimal configuration
 
-`allowParallelInProgress` is required with no default: a composition that omits it fails at load, and a non-boolean value is rejected. Set `true` for agents that may run work concurrently (subagents, background commands, workflow fan-out) and `false` for the single-active discipline.
+`allowParallelInProgress` is required with no default: a composition that omits it fails at load, and a non-boolean value is rejected. Set `true` for agents that may run work concurrently (subagents or background commands) and `false` for the single-active discipline.
 
 `reminder` is optional and defaults to disabled (`enabled: false`), so compositions such as `dsh-base` keep reminders off until opted in. When `reminder.enabled` is `true`, `intervalSteps` sets how many completed `assistant/message` records must follow the latest Todo write or delivered reminder before injecting a nudge (default `64`), and `maxReminderChars` caps the complete model-visible reminder by JavaScript string length (default `16384`). The Loader rejects non-integer intervals, intervals below one, and character caps too small to preserve the fixed guidance and truncation notice.
 
@@ -52,7 +52,7 @@ Choose it when one agent session should own the task list and whole-list updates
 | `reminder.intervalSteps` | `64` | Assistant messages between a Todo write or delivered reminder and the next reminder |
 | `reminder.maxReminderChars` | `16384` | Character cap for one complete model-visible reminder |
 
-The generated configuration catalog is the exhaustive source for the accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-todo) is the exhaustive source for the accepted field.
 
 ### What each call does
 
@@ -89,8 +89,6 @@ The tool is built on four commitments:
 - **Deployment policy, not a coded rule.** `allowParallelInProgress` is a required composition choice because the tool cannot observe runtime concurrency; `reminder` is opt-in policy kept inside the owning package.
 - **Validation keeps the logged snapshot honest.** Schema-level rejection of unknown keys and `execute`-level rejection of empty or duplicate content keep the durable snapshot equal to what the model believes it wrote.
 
-The todo_write tool Decision Record records the original design and alternatives; the parallel in-progress Decision Record records the parallelism policy decision; the Todo update reminder Decision Record records the reminder scheduling and opt-in default rationale.
-
 ### Source map
 
 | File | Role |
@@ -102,7 +100,7 @@ The todo_write tool Decision Record records the original design and alternatives
 
 ### Export shape
 
-The plugin is a function/namespace plugin: it exports `name` / `inject` / `Config` / `apply` and no default export. A stray `export default` would make the Loader's `unwrapExports` collapse the module and drop `inject` (see postmortem 0001).
+The plugin is a function/namespace plugin: it exports `name` / `inject` / `Config` / `apply` and no default export. A stray `export default` would make the Loader's `unwrapExports` collapse the module and drop `inject` (see [postmortem 0001](../../../docs/postmortem/0001-acp-default-export-drops-inject.md)).
 
 ### Session projection
 
@@ -119,15 +117,12 @@ Each call validates the submitted list against the schema, rejects incoherent in
 <a id="further-exploration"></a>
 ## Further Exploration
 
-Read these pages when the package-level contract is not enough. They move from the session subsystem to the generated catalogs and the decision records behind the tool.
+Read these pages when the package-level contract is not enough. They move from the session subsystem to the group page and the generated catalogs.
 
-- Todo subsystem — the `todo/write` event payload, ownership rules, and `TodoItem`.
+- [Todo subsystem](../../../docs/subsystems/todo.md) — the `todo/write` event payload, ownership rules, and `TodoItem`.
 - [todo group map](../README.md) — the sibling group page and its package table.
-- Generated tool catalog — the `todo_write` schema the model receives.
-- Generated configuration catalog — every accepted config field and its source declaration.
-- todo_write tool Decision Record — the original design, alternatives, and dropped fields.
-- parallel in-progress Decision Record — why the active-count cap is a deployment policy.
-- Todo update reminder Decision Record — reminder scheduling, opt-in default, and package ownership rationale.
+- [Generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-todo) — the `todo_write` schema the model receives.
+- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-todo) — every accepted config field and its source declaration.
 
 -----
 
@@ -138,7 +133,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-The model sees the generated `todo_write` schema: an object with one required `todos` array of `{ content, status }` items, where `status` is `pending`, `in_progress`, or `completed`. The `todos` description states that each call replaces the whole list; the tool description's active-status clause follows `allowParallelInProgress`.
+The model sees the generated [`todo_write` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-todo): an object with one required `todos` array of `{ content, status }` items, where `status` is `pending`, `in_progress`, or `completed`. The `todos` description states that each call replaces the whole list; the tool description's active-status clause follows `allowParallelInProgress`.
 
 #### Token effect
 
@@ -204,7 +199,7 @@ These limits define when the tool or its optional reminder is a poor fit. They a
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-This Dev Note is working context for maintainers: open questions and directions that are not decided. It is explicitly non-authoritative — shipped behavior, limits, and accepted rationale live in the sections above, the package code, and the linked Decision Records.
+This Dev Note is working context for maintainers: open questions and directions that are not decided. It is explicitly non-authoritative — shipped behavior and limits live in the sections above and in the package code.
 
 #### Future: cross-agent and shared lists
 

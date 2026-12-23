@@ -16,7 +16,7 @@ export interface SkillPort {
 
 /** The `skills` Remote namespace. */
 export interface SkillsRemotePort {
-  list(request: { readonly sessionId: string }): Promise<RemoteResultPort<{ readonly skills: readonly SkillPort[] }>>
+  readonly list: (request: { readonly sessionId: string }) => Promise<RemoteResultPort<{ readonly skills: readonly SkillPort[] }>>
 }
 
 /** A scheduled follow-up as the catalog reports it. */
@@ -53,20 +53,22 @@ export interface ScheduleDeliveryPort {
 
 /** The `schedule` Remote namespace. */
 export interface ScheduleRemotePort {
-  catalog(): Promise<RemoteResultPort<readonly ScheduleEntryPort[]>>
-  history(request: { readonly sessionId: string; readonly id: string; readonly limit: number }): Promise<RemoteResultPort<
+  readonly catalog: () => Promise<RemoteResultPort<readonly ScheduleEntryPort[]>>
+  readonly history: (request: { readonly sessionId: string; readonly id: string; readonly limit: number }) => Promise<RemoteResultPort<
     | { readonly records: readonly ScheduleDeliveryPort[] }
     | { readonly code: string }
   >>
-  update(request: {
+  readonly update: (request: {
     readonly sessionId: string
     readonly id: string
     readonly expected: ScheduleEntryPort
     readonly title?: string
     readonly prompt?: string
     readonly change?: ScheduleTimingPort
-  }): Promise<RemoteResultPort<{ readonly updated: boolean } | { readonly code: string }>>
-  delete(request: { readonly sessionId: string; readonly id: string }): Promise<RemoteResultPort<{ readonly deleted: boolean }>>
+  }) => Promise<RemoteResultPort<{ readonly updated: boolean } | { readonly code: string }>>
+  readonly delete: (
+    request: { readonly sessionId: string; readonly id: string },
+  ) => Promise<RemoteResultPort<{ readonly deleted: boolean }>>
 }
 
 /** A goal as the Host reports it. */
@@ -89,13 +91,13 @@ export interface GoalRefPort {
 
 /** The `goals` Remote namespace. */
 export interface GoalsRemotePort {
-  get(sessionId: string): Promise<RemoteResultPort<GoalPort | undefined>>
-  create(sessionId: string, request: { readonly objective: string }): Promise<RemoteResultPort<{ readonly ref: GoalRefPort }>>
-  edit(sessionId: string, ref: GoalRefPort, request: { readonly objective: string }): Promise<RemoteResultPort<GoalPort>>
-  pause(sessionId: string, ref: GoalRefPort): Promise<RemoteResultPort<GoalPort>>
-  resume(sessionId: string, ref: GoalRefPort): Promise<RemoteResultPort<GoalPort>>
-  complete(sessionId: string, ref: GoalRefPort): Promise<RemoteResultPort<GoalPort>>
-  clear(sessionId: string, ref: GoalRefPort): Promise<RemoteResultPort<GoalRefPort>>
+  readonly get: (sessionId: string) => Promise<RemoteResultPort<GoalPort | undefined>>
+  readonly create: (sessionId: string, request: { readonly objective: string }) => Promise<RemoteResultPort<{ readonly ref: GoalRefPort }>>
+  readonly edit: (sessionId: string, ref: GoalRefPort, request: { readonly objective: string }) => Promise<RemoteResultPort<GoalPort>>
+  readonly pause: (sessionId: string, ref: GoalRefPort) => Promise<RemoteResultPort<GoalPort>>
+  readonly resume: (sessionId: string, ref: GoalRefPort) => Promise<RemoteResultPort<GoalPort>>
+  readonly complete: (sessionId: string, ref: GoalRefPort) => Promise<RemoteResultPort<GoalPort>>
+  readonly clear: (sessionId: string, ref: GoalRefPort) => Promise<RemoteResultPort<GoalRefPort>>
 }
 
 /** A direct child of a session, as the parent's catalog lists it. */
@@ -107,15 +109,15 @@ export interface SubagentEntryPort {
 
 /** The `subagents` Remote namespace. */
 export interface SubagentsRemotePort {
-  prompt(request: {
+  readonly prompt: (request: {
     readonly requestId: string
     readonly parentSessionId: string
     readonly childSessionId: string
     readonly mode: 'continuable'
     readonly delivery: 'queue' | 'steer'
     readonly content: readonly { readonly type: 'text'; readonly text: string }[]
-  }, signal?: AbortSignal): Promise<RemoteResultPort<{ readonly messageId: string }>>
-  interruptByParent(childSessionId: string, parentSessionId: string, mode: 'continuable'): Promise<RemoteResultPort<{ readonly accepted: true }>>
+  }, signal?: AbortSignal) => Promise<RemoteResultPort<{ readonly messageId: string }>>
+  readonly interruptByParent: (childSessionId: string, parentSessionId: string, mode: 'continuable') => Promise<RemoteResultPort<{ readonly accepted: true }>>
 }
 
 /** A background job as the roster reports it. */
@@ -207,6 +209,10 @@ export interface FileUploadPort {
     readonly receiptId: string
     readonly file: { readonly name: string; readonly bytes: number }
   }>>
+  /** New receipts for the files of a message the Host refused. */
+  restage(sessionId: string, messageId: string): Promise<RemoteResultPort<{
+    readonly files: readonly { readonly receiptId: string; readonly file: { readonly name: string; readonly bytes: number } }[]
+  }>>
 }
 
 /** A file or directory that `@` can name. */
@@ -227,12 +233,12 @@ export interface SessionCandidatePort {
 
 /** The `fileReferences` Remote namespace. */
 export interface FileReferencesRemotePort {
-  list(sessionId: string, query: string): Promise<RemoteResultPort<readonly FileCandidatePort[]>>
+  readonly list: (sessionId: string, query: string) => Promise<RemoteResultPort<readonly FileCandidatePort[]>>
 }
 
 /** The `sessionReferenceResolver` Remote namespace. */
 export interface SessionReferencesRemotePort {
-  candidates(sessionId: string, query: string): Promise<RemoteResultPort<readonly SessionCandidatePort[]>>
+  readonly candidates: (sessionId: string, query: string) => Promise<RemoteResultPort<readonly SessionCandidatePort[]>>
 }
 
 /** One assistant message rating. */
@@ -245,22 +251,26 @@ export interface MessageFeedbackItemPort {
 
 /** The `messageFeedback` Remote namespace. */
 export interface MessageFeedbackRemotePort {
-  list(request: { readonly sessionId: string }): Promise<RemoteResultPort<
+  readonly list: (request: { readonly sessionId: string }) => Promise<RemoteResultPort<
     | { readonly ok: true; readonly value: { readonly items: readonly MessageFeedbackItemPort[] } }
     | { readonly ok: false; readonly error: { readonly code: string } }
   >>
-  put(request: {
+  readonly put: (request: {
     readonly sessionId: string
     readonly messageId: string
     readonly rating: 'positive' | 'negative'
     readonly note?: string
     readonly category?: string
     readonly ifVersion: string | null
-  }): Promise<RemoteResultPort<
+  }) => Promise<RemoteResultPort<
     | { readonly ok: true; readonly value: MessageFeedbackItemPort }
     | { readonly ok: false; readonly error: { readonly code: string } }
   >>
-  delete(request: { readonly sessionId: string; readonly messageId: string; readonly ifVersion: string }): Promise<RemoteResultPort<
+  readonly delete: (request: {
+    readonly sessionId: string
+    readonly messageId: string
+    readonly ifVersion: string
+  }) => Promise<RemoteResultPort<
     | { readonly ok: true }
     | { readonly ok: false; readonly error: { readonly code: string } }
   >>
@@ -268,7 +278,11 @@ export interface MessageFeedbackRemotePort {
 
 /** The `sessionFeedback` Remote namespace. */
 export interface SessionFeedbackRemotePort {
-  record(request: { readonly sessionId: string; readonly text?: string; readonly category?: string }): Promise<RemoteResultPort<
+  readonly record: (request: {
+    readonly sessionId: string
+    readonly text?: string
+    readonly category?: string
+  }) => Promise<RemoteResultPort<
     | { readonly ok: true }
     | { readonly ok: false; readonly error: { readonly code: string } }
   >>
@@ -283,7 +297,7 @@ export interface SpendScopePort {
 
 /** The `spendBudget` Remote namespace. */
 export interface SpendBudgetRemotePort {
-  summary(sessionId: string): Promise<RemoteResultPort<{
+  readonly summary: (sessionId: string) => Promise<RemoteResultPort<{
     readonly session: SpendScopePort
     readonly month: string
     readonly monthly: SpendScopePort
@@ -299,7 +313,7 @@ export interface CommandPort {
 
 /** The `commands` Remote namespace. */
 export interface CommandsRemotePort {
-  list(sessionId: string): Promise<RemoteResultPort<readonly CommandPort[]>>
+  readonly list: (sessionId: string) => Promise<RemoteResultPort<readonly CommandPort[]>>
 }
 
 /** An application that can open a path. */
@@ -311,7 +325,7 @@ export interface PathApplicationPort {
 
 /** The `userQuestions` Remote namespace. */
 export interface UserQuestionsRemotePort {
-  attachWait(sessionId: string, callId: string, signal: AbortSignal): AsyncIterable<{ readonly remainingMs: number }> & {
+  readonly attachWait: (sessionId: string, callId: string, signal: AbortSignal) => AsyncIterable<{ readonly remainingMs: number }> & {
     [Symbol.asyncIterator](): AsyncIterator<{ readonly remainingMs: number }>
     dispose?(): void
   }

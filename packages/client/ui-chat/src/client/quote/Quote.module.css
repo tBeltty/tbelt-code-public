@@ -1,16 +1,14 @@
-/* Quote chips in sent bubbles and above the composer, and the selection action. */
+/* Quote chips above the composer, and the selection action. */
 
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: min(260px, 100%);
-  margin-right: 6px;
   padding: 0 6px;
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
-  vertical-align: bottom;
   white-space: nowrap;
 }
 
@@ -34,7 +32,6 @@
 
 .dockChip {
   height: 28px;
-  margin-right: 0;
   padding-right: 2px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-button-floating-fill);
@@ -55,9 +52,11 @@
   cursor: pointer;
 }
 
-.remove:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+@media (hover: hover) {
+  .remove:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
 }
 
 .selectionAction {
@@ -68,7 +67,8 @@
   gap: 8px;
   height: 28px;
   padding: 0 10px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-3);
   box-shadow: var(--dsw-elevation-soft);
@@ -79,8 +79,10 @@
   cursor: pointer;
 }
 
-.selectionAction:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .selectionAction:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .remove:focus-visible,
@@ -105,7 +107,8 @@
   gap: 8px;
   max-width: calc(100vw - 16px);
   padding: 10px;
-  border: 0.5px solid var(--dsw-alias-border-l2);
+  border: 0;
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-md);
   background: var(--dsw-alias-bg-layer-3);
   box-shadow: var(--dsw-elevation-soft);

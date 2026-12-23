@@ -31,9 +31,13 @@ function waitForIdle(ctx: Context, agent: Agent): Promise<void> {
   })
 }
 
+function blockText(block: ContentBlock): string {
+  if (block.type === 'text' || block.type === 'reasoning') return `${block.type}:${block.text}`
+  return block.type === 'tool-call' ? `call:${block.name}` : block.type
+}
+
 function text(content: readonly ContentBlock[]): string {
-  return content.map(block => block.type === 'text' || block.type === 'reasoning' ? `${block.type}:${block.text}`
-    : block.type === 'tool-call' ? `call:${block.name}` : block.type).join(' | ')
+  return content.map(blockText).join(' | ')
 }
 
 it('continues an imported conversation with its finished history and without excluded replies', async () => {
@@ -75,6 +79,7 @@ it('continues an imported conversation with its finished history and without exc
   await mkdir(workspace)
   const result = await importDeepseekChatExport({
     persistence: ctx.sessionPersistence,
+    cacheProjections: () => Promise.resolve(),
     workspaceRegistered: () => true,
     createId: () => randomUUID(),
     warn: (message) => { throw new Error(message) },

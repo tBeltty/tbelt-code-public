@@ -3,6 +3,7 @@
  * @module @deepseek-ai/dsh-spend-budget/src/types
  */
 
+import type { ReachedSpendLimit } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** A UTC calendar month as `YYYY-MM`, the key of one month record. */
@@ -43,11 +44,4 @@ export interface SpendSummaryReading extends Omit<SpendSummary, 'month'> {
 export type SpendMonthReading = Pick<SpendSummaryReading, 'month' | 'monthly'>
 
 /** One limit that refuses the next model step. */
-export interface SpendLimitBreach {
-  /** Which limit is reached. */
-  readonly scope: 'session' | 'month'
-  /** Spend in US dollars when the step was refused. */
-  readonly spentUsd: number
-  /** The reached limit in US dollars. */
-  readonly limitUsd: number
-}
+export type SpendLimitBreach = ReachedSpendLimit

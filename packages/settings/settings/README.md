@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Edit fields that plugins declare with `.volatile()` and inspect their effective values. Forms identify each plugin by its profile entry id, preserve secret values, and refuse stale writes. Changes persist through the active profile’s Cordis patch.
+Edit fields that plugins declare with `.volatile()` and inspect their effective values. Forms identify each plugin by its profile entry id, preserve secret values, and refuse stale writes. Changes persist through the active profile’s Cordis patch, or through the Harness home patch when it overrides the config of an entry declared by a bundle or the profile patch.
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ This plugin has no configuration fields. Forms expose only volatile fields from 
 
 Once the Loader has settled every entry after Settings starts, a `settings.yaml` left in the harness home by earlier releases is imported once: each section is written into the entry of the same id (`ui-developer-tools` → `ui-settings`, `ui-onboarding` → `ui-settings-general`, `shell` → the platform's shell executor entry), the file is renamed to `settings.yaml.imported` before the first write, and a section the running composition rejects is logged and stays only in the renamed file.
 
-Reset restores the value beneath the profile override, including schema defaults. Home patches and command-line overlays take precedence; a form write that they would override is refused.
+Reset restores the value beneath the written override, including schema defaults. Command-line overlays take precedence; a form write that they would override is refused.
 
 Each form reports `autoGenerate`, enabled by default, for clients that build pages from the schema; no shipped client does so yet. A plugin that ships its own page registers `configure({ auto: false }, ctx.fiber)` as an effect inside an optional `ctx.inject(['settings'], ...)` child from `apply`: the child names the plugin fiber the policy belongs to, a late-loading or replaced Settings service picks the policy up, and the business plugin runs without Settings. The policy does not remove configuration reads or writes.
 
@@ -51,7 +51,7 @@ Secret roles are redacted from values, inherited values, profile overrides, and 
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- Settings reference — form values and mutations.
+- [Settings reference](../../../docs/subsystems/settings.md) — form values and mutations.
 - [Volatile configuration](../../../vendor/loader/README.md) — reference lifetime and notifications.
 - [Configuration editor](../../boot/config-editor/README.md) — persistence and reload ordering.
 

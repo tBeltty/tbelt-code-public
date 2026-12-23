@@ -28,9 +28,8 @@ This group declares Agent capabilities through ordinary Cordis configuration and
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Scope
-- Cordis
-- Agent preset
+- [Scope](../../docs/subsystems/scope.md)
+- [Cordis](../../docs/cordis-primer.md)
 
 <a id="dev-note"></a>
 ## Dev Note

@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   const entries: WebEntryUrl[] = []
   ctx.emit(ctx.webServer, 'webserver/entry-url', `http://127.0.0.1:${String(ctx.webServer.port)}`, entries)
   const url = entries.find(entry => entry.label === 'dsh web')?.url
-  if (url === undefined) throw new Error('The Host did not publish an authenticated entry URL')
+  if (url === undefined) throw /* plain-error: the composed Web server always publishes this entry; the fatal handler reports the message and exits. */ new Error('The Host did not publish an authenticated entry URL')
   if (process.connected) process.send?.({ type: 'ready', url, injections: ctx.webServer.collectIndexInjections(ctx.connection.browserPeer) }, (error) => { if (error !== null) console.error(error) })
 }
 

@@ -30,6 +30,14 @@ export function resolveDesktopBuildTarget(
 ): DesktopAutoUpdateTarget
 
 /**
+ * Locate the Electron executable inside one unpacked Electron distribution.
+ * @param root - Directory that holds the unpacked distribution.
+ * @param platform - Platform of the distribution.
+ * @returns Path of the executable.
+ */
+export function electronExecutablePath(root: string, platform: NodeJS.Platform): string
+
+/**
  * Return the mutable preparation and artifact directories owned by one release target.
  * @param target - Supported Desktop target name.
  * @returns Target paths plus the shared immutable download cache.

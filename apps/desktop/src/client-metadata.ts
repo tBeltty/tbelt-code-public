@@ -46,6 +46,11 @@ export function policyWireLocale(locale: string): 'zh_CN' | 'en_US' {
   return locale.toLowerCase().split(/[-_]/)[0] === 'zh' ? 'zh_CN' : 'en_US'
 }
 
+function wirePlatform(platform: 'darwin' | 'win32' | null): string {
+  if (platform === null) return 'web'
+  return platform === 'win32' ? 'desktop-win' : 'desktop-mac'
+}
+
 /**
  * Build the client identity headers for one policy request.
  * @param platform - Desktop operating system, or null for a non-Desktop client.
@@ -55,7 +60,7 @@ export function policyWireLocale(locale: string): 'zh_CN' | 'en_US' {
 export function policyClientHeaders(platform: 'darwin' | 'win32' | null, client: DesktopClientMetadata): Record<string, string> {
   return {
     'x-client-bundle-id': '',
-    'x-client-platform': platform === null ? 'web' : platform === 'win32' ? 'desktop-win' : 'desktop-mac',
+    'x-client-platform': wirePlatform(platform),
     'x-client-version': client.version,
     'x-client-locale': policyWireLocale(client.locale),
     'x-client-timezone-offset': String(client.timezoneOffsetSeconds),

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Filet de sécurité Git",
+    "description": "Enregistrez dans Git une copie de chaque fichier avant que l'agent le modifie, sans toucher à votre index, à votre branche ni à votre stash."
+  }
+}

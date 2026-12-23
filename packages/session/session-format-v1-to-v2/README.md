@@ -75,8 +75,7 @@ The incremental edge retains one unsettled Assistant attempt, events whose outpu
 
 - [Released v0 to v1 edge](../session-format-v0-to-v1/README.md) — the source codec and frozen historical vocabulary reused here.
 - [Static catalog](../session-format-catalog/README.md) — build-owned codec and migration ordering.
-- Session persistence subsystem — immutable generation selection and publication.
-- Embedded Assistant stream decision — rationale, alternatives, and consequences.
+- [Session persistence subsystem](../../../docs/subsystems/persistence.md) — immutable generation selection and publication.
 
 -----
 

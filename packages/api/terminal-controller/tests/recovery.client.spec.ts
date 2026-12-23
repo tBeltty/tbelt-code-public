@@ -48,6 +48,7 @@ function fixture() {
     result: vi.fn<TerminalRemote['result']>(streamMethod<TerminalRemote['result']>(async function* () {
       yield { state: 'exited', exitCode: 0, output: 'done', truncated: false }
     })),
+    handBack: vi.fn<TerminalRemote['handBack']>(async () => success('returned')),
     watch: vi.fn<TerminalRemote['watch']>(streamMethod<TerminalRemote['watch']>(async function* (_session, signal) {
       yield* rosterFrames
       await new Promise<void>((resolve) => {

@@ -23,6 +23,7 @@ from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
+from pypdf import PdfReader, PdfWriter
 
 
 def check_interpreters():
@@ -120,6 +121,14 @@ def main():
         finally:
             reopened_workbook.close()
         assert pandas.read_excel(root / "workbook.xlsx")["Value"].iloc[0] == 42
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=100)
+        writer.add_metadata({"/Title": "Office PDF"})
+        writer.write(root / "document.pdf")
+        reopened_pdf = PdfReader(root / "document.pdf")
+        assert len(reopened_pdf.pages) == 1
+        assert reopened_pdf.metadata.title == "Office PDF"
     print("Office runtime versions and document round trips passed.")
 
 

@@ -23,7 +23,7 @@ it.each(['zh', 'en'])('recovers and replaces a request from the same browser and
     const owner = await browser.newPage({ locale: EN_BROWSER_LOCALE })
     await owner.goto(scaffold.authenticatedUrl)
     await owner.waitForFunction(() => '__DSH_BOOT__' in window)
-    await openSettings(owner, 'zh')
+    await openSettings(owner)
     await owner.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '远程连接', exact: true }).click()
     const approvals = owner.getByRole('region', { name: '配对申请', exact: true })
     const applicant = await browser.newPage({ locale: language === 'zh' ? EN_BROWSER_LOCALE : 'en-US', viewport: { width: 390, height: 844 } })

@@ -1,5 +1,5 @@
 /** Composer takeover for one pending approval waterfall. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Button, IconChevronDownOutlineRegular, Menu, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { approvalModel } from '@deepseek-ai/dsh-presentation-approval'
 import type { ApprovalComposerProps, ApprovalDecision, PendingApproval } from './contract/slots.ts'
@@ -33,8 +33,9 @@ function ApprovalFlow({ pending, reason, detail, t }: {
 }) {
   const [answered, setAnswered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const model = approvalModel({ toolName: pending.toolName, callId: pending.callId, reason })
-  const menuChoices = model.choices.filter(choice => choice.role === 'menu')
+  const { toolName, callId } = pending
+  const model = useMemo(() => approvalModel({ toolName, callId, reason }), [toolName, callId, reason])
+  const menuChoices = useMemo(() => model.choices.filter(choice => choice.role === 'menu'), [model])
   const waiting = useRef(false)
   const active = useRef(true)
   const composing = useRef(false)
@@ -43,7 +44,7 @@ function ApprovalFlow({ pending, reason, detail, t }: {
     active.current = true
     return () => { active.current = false }
   }, [])
-  const answer = (outcome: ApprovalDecision): void => {
+  const answer = useCallback((outcome: ApprovalDecision): void => {
     if (waiting.current || !pending.answerable) return
     waiting.current = true
     setAnswered(true)
@@ -52,7 +53,16 @@ function ApprovalFlow({ pending, reason, detail, t }: {
       waiting.current = false
       setAnswered(false)
     })
-  }
+  }, [pending])
+  const reject = useCallback(() => { answer('rejected') }, [answer])
+  const allowOnce = useCallback(() => { answer('allowed-once') }, [answer])
+  const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
+  const toggleMenu = useCallback(() => { setMenuOpen(open => !open) }, [])
+  const choose = useCallback((id: string) => {
+    setMenuOpen(false)
+    const choice = menuChoices.find(candidate => candidate.id === id)
+    if (choice !== undefined) answer(choice.id)
+  }, [answer, menuChoices])
   const keydown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const element = event.target as Element
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
@@ -90,29 +100,25 @@ function ApprovalFlow({ pending, reason, detail, t }: {
           </details>
         </div>
         <div className={css.actionRow}>
-          <Button variant="outline" className={css.reject} disabled={answered} onClick={() => { answer('rejected') }}>
+          <Button variant="outline" className={css.reject} disabled={answered} onClick={reject}>
             {t('reject')}
           </Button>
           <div className={css.allowGroup}>
-            <Button variant="primary" disabled={answered} onClick={() => { answer('allowed-once') }}>
+            <Button variant="primary" disabled={answered} onClick={allowOnce}>
               {t('allowOnce')}
             </Button>
             <Menu
               open={menuOpen}
-              onClose={() => { setMenuOpen(false) }}
+              onClose={closeMenu}
               items={menuChoices.map(choice => ({ id: choice.id, label: t(choice.labelKey) }))}
-              onSelect={(id) => {
-                setMenuOpen(false)
-                const choice = menuChoices.find(candidate => candidate.id === id)
-                if (choice !== undefined) answer(choice.id)
-              }}
+              onSelect={choose}
               align="end"
               portal
               anchor={(
                 <Button
                   variant="primary" className={css.allowMore} disabled={answered}
                   aria-haspopup="menu" aria-expanded={menuOpen} aria-label={t('allowMenu')}
-                  onClick={() => { setMenuOpen(open => !open) }}
+                  onClick={toggleMenu}
                 >
                   <IconChevronDownOutlineRegular />
                 </Button>

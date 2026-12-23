@@ -4,6 +4,7 @@
  */
 
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
+import { WorktreeServiceError } from './errors.ts'
 
 /** Bytes of one helper's stdout kept. */
 const STDOUT_BYTES = 64 * 1024
@@ -34,6 +35,8 @@ export async function runCollected(
   const stdout = handle.collected.stdout?.readFrom(0).text ?? ''
   const stderr = handle.collected.stderr?.readFrom(0).text ?? ''
   /* v8 ignore stop */
-  if (outcome.exitCode !== 0) throw new Error(`${argv.join(' ')} exited ${outcome.exitCode}: ${stderr.trim()}`)
+  if (outcome.exitCode !== 0) {
+    throw new WorktreeServiceError(`${argv.join(' ')} exited ${outcome.exitCode}: ${stderr.trim()}`, 'WORKTREE_COMMAND_FAILED')
+  }
   return { stdout }
 }

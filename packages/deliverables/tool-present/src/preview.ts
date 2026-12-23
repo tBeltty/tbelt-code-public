@@ -1,7 +1,8 @@
 /** Scoped tool that asks the Web client to show a file or a loopback server in the right Sidebar. */
 import type { Context } from '@deepseek-ai/cordis'
 import { FsError } from '@deepseek-ai/dsh-fs'
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
+import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-agent'
 
 /** Host names that address the user's own machine. */
@@ -15,10 +16,10 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 function loopbackUrl(target: string): string {
   let url: URL
   try { url = new URL(target) }
-  catch { throw new Error(`Cannot preview ${target}: not a valid URL`) } // URL parse errors carry no detail the model can act on.
-  if (url.username !== '' || url.password !== '') throw new Error(`Cannot preview ${target}: URLs with credentials are not supported`)
+  catch { throw new HarnessError(`Cannot preview ${target}: not a valid URL`, 'INVALID_ARGS') } // URL parse errors carry no detail the model can act on.
+  if (url.username !== '' || url.password !== '') throw new HarnessError(`Cannot preview ${target}: URLs with credentials are not supported`, 'INVALID_ARGS')
   if (!LOOPBACK_HOSTS.has(url.hostname) && !url.hostname.endsWith('.localhost')) {
-    throw new Error(`Cannot preview ${target}: only local servers (localhost, 127.0.0.1, [::1]) can be previewed`)
+    throw new HarnessError(`Cannot preview ${target}: only local servers (localhost, 127.0.0.1, [::1]) can be previewed`, 'INVALID_ARGS')
   }
   return url.href
 }
@@ -53,14 +54,14 @@ export function registerPreview(ctx: Context): void {
     },
     async execute(args, exec) {
       const target = args.target.trim()
-      if (target.length === 0) throw new Error('preview requires a file path or a localhost URL')
+      if (target.length === 0) throw new HarnessError('preview requires a file path or a localhost URL', 'INVALID_ARGS')
       if (/^https?:\/\//i.test(target)) return { url: loopbackUrl(target) }
       const cwd = exec.agent?.session.header.cwd
-      if (cwd === undefined) throw new Error('preview requires a workspace to resolve file paths')
+      if (cwd === undefined) throw new ToolContextUnavailableError('preview requires a workspace to resolve file paths')
       const resolved = await ctx.fs.resolve(target, { cwd, signal: exec.signal })
       const info = await ctx.fs.stat(resolved, exec.signal)
       if (info === undefined) throw new FsError(`Cannot preview ${target}: file not found. Check the path, create the file if needed, and retry.`, 'FS_NOT_FOUND')
-      if (info.type !== 'file') throw new Error(`Cannot preview ${target}: not a regular file`)
+      if (info.type !== 'file') throw new FsError(`Cannot preview ${target}: not a regular file`, 'FS_NOT_REGULAR_FILE')
       return { path: target }
     },
   }))

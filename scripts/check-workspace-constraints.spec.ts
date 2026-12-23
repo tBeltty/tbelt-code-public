@@ -177,6 +177,21 @@ describe('experimental workspace constraints', () => {
     }
   })
 
+  it('accepts an approved experimental dependency only from its consumer and manifest section', () => {
+    const bridge = '@deepseek-ai/dsh-hooks-claude-code'
+    const check = (name: string, section: 'dependencies' | 'peerDependencies'): readonly string[] =>
+      checkExperimentalDependencyIsolation([{
+        dir: 'packages/bundle/consumer', manifest: { name, [section]: { [bridge]: 'workspace:*' } },
+      }])
+    expect(check('@deepseek-ai/dsh-terminal-app', 'dependencies')).toEqual([])
+    expect(check('@deepseek-ai/dsh-terminal-app', 'peerDependencies')).toEqual([
+      `@deepseek-ai/dsh-terminal-app: peerDependencies.${bridge} must not reference an experimental package`,
+    ])
+    expect(check('@deepseek-ai/dsh-web-app', 'dependencies')).toEqual([
+      `@deepseek-ai/dsh-web-app: dependencies.${bridge} must not reference an experimental package`,
+    ])
+  })
+
   it('requires public metadata for unlisted experimental packages', () => {
     expect(checkExperimentalManifest(experimental)).toEqual([])
     expect(checkExperimentalManifest({
@@ -475,7 +490,8 @@ describe('package payload constraints', () => {
     },
   )
 
-  it.each(['apps/plugin-market-generator', 'apps/desktop-publisher'])('exempts private tool %s from release rules in its own directory only', (dir) => {
+  it('exempts the private plugin market generator from release rules in its own directory only', () => {
+    const dir = 'apps/plugin-market-generator'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
     expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
     expect(checkWorkspaceManifest({ dir: 'apps/other-tool', manifest })).not.toEqual([])

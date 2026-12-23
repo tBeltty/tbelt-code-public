@@ -1,0 +1,9 @@
+- heading "Version information" [level=4]
+- term: Current version
+- definition: 0.0.1
+- term: Code source
+- definition:
+  - code: file:{{fixtures}}/fixture-bundle
+- term: Package name
+- definition:
+  - code: "@fixture/bundle"

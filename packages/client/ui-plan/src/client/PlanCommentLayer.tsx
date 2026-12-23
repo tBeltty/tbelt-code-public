@@ -1,6 +1,6 @@
 /** Comment anchoring, editing, and highlighting over a rendered plan document. */
 import {
-  useEffect, useLayoutEffect, useMemo, useRef, useState,
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type MouseEvent, type SyntheticEvent,
 } from 'react'
 import {
@@ -53,13 +53,14 @@ function CommentEditor({ initial, submitLabel, onCancel, onSubmit, t }: {
 } & PropsLocale<'plan'>) {
   const [text, setText] = useState(initial)
   const trimmed = text.trim()
+  const submit = useCallback(() => { onSubmit(trimmed) }, [onSubmit, trimmed])
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Escape') {
       event.preventDefault()
       onCancel()
     } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && trimmed !== '') {
       event.preventDefault()
-      onSubmit(trimmed)
+      submit()
     }
   }
   return (
@@ -68,10 +69,23 @@ function CommentEditor({ initial, submitLabel, onCancel, onSubmit, t }: {
         placeholder={t('comment.placeholder')} onChange={(event) => { setText(event.target.value) }} onKeyDown={onKeyDown} />
       <div className={css.editorActions}>
         <Button size="sm" variant="ghost" onClick={onCancel}>{t('comment.cancel')}</Button>
-        <Button size="sm" variant="primary" disabled={trimmed === ''} onClick={() => { onSubmit(trimmed) }}>{submitLabel}</Button>
+        <Button size="sm" variant="primary" disabled={trimmed === ''} onClick={submit}>{submitLabel}</Button>
       </div>
     </div>
   )
+}
+
+/** Editor of a comment that is not saved yet; submitting it saves the comment on `anchor`. */
+function DraftEditor({ anchor, onAdd, onClose, t }: {
+  anchor: PlanCommentAnchor
+  onAdd: PlanCommentLayerProps['onAdd']
+  onClose: () => void
+} & PropsLocale<'plan'>) {
+  const add = useCallback((text: string) => {
+    onAdd(anchor, text)
+    onClose()
+  }, [onAdd, anchor, onClose])
+  return <CommentEditor initial="" submitLabel={t('comment.add')} t={t} onCancel={onClose} onSubmit={add} />
 }
 
 /** One saved comment inside a block's comment list; unsent comments are editable in place. */
@@ -81,23 +95,29 @@ function CommentItem({ comment, onUpdate, onRemove, t }: {
   onRemove: (id: string) => void
 } & PropsLocale<'plan'>) {
   const [editing, setEditing] = useState(false)
+  const stopEditing = useCallback(() => { setEditing(false) }, [])
+  const save = useCallback((text: string) => {
+    onUpdate(comment.id, text)
+    setEditing(false)
+  }, [onUpdate, comment.id])
+  const statusOrEdit = comment.resolved === true
+    ? <span className={css.resolved}>{t('comment.resolved')}</span>
+    : (
+      <button type="button" className={css.iconButton} aria-label={t('comment.edit')} title={t('comment.edit')}
+        onClick={() => { setEditing(true) }}><IconEditOutlineRegular size={14} /></button>
+    )
   return (
     <li className={css.item} data-plan-comment={comment.id} data-resolved={comment.resolved === true ? '' : undefined}>
       <blockquote className={css.quote}>{comment.quote}</blockquote>
       {editing
         ? (
           <CommentEditor initial={comment.text} submitLabel={t('comment.save')} t={t}
-            onCancel={() => { setEditing(false) }} onSubmit={(text) => { onUpdate(comment.id, text); setEditing(false) }} />
+            onCancel={stopEditing} onSubmit={save} />
         )
         : (
           <div className={css.itemBody}>
             <p className={css.text}>{comment.text}</p>
-            {comment.resolved === true
-              ? <span className={css.resolved}>{t('comment.resolved')}</span>
-              : (
-                <button type="button" className={css.iconButton} aria-label={t('comment.edit')} title={t('comment.edit')}
-                  onClick={() => { setEditing(true) }}><IconEditOutlineRegular size={14} /></button>
-              )}
+            {statusOrEdit}
             <button type="button" className={css.iconButton} aria-label={t('comment.remove')} title={t('comment.remove')}
               onClick={() => { onRemove(comment.id) }}><IconTrashOutlineRegular size={14} /></button>
           </div>
@@ -191,6 +211,7 @@ export function PlanCommentLayer({ markdown, labels, comments, onAdd, onUpdate, 
     setDraft({ anchor, top })
     window.getSelection()?.removeAllRanges()
   }
+  const closeDraft = useCallback(() => { setDraft(undefined) }, [])
   const commentBlock = (index: number): void => {
     const root = markdownRoot()
     const block = root === null ? undefined : documentBlocks(root)[index]
@@ -237,8 +258,7 @@ export function PlanCommentLayer({ markdown, labels, comments, onAdd, onUpdate, 
       {draft !== undefined && (
         <div className={css.popover} style={{ top: draft.top }} role="group" aria-label={t('comment.editor')} data-plan-comment-ui="">
           <blockquote className={css.quote}>{draft.anchor.quote}</blockquote>
-          <CommentEditor initial="" submitLabel={t('comment.add')} t={t} onCancel={() => { setDraft(undefined) }}
-            onSubmit={(text) => { onAdd(draft.anchor, text); setDraft(undefined) }} />
+          <DraftEditor anchor={draft.anchor} onAdd={onAdd} onClose={closeDraft} t={t} />
         </div>
       )}
       {open !== undefined && draft === undefined && (

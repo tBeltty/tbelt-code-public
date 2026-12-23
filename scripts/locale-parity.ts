@@ -154,10 +154,9 @@ function dictionariesIn(file: string): Dictionary[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression
-      const name = ts.isPropertyAccessExpression(callee)
-        ? callee.name.text
-        : ts.isIdentifier(callee) && callee.text === 'register' ? 'register' : undefined
-      if (name === 'register' && node.arguments.length >= 3) {
+      const registers = (ts.isPropertyAccessExpression(callee) && callee.name.text === 'register')
+        || (ts.isIdentifier(callee) && callee.text === 'register')
+      if (registers && node.arguments.length >= 3) {
         const [ns, tag, dict] = node.arguments
         if (ns === undefined || tag === undefined || !ts.isStringLiteral(tag)) return
         if (!isDictionaryLocale(tag.text)) return

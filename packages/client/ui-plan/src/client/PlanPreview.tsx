@@ -1,5 +1,5 @@
 /** Read-only Markdown viewer for logged plans, their versions, and temporary review documents. */
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { extractMarkdownPlainText, FileTypeIcon, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -65,6 +65,9 @@ export function PlanPreview(
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
     footnotes: t('markdown.footnotes'),
   }), [t])
+  const add = useCallback((anchor: PlanCommentAnchor, text: string) => { addComment(address, anchor, text) }, [addComment, address])
+  const update = useCallback((id: string, text: string) => { updateComment(address, id, text) }, [updateComment, address])
+  const remove = useCallback((id: string) => { removeComment(address, id) }, [removeComment, address])
   if (plan === undefined) return (
     <div className={css.message} role="status">
       {temporary ? t('preview.expired') : resource.status === 'none' ? t('preview.unavailable')
@@ -91,9 +94,7 @@ export function PlanPreview(
       {commentable
         ? (
           <PlanCommentLayer markdown={plan.markdown} labels={labels} comments={comments} t={t}
-            onAdd={(anchor, text) => { addComment(address, anchor, text) }}
-            onUpdate={(id, text) => { updateComment(address, id, text) }}
-            onRemove={(id) => { removeComment(address, id) }} />
+            onAdd={add} onUpdate={update} onRemove={remove} />
         )
         : <div className={css.document}><MarkdownText text={plan.markdown} labels={labels} /></div>}
     </section>

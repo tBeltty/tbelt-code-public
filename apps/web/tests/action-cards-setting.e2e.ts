@@ -87,7 +87,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists the card switch, and later r
   const { scaffold, page, send } = await openClient(server)
   const toggle = page.getByRole('switch', { name: 'Personalized recommendations' })
   const setCards = async (enabled: boolean) => {
-    await openSettings(page, 'en')
+    await openSettings(page)
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(!enabled))
     await toggle.click()
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(enabled))
@@ -105,7 +105,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists the card switch, and later r
 
   await setCards(false)
   await page.reload()
-  await openSettings(page, 'en')
+  await openSettings(page)
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
   await page.keyboard.press('Escape')
   // The model still asks for a card skill by name; the registry no longer resolves it.

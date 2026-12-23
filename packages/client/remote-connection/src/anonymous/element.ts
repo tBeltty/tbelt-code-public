@@ -36,7 +36,10 @@ export function definePairingElement(
       if (view === null) return
       const language = view.navigator.language.toLowerCase()
       const code = language.replace(/-.*/, '')
-      const t = code === 'es' ? locales.es : code === 'el' ? locales.el : code === 'fr' ? locales.fr : locales.en
+      let t: typeof locales[keyof typeof locales] = locales.en
+      if (code === 'es') t = locales.es
+      else if (code === 'el') t = locales.el
+      else if (code === 'fr') t = locales.fr
       const label = labels[code] ?? labels.en
       this.dispose = mount(this, styles, t, label, {
         request: view.fetch.bind(view), navigate(url) { view.location.href = url },

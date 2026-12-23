@@ -4,15 +4,19 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ProductTelemetry, { Config as TelemetryConfig, type ProductTelemetryRecord } from '@deepseek-ai/dsh-host-product-telemetry-otel'
-import { Session, type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { createUnpublishedSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CompactionId } from '@deepseek-ai/dsh-compaction/types'
+import { collectEnvironment, type EnvironmentAttributes } from '@deepseek-ai/dsh-host-environment'
 import Analytics from '../src/index.ts'
-import { collectEnvironment, type EnvironmentAttributes } from '../src/environment.ts'
 
-vi.mock('../src/environment.ts', () => ({ collectEnvironment: vi.fn() }))
+vi.mock('@deepseek-ai/dsh-host-environment', async importOriginal => ({
+  ...await importOriginal<typeof import('@deepseek-ai/dsh-host-environment')>(),
+  collectEnvironment: vi.fn(),
+}))
 const environment: EnvironmentAttributes = {
-  os_name: 'windows', os_version: 'win32 10.0.26300', os_version_full: '10.0.26300.9457', os_build: '26300',
+  os_name: 'windows', os_version: '10.0.26300.9457', os_version_full: '10.0.26300.9457', os_build: '26300',
   os_arch: 'arm64', app_arch: 'x64', cpu_model: 'Fixture CPU', cpu_logical_count: 16, cpu_physical_core_count: 8,
   memory_total_bytes: 34359738368, missing_fields: {},
 }
@@ -22,8 +26,16 @@ beforeEach(() => { vi.resetAllMocks(); vi.mocked(collectEnvironment).mockResolve
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => { for (const dispose of cleanup.splice(0).reverse()) await dispose() })
 
-async function setup(enabled: boolean) {
+async function memoryContext(): Promise<Context> {
   const ctx = new Context()
+  cleanup.push(() => ctx.fiber.dispose())
+  await ctx.plugin(MemorySessionDataService)
+  return ctx
+}
+
+async function setup(enabled: boolean, web = false) {
+  const ctx = new Context()
+  if (web) ctx.provide('profileContext', { name: 'web' } as never)
   cleanup.push(() => ctx.fiber.dispose())
   const emit = vi.fn<(record: ProductTelemetryRecord) => void>()
   ctx.provide('webServer', {} as never)
@@ -32,11 +44,22 @@ async function setup(enabled: boolean) {
   return { ctx, fiber, emit }
 }
 
+it('adds the Host environment, without an account identity, to Web interactions', async () => {
+  const b = await setup(true, true)
+  await b.ctx.productAnalytics.report({
+    eventName: 'code_work_view_toggle', timestamp: 101, attributes: { is_enabled: true },
+  })
+  expect(b.emit).toHaveBeenCalledExactlyOnceWith({
+    eventName: 'code_work_view_toggle', body: 'code_work_view_toggle', timestamp: 101,
+    attributes: {
+      ...commonEnvironment, client_type: 'web', is_enabled: true, app_version: 'test-version',
+    },
+  })
+})
+
 it('disabled collection does not submit an event', async () => {
   const b = await setup(false)
   expect(b.ctx.productAnalytics.enabled()).toBe(false)
-  await b.ctx.productAnalytics.report({ eventName: 'desktop_app_launch', timestamp: 100, attributes: {} })
-  expect(collectEnvironment).not.toHaveBeenCalled()
   expect(b.emit).not.toHaveBeenCalled()
 })
 
@@ -45,7 +68,7 @@ it('copies only approved common fields', async () => {
   await b.ctx.productAnalytics.report({ eventName: 'auth_page_click', timestamp: 100, attributes: { button_name: 'sign_in' } })
   expect(b.emit).toHaveBeenCalledExactlyOnceWith({
     eventName: 'auth_page_click', body: 'auth_page_click', timestamp: 100,
-    attributes: { ...commonEnvironment, button_name: 'sign_in', app_version: 'test-version' },
+    attributes: { ...commonEnvironment, client_type: 'desktop', button_name: 'sign_in', app_version: 'test-version' },
   })
   expect(b.emit.mock.calls[0]![0].attributes).not.toHaveProperty('missing_fields')
 })
@@ -92,15 +115,22 @@ it('writes the selected event through the real exporter to an isolated collector
   expect(captures[0]).not.toContain('app_version')
 })
 
-it.each([true, false])('collects live manual and automatic compaction only when enabled: %s', async (enabled) => {
-  const b = await setup(enabled)
-  const session = Session.create(brandString<SessionId>('analytics-compaction'))
+it.each([
+  ['desktop', true], ['desktop', false], ['web', true], ['web', false],
+] as const)('collects manual and automatic compaction on %s with collection enabled: %s', async (profile, enabled) => {
+  const b = await setup(enabled, profile === 'web')
+  const session = await createUnpublishedSession(await memoryContext(), { id: brandString<SessionId>('analytics-compaction') })
   b.ctx.emit('session/event', session, { type: 'turn/start', seq: SessionSeq(0), time: 0, data: { turn: 1 } })
   for (const turn of [null, 1]) {
     b.ctx.emit('session/event', session, { type: 'compaction/start', seq: SessionSeq(1), time: 1,
       data: { compactionId: brandString<CompactionId>('analytics-compaction'), turn } })
   }
   if (enabled) await vi.waitFor(() => { expect(b.emit).toHaveBeenCalledTimes(2) })
+  for (const [event] of b.emit.mock.calls) {
+    expect(event.eventName).toBe('context_compression')
+    expect(event.attributes?.client_type).toBe(profile)
+    expect(event.attributes?.session_id).toBe(session.id)
+  }
   expect(b.emit.mock.calls.map(([event]) => event.attributes?.trigger_type)).toEqual(enabled ? ['manual', 'auto'] : [])
 })
 

@@ -32,9 +32,9 @@ The storage group keeps non-session application data across restarts, including 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Storage subsystem — the authoritative contract: the backend contract, domain declaration, change events, and generated API.
-- domain KV storage Decision Record — the design behind the family, the workspace consumer, and the deferred session-backend migration.
-- Workspace subsystem — the first consumer of the domain data form.
+- [Storage subsystem](../../docs/subsystems/storage.md) — the authoritative contract: the backend contract, domain declaration, change events, and generated API.
+- domain KV storage Decision Record — domain routing, Workspace identity and the conditions for sharing storage with Session logs.
+- [Workspace subsystem](../../docs/subsystems/workspace.md) — the first consumer of the domain data form.
 
 -----
 
@@ -44,6 +44,6 @@ The storage group keeps non-session application data across restarts, including 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The design Decision Record is still marked proposed while the family ships; its out-of-scope table is the deferred-work list for the migration phase (the `log` facet, session-backend reuse, cross-process change push). Promote decisions into implemented notes as they land.
+Removing a Workspace registration preserves its Session logs. Deleting stored Sessions remains a separate proposal.
 
 </details>

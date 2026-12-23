@@ -76,7 +76,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.credentials.outputs.ready == 'true'
         with:
-          node-version: '22'
+          node-version: '24.24.0'
 
       - name: Create the Pages project on first deploy
         if: steps.credentials.outputs.ready == 'true'

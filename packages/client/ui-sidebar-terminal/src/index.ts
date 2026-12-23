@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 export const inject = ['systemPrompt']
 
 /** Guidance for shell fences that the Client renders with a Run action. */
-export const USER_RUN_COMMANDS_PROMPT = 'When a command needs the user\'s own permissions, such as one your sandbox or approval policy blocked, one that needs sudo or the user\'s credentials, or one that must change files outside the workspace, write it in a ```bash fenced block and ask the user to run it. '
+const USER_RUN_COMMANDS_PROMPT = 'When a command needs the user\'s own permissions, such as one your sandbox or approval policy blocked, one that needs sudo or the user\'s credentials, or one that must change files outside the workspace, write it in a ```bash fenced block and ask the user to run it. '
   + 'The user can run each bash, sh, zsh, or shell block from the conversation: it runs in their default shell in a terminal beside the conversation, where they can answer prompts such as a password, and its exit status and final output arrive as the user\'s next message. '
   + 'Put one complete command or script in each block. Run commands yourself whenever your tools allow it.'
 

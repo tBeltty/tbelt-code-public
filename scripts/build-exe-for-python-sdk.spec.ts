@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { MACOS_X64_UNSUPPORTED } from './executable-packaging.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const script = resolve(root, 'scripts/build-exe-for-python-sdk.ts')
@@ -26,6 +27,8 @@ describe('Python runtime executable builder CLI', () => {
   it.each([
     { flags: [], command: 'run build' },
     { flags: ['--build-artifacts'], command: 'run build:artifacts' },
+    { flags: ['--serial-build'], command: 'run build --serial' },
+    { flags: ['--build-artifacts', '--serial-build'], command: 'run build:artifacts --serial' },
   ])('validates the closure before $command and deploys only after building', ({ flags, command }) => {
     const result = run(
       { npm_execpath: 'C:\\tools\\pnpm.cjs' },
@@ -43,7 +46,7 @@ describe('Python runtime executable builder CLI', () => {
     expect(commands[2]).toContain(' --filter dsh-python-runtime-closure deploy ')
   })
 
-  it('rejects simultaneous build modes before invoking pnpm', () => {
+  it.each(['--build-artifacts', '--serial-build'])('rejects --skip-build with %s before invoking pnpm', (flag) => {
     const setup = mkdtempSync(join(tmpdir(), 'dsh-python-build-mode-'))
     temporaryDirectories.push(setup)
     const entrypoint = join(setup, 'pnpm.cjs')
@@ -57,14 +60,14 @@ describe('Python runtime executable builder CLI', () => {
     const result = run(
       { npm_execpath: entrypoint, DSH_PYTHON_BUILD_COMMANDS: commands },
       '--skip-build',
-      '--build-artifacts',
+      flag,
       '--targets=node24-macos-arm64',
     )
 
     expect(result.error).toBeUndefined()
     expect(result.signal).toBeNull()
     expect(result.status).not.toBe(0)
-    expect(result.stderr).toContain('--skip-build and --build-artifacts cannot be combined')
+    expect(result.stderr).toContain(`--skip-build and ${flag} cannot be combined`)
     expect(result.stdout).toBe('')
     expect(existsSync(commands)).toBe(false)
   })
@@ -142,6 +145,11 @@ describe('Python runtime executable builder CLI', () => {
     expect(result.stdout.split('--config.allow-unused-patches=true')).toHaveLength(2)
     expect(result.stdout).not.toContain(resolve(root, 'python/sdk-runtime/runtime-bootstrap.mjs'))
     expect(result.stdout).toContain('"bin":"runtime-bootstrap.mjs"')
+    // Node resolves @google/genai to dist/node; the other builds of the same code stay out of the executable.
+    for (const unloaded of ['dist/web/**', 'dist/index.cjs', 'dist/index.mjs']) {
+      expect(result.stdout).toContain(`"**/node_modules/@google/genai/${unloaded}"`)
+    }
+    expect(result.stdout).not.toContain('@google/genai/dist/node')
     expect(result.stdout).toContain(`${process.execPath} C:\\tools\\pnpm.cjs exec pkg`)
     expect(result.stdout).not.toMatch(/pnpm\.cmd/i)
   })
@@ -167,21 +175,34 @@ describe('Python runtime executable builder CLI', () => {
     expect(result.stdout).not.toMatch(/pnpm\.cmd/i)
   })
 
-  it('accepts the macOS x64 pkg target', () => {
+  it('accepts the macOS arm64 pkg target', () => {
     const result = run(
       { npm_execpath: 'C:\\tools\\pnpm.cjs' },
       '--skip-build',
       '--dry-run',
-      '--targets=node24-macos-x64',
+      '--targets=node24-macos-arm64',
     )
 
     expect(result.status).toBe(0)
     expect(result.stdout).toContain('exec pkg')
-    expect(result.stdout).toContain('--sea --compress Brotli --targets node24.22.3-macos-x64')
-    expect(result.stdout).toContain('keep only node-pty prebuilds darwin-x64')
-    expect(result.stdout).toContain(`lock optional resource downloads in ${join(root, 'dist-exe', 'macos-x64')}`)
+    expect(result.stdout).toContain('--sea --compress Brotli --targets node24.24.0-macos-arm64')
+    expect(result.stdout).toContain('keep only node-pty prebuilds darwin-arm64')
+    expect(result.stdout).toContain(`lock optional resource downloads in ${join(root, 'dist-exe', 'macos-arm64')}`)
     expect(result.stdout).not.toContain('office-skills')
-    expect(result.stdout).toContain(join(root, 'dist-exe', 'macos-x64'))
+    expect(result.stdout).toContain(join(root, 'dist-exe', 'macos-arm64'))
+  })
+
+  it('rejects macOS x64 before any build step and names the cause', () => {
+    const result = run(
+      { npm_execpath: 'C:\\tools\\pnpm.cjs' },
+      '--skip-build',
+      '--dry-run',
+      '--targets=node24-linux-x64,node24-macos-x64',
+    )
+
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain(MACOS_X64_UNSUPPORTED)
+    expect(result.stdout).not.toContain('exec pkg')
   })
 
   it('rejects a Node range other than node24 before any build step', () => {

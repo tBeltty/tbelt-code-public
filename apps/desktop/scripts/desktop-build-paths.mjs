@@ -68,10 +68,21 @@ export function desktopTargetBuildPaths(target) {
  */
 export function desktopTargetPlatform(target) {
   assertSupportedTarget(target)
-  return {
-    platform: /** @type {'darwin' | 'win32' | 'linux'} */ (target === 'win-x64' ? 'win32' : target === 'linux-x64' ? 'linux' : 'darwin'),
-    arch: /** @type {'arm64' | 'x64'} */ (target === 'mac-arm64' ? 'arm64' : 'x64'),
-  }
+  if (target === 'win-x64') return { platform: 'win32', arch: 'x64' }
+  if (target === 'linux-x64') return { platform: 'linux', arch: 'x64' }
+  return { platform: 'darwin', arch: target === 'mac-arm64' ? 'arm64' : 'x64' }
+}
+
+/**
+ * Locate the Electron executable inside one unpacked Electron distribution.
+ * @param {string} root - Directory that holds the unpacked distribution.
+ * @param {NodeJS.Platform} platform - Platform of the distribution.
+ * @returns {string} Path of the executable.
+ */
+export function electronExecutablePath(root, platform) {
+  if (platform === 'win32') return join(root, 'electron.exe')
+  if (platform === 'linux') return join(root, 'electron')
+  return join(root, 'Electron.app/Contents/MacOS/Electron')
 }
 
 /**

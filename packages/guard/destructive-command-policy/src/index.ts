@@ -8,5 +8,7 @@
  */
 
 export * from './classify.ts'
+export { powerShellSegments } from './powershell-policy.ts'
 export { tokenizeShellLine } from './tokenize.ts'
 export type { ShellToken } from './tokenize.ts'
+export type { DestructiveClassification } from './types.ts'

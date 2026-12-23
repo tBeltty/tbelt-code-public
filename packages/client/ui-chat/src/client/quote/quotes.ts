@@ -95,26 +95,3 @@ export function formatQuotes(quotes: readonly Pick<ChatQuote, 'text' | 'comment'
     return comment === undefined ? block : `${block}\n\n${comment}`
   }).join('\n\n')
 }
-
-/**
- * Split a sent user message into leading quotes and the remaining text. A
- * leading block counts as a quote only when every line is a blockquote line
- * and text follows it after a blank line; otherwise the message is returned
- * unchanged.
- * @param text - Joined text of one user message.
- * @returns the quotes in message order and the text after them.
- */
-export function splitQuotedMessage(text: string): { readonly quotes: readonly string[]; readonly body: string } {
-  const quotes: string[] = []
-  let rest = text
-  for (;;) {
-    const end = rest.indexOf('\n\n')
-    if (end === -1) break
-    const lines = rest.slice(0, end).split('\n')
-    if (!lines.every(line => line === '>' || line.startsWith('> '))) break
-    quotes.push(lines.map(line => line === '>' ? '' : line.slice(2)).join('\n'))
-    rest = rest.slice(end + 2)
-  }
-  if (quotes.length === 0 || rest.trim() === '') return { quotes: [], body: text }
-  return { quotes, body: rest }
-}

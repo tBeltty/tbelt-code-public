@@ -2,13 +2,16 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import LlmRuntime, { createUserMessage, LlmError } from '@deepseek-ai/dsh-llm'
-import SessionStore, { buildForkSeed, interruptedTurnClosers, Session, SessionLogOffset, SessionSeq, type SessionId } from '@deepseek-ai/dsh-session'
+import { buildForkSeed, interruptedTurnClosers, SessionLogOffset, SessionSeq, type SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
+import AgentRegistry, { InputRefusedError, type Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { createDetachedSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
 function message(text: string) {
@@ -20,15 +23,21 @@ async function harness(adapter = new MockAdapter([textResponse('done')])) {
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   ctx.llm.registerAdapter(['mock'], adapter)
   const agent = await ctx.agentLoop.create(brandString<SessionId>('settlement'), { provider: 'mock', model: 'mock' })
   return { ctx, agent }
+}
+
+/** Messages the inbox view lists as refused. */
+function refusedOf(ctx: Context, agent: Agent): unknown {
+  return ctx.sessionProjections.getProjections(agent.session, ['inbox']).values.inbox?.refused
 }
 
 describe('inbox settlement over the loop', () => {
@@ -79,14 +88,14 @@ describe('inbox settlement over the loop', () => {
     const { ctx } = await harness()
     const claimed = message('claimed by the parent')
     const queued = message('still queued in the parent')
-    const parent = Session.create(brandString<SessionId>('fork-parent'))
+    const parent = await createDetachedSession(ctx, { id: brandString<SessionId>('fork-parent') })
     parent.append('agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [claimed, queued] })
     parent.append('turn/start', { turn: 1 })
     parent.append('agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] })
     // A cold read of the stored parent closes its open turn as interrupted inside the inherited prefix.
     const stored = parent.snapshotEvents()
     const repaired = [...stored, ...interruptedTurnClosers(stored)]
-    const handle = await ctx.agentLoop.createAgent(ctx, {
+    const handle = await ctx.agents.create({
       sessionId: brandString<SessionId>('fork-child'),
       seed: buildForkSeed(repaired, SessionSeq(repaired.length - 1)),
       inheritedEventCount: SessionLogOffset(repaired.length),
@@ -159,6 +168,66 @@ describe('inbox settlement over the loop', () => {
     const admitted = agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : [])
     expect(admitted).toEqual([stuck.id, queued.id, last.id])
     expect(agent.inbox.nextTurn).toEqual([])
+  })
+
+  it('takes a refused message out of the queue and runs only what the person sends next', async () => {
+    const adapter = new MockAdapter([textResponse('answered')])
+    const { ctx, agent } = await harness(adapter)
+    const errors: unknown[] = []
+    ctx.on('agent/error', ({ error }) => { errors.push(error) })
+    let limited = true
+    ctx.on('agent/pre-step', (_event, next) => {
+      if (limited) throw new InputRefusedError('limit reached', 'SPEND_LIMIT')
+      return next()
+    })
+    const notice = createUserMessage({ content: [{ type: 'text', text: 'job done' }], source: { kind: 'model-selection', form: 'notice', summary: 'notice' } })
+    const refused = message('refused')
+    agent.inject(notice)
+    agent.followup(refused)
+    await agent.whenIdle()
+    expect(agent.inbox.nextTurn).toEqual([notice])
+    expect(refusedOf(ctx, agent)).toEqual([refused])
+    expect(errors).toEqual([expect.objectContaining({ code: 'SPEND_LIMIT' })])
+    const ending = agent.session.snapshotEvents().find(event => event.type === 'turn/end')
+    expect(ending?.data.reason).toEqual({ kind: 'error', error: { message: 'limit reached', code: 'SPEND_LIMIT' } })
+
+    limited = false
+    const again = message('sent again')
+    agent.followup(again)
+    await agent.whenIdle()
+    const admitted = agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' ? [event.data.id] : [])
+    expect(admitted).toEqual([notice.id, again.id])
+    expect(refusedOf(ctx, agent)).toBeUndefined()
+  })
+
+  it('refuses a message steered into a running turn', async () => {
+    const adapter = new MockAdapter([textResponse('first step')])
+    const { ctx, agent } = await harness(adapter)
+    const steered = message('steered')
+    ctx.on('agent/pre-step', ({ step }, next) => {
+      if (step === 2) throw new InputRefusedError('limit reached', 'SPEND_LIMIT')
+      return next()
+    })
+    ctx.on('agent/turn-stopping', () => {
+      if (refusedOf(ctx, agent) === undefined && agent.inbox.nextStep.length === 0) agent.steer(steered)
+    })
+    agent.followup(message('opening'))
+    await agent.whenIdle()
+    expect(agent.inbox.nextTurn).toEqual([])
+    expect(agent.inbox.nextStep).toEqual([])
+    expect(refusedOf(ctx, agent)).toEqual([steered])
+  })
+
+  it('discards a refused message when Stop clears the queue first', async () => {
+    const { ctx, agent } = await harness()
+    ctx.on('agent/pre-step', () => {
+      agent.cancel({ kind: 'user' })
+      throw new InputRefusedError('limit reached', 'SPEND_LIMIT')
+    })
+    agent.followup(message('stopped'))
+    await agent.whenIdle()
+    expect(agent.inbox.nextTurn).toEqual([])
+    expect(refusedOf(ctx, agent)).toBeUndefined()
   })
 
   it('reports a refused return and still closes the turn with the original failure', async () => {

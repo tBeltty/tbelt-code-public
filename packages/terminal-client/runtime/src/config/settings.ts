@@ -37,7 +37,8 @@ function describe(node: Schema): string | undefined {
 
 /** Classify one schema node as an editable value. */
 function leaf(node: Schema, path: readonly string[]): SettingsField | undefined {
-  const base = { path, choices: [], description: describe(node), defaultValue: node.meta.default }
+  const defaultValue: unknown = node.meta.default
+  const base = { path, choices: [], description: describe(node), defaultValue }
   if (node.meta.role === 'secret') return { ...base, kind: 'secret' }
   switch (node.type) {
     case 'boolean': return { ...base, kind: 'boolean' }
@@ -45,7 +46,7 @@ function leaf(node: Schema, path: readonly string[]): SettingsField | undefined 
     case 'number': case 'natural': case 'percent': return { ...base, kind: 'number' }
     case 'transform': return leaf(node.inner as Schema, path)
     case 'union': {
-      const values = (node.list as Schema[]).map(entry => (entry.type === 'const' ? entry.value : undefined))
+      const values = (node.list as Schema[]).map((entry): unknown => (entry.type === 'const' ? entry.value : undefined))
       if (values.length === 0 || !values.every(value => typeof value === 'string' || typeof value === 'number')) return undefined
       return { ...base, kind: 'choice', choices: values }
     }
@@ -77,6 +78,10 @@ export function settingsFields(namespace: SettingsNamespacePort): SettingsField[
   return out
 }
 
+function editedText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value)
+}
+
 /** Ask for the new value of a field; `null` resets it, undefined leaves it. */
 async function askValue(
   ui: FlowUi,
@@ -97,7 +102,7 @@ async function askValue(
   }
   const answer = await ui.ask(label, {
     hint: t('settings.valueHint', { current: shownValue(current), fallback: shownValue(field.defaultValue) }),
-    initial: current === undefined ? undefined : typeof current === 'string' ? current : JSON.stringify(current),
+    initial: current === undefined ? undefined : editedText(current),
   })
   if (answer === undefined) return undefined
   if (answer === '') return null

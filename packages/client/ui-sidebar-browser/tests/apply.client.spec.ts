@@ -154,7 +154,7 @@ describe('ui-sidebar-browser apply', () => {
       controller.mount({ tabId, signal: signal.signal, viewportId: host.id, applicationOrigin: 'https://dsh.example',
         initial: undefined, initialUrl: 'https://example.test/', openTab: vi.fn() })
       await vi.waitFor(() => { expect(host.querySelector('webview')).not.toBeNull() })
-      const webview = host.querySelector('webview') as unknown as Record<string, unknown> & HTMLElement
+      const webview = host.querySelector<HTMLElement>('webview')!
       Object.assign(webview, {
         loadURL: async () => {}, getURL: () => 'https://example.test/', getTitle: () => 'Example', canGoBack: () => false,
         canGoForward: () => false, clearHistory: () => {}, isLoading: () => false,

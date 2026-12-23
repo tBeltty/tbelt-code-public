@@ -53,6 +53,7 @@ import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { releaseNotesDialogText, releasePageUrl } from './update-release-notes.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
+import { DesktopShellError } from './shell-error.ts'
 import { desktopErrorState } from './startup-error.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
@@ -119,7 +120,7 @@ const recovery = new DesktopFatalRecovery({
   exit: () => { quitWithoutConfirmation() },
   restart: () => { app.relaunch(); quitWithoutConfirmation() },
   writeReport: (error, source) => persistCrashReport(error, source),
-  copyReport: async (path) => { clipboard.writeText(await readFile(path, 'utf8')) },
+  copyReport: async (path) => { await clipboard.writeText(await readFile(path, 'utf8')) },
 })
 
 let operationJournal: OperationJournal | undefined
@@ -253,6 +254,10 @@ function chromeFallbackFill(): string {
   return nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#f9fafb'
 }
 
+function titleBarSymbolColor(): string {
+  return nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115'
+}
+
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -263,7 +268,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     ...(process.platform === 'win32' && primary ? {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: chromeFallbackFill(),
-        symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' },
+        symbolColor: titleBarSymbolColor() },
     } : {}),
     // hiddenInset places traffic lights inside the sidebar; sidebar vibrancy
     // needs a transparent window background to show through the page.
@@ -275,6 +280,9 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
       // 'followWindow' washes the sidebar out behind an unfocused window.
       visualEffectState: 'active' as const,
       backgroundColor: '#00000000',
+      // A click on an inactive window also reaches the page, so one click
+      // both activates the window and performs the clicked action.
+      acceptFirstMouse: true,
     } : {}),
     webPreferences: {
       preload,
@@ -771,9 +779,9 @@ async function main(): Promise<void> {
   ipcMain.handle(DESKTOP_IPC.localeBootstrap, async (event) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame
       || new URL(event.senderFrame.url).origin !== new URL(applicationUrl).origin) {
-      throw new Error('desktop locale: rejected request from an unowned frame')
+      throw new DesktopShellError('desktop locale: rejected request from an unowned frame', 'DESKTOP_SENDER_REJECTED')
     }
-    if (hostClient === undefined) throw new Error('desktop locale: Host client unavailable')
+    if (hostClient === undefined) throw new DesktopShellError('desktop locale: Host client unavailable', 'DESKTOP_HOST_UNAVAILABLE')
     return { languages: systemLanguages, preference: await hostClient.readLocalePreference() }
   })
   ipcMain.on(DESKTOP_IPC.localeChanged, (event, next: unknown) => {
@@ -967,6 +975,11 @@ async function main(): Promise<void> {
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
     : []
+  const quitItem = (): MenuItemConstructorOptions => {
+    if (darwin) return { role: 'quit', label: currentDesktopLocale().messages.quitApplication }
+    if (process.platform === 'win32') return { role: 'quit', label: currentDesktopLocale().messages.exitApplication }
+    return { role: 'quit' }
+  }
   const applicationItems = (): MenuItemConstructorOptions[] => [
     // Windows has no system About panel; Electron's fallback is a plain
     // message box, so the shell shows its own dimmed dialog instead.
@@ -991,20 +1004,22 @@ async function main(): Promise<void> {
     { role: 'toggleDevTools', label: currentDesktopLocale().messages.toggleDevToolsMenu },
     { type: 'separator' },
     ...hideCommands,
-    { role: 'quit', ...(darwin ? { label: currentDesktopLocale().messages.quitApplication }
-      : process.platform === 'win32' ? { label: currentDesktopLocale().messages.exitApplication } : {}) },
+    quitItem(),
   ]
   const devToolsF12Shortcut: MenuItemConstructorOptions = { role: 'toggleDevTools', visible: false, accelerator: 'F12' }
   const windowsDevToolsShortcuts: MenuItemConstructorOptions[] = [
     { role: 'toggleDevTools', visible: false },
     devToolsF12Shortcut,
   ]
+  const applicationMenu = (): MenuItemConstructorOptions[] => {
+    if (process.platform === 'win32') return windowsDevToolsShortcuts
+    return [{
+      label: darwin ? app.name : currentDesktopLocale().messages.application,
+      submenu: [...applicationItems(), devToolsF12Shortcut],
+    }, ...platformMenus()]
+  }
   const refreshApplicationMenu = (): void => {
-    Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
-      ? windowsDevToolsShortcuts : [{
-        label: darwin ? app.name : currentDesktopLocale().messages.application,
-        submenu: [...applicationItems(), devToolsF12Shortcut],
-      }, ...platformMenus()]))
+    Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu()))
     tray?.relabel()
   }
   refreshApplicationMenu()
@@ -1154,7 +1169,7 @@ async function main(): Promise<void> {
   }
   const openInitialWindow = async (): Promise<void> => {
     if (quitting || recovery.active) return
-    if (hostClient === undefined) throw new Error('desktop locale: Host client unavailable')
+    if (hostClient === undefined) throw new DesktopShellError('desktop locale: Host client unavailable', 'DESKTOP_HOST_UNAVAILABLE')
     const localePreference = await hostClient.readLocalePreference()
     if (isQuitting() || backend.state.phase !== 'ready') return
     locale = resolveDesktopStartupLocale(localePreference, systemLanguages)

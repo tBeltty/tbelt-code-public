@@ -3,6 +3,8 @@
  * @module @deepseek-ai/dsh-tool-search-replace/parser
  */
 
+import { HarnessError } from '@deepseek-ai/dsh-error'
+
 const SEARCH_MARKER = '<<<<<<< SEARCH'
 const DIVIDER_MARKER = '======='
 const REPLACE_MARKER = '>>>>>>> REPLACE'
@@ -16,7 +18,13 @@ export interface SearchReplaceBlock {
 }
 
 /** Thrown when the diff text does not follow the SEARCH/REPLACE wire format. */
-export class SearchReplaceParseError extends Error {}
+export class SearchReplaceParseError extends HarnessError {
+  /** @param problem - what is malformed and where. */
+  constructor(problem: string) {
+    super(problem, 'INVALID_ARGS')
+    this.name = 'SearchReplaceParseError'
+  }
+}
 
 /**
  * Parse one or more concatenated SEARCH/REPLACE blocks out of `diff`:

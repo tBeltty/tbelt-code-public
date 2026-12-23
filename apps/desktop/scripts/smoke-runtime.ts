@@ -1,6 +1,6 @@
 /** Boot the materialized target runtime without access to a user's Harness profile. */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -10,9 +10,38 @@ import { readPrimaryRuntime, workspaceDependencyPaths } from '../../../packages/
 import { DesktopHostProcess } from '../src/host-process.ts'
 import { createPluginProfile } from '../src/project-manager.ts'
 import type { DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
+import { reopenPresetSessions, savePresetSessions, type PresetSmokeRequest } from './smoke-presets.ts'
+
+/** Start a Host within the readiness deadline and sign in to it. */
+async function startHost(host: DesktopHostProcess): Promise<{ readonly url: string; readonly cookie: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
+    })])
+    const login = await fetch(ready.url, { redirect: 'manual' })
+    return { url: ready.url, cookie: login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Requests to the preset check's routes in one signed-in Host. */
+function presetRequest({ url, cookie }: { readonly url: string; readonly cookie: string }): PresetSmokeRequest {
+  return async (operation, input) => {
+    const target = new URL(`/desktop-smoke-presets/${operation}`, url)
+    target.searchParams.set('input', JSON.stringify(input))
+    const response = await fetch(target, { headers: { cookie }, signal: AbortSignal.timeout(120_000) })
+    const text = await response.text()
+    if (!response.ok) throw new Error(`desktop runtime: preset ${operation} failed: ${text}`)
+    const result: unknown = JSON.parse(text)
+    return result
+  }
+}
 
 /**
- * Check Host startup, its matching frontend, external plugins and real Office-to-PDF conversion.
+ * Check Host startup, its matching frontend, external plugins, every agent preset and real Office-to-PDF conversion.
+ * A second Host then reopens one stored Session per preset.
  * @param root - Materialized dsh resources.
  * @param node - Prepared target Electron executable.
  * @param runtime - Verified resource descriptor.
@@ -25,10 +54,10 @@ export async function smokeDesktopRuntime(
 ): Promise<void> {
   const home = mkdtempSync(join(tmpdir(), 'dsh-desktop-smoke-'))
   const profile = join(home, 'profiles', 'desktop')
-  const host = new DesktopHostProcess(node, root, profile, undefined, { ...environment, DSH_HOME: home },
-    undefined, join(resourcesRuntime, 'primary-runtime'),
+  const createHost = (): DesktopHostProcess => new DesktopHostProcess(node, root, profile, undefined,
+    { ...environment, DSH_HOME: home }, undefined, join(resourcesRuntime, 'primary-runtime'),
     { pnpm: join(resourcesRuntime, 'pnpm', 'bin', 'pnpm.cjs'), nodeBin: join(resourcesRuntime, 'bin') })
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let host = createHost()
   try {
     createPluginProfile(profile)
     const pluginName = 'desktop-runtime-smoke-plugin'
@@ -47,13 +76,16 @@ export async function smokeDesktopRuntime(
       name: pluginName, version: '1.0.0', type: 'module', exports: './index.js',
       peerDependencies: { '@deepseek-ai/cordis': cordis.version }, dsh: { bundle: { patch: './bundle.yml' } },
     }))
+    copyFileSync(fileURLToPath(new URL('../tests/fixtures/preset-smoke.mjs', import.meta.url)), join(plugin, 'preset-smoke.mjs'))
     writeFileSync(join(plugin, 'index.js'), `
 import { Context } from '@deepseek-ai/cordis'
 import { inspect } from 'node:util'
+import { registerPresetSmoke } from './preset-smoke.mjs'
 export function apply(ctx) {
   if (!(ctx instanceof Context)) throw new Error('desktop runtime: external plugin loaded another Cordis instance')
   ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke',
     handler(_request, response) { response.end('plugin route ready') } }))
+  registerPresetSmoke(ctx, ${JSON.stringify(join(home, 'project'))})
   for (const input of ${JSON.stringify(inputs)}) {
     ctx.effect(() => ctx.webServer.register({ kind: 'exact', path: '/desktop-smoke-office/' + input.extension,
       async handler(_request, response) {
@@ -71,7 +103,7 @@ export function apply(ctx) {
   }
 }
 `)
-    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeKit]\n')
+    writeFileSync(join(plugin, 'bundle.yml'), '- insert:\n    - id: desktop-runtime-smoke-plugin\n      name: desktop-runtime-smoke-plugin\n      inject: [webServer, officeKit, loader, agents, agentPresets, sessions, sessionController]\n')
     const manifest = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>
       dsh: { profile: { bundles: string[] } }
@@ -80,18 +112,16 @@ export function apply(ctx) {
     manifest.dsh.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
     writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n')
-    const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
-    })])
-    clearTimeout(timer)
-    const login = await fetch(ready.url, { redirect: 'manual' })
-    const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+    const ready = await startHost(host)
+    const { cookie } = ready
     const response = await fetch(new URL('/', ready.url), { headers: { cookie } })
     if (response.status !== 200 || !(await response.text()).includes('<html')) {
       throw new Error('desktop runtime: packaged frontend smoke failed')
     }
     const pluginResponse = await fetch(new URL('/desktop-smoke', ready.url), { headers: { cookie } })
     if (await pluginResponse.text() !== 'plugin route ready') throw new Error('desktop runtime: plugin HTTP route failed')
+    const saved = await savePresetSessions(presetRequest(ready))
+    console.log(`desktop runtime: ${String(saved.length)} agent presets loaded: ${saved.map(({ preset }) => preset).join(', ')}`)
     for (const { extension } of inputs) {
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
         headers: { cookie }, signal: AbortSignal.timeout(120_000),
@@ -104,8 +134,11 @@ export function apply(ctx) {
       }
     }
     console.log('desktop runtime: DOCX, XLSX and PPTX to PDF passed')
+    await host.stop()
+    host = createHost()
+    await reopenPresetSessions(presetRequest(await startHost(host)), saved)
+    console.log('desktop runtime: one stored Session per agent preset reopened after a restart')
   } finally {
-    clearTimeout(timer)
     await host.stop()
     rmSync(home, { recursive: true, force: true })
   }

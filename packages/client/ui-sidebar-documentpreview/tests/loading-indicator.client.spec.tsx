@@ -11,7 +11,7 @@ describe('LoadingIndicator', () => {
     const { getByRole } = render(<LoadingIndicator label='Rendering document...' />)
     const status = getByRole('status', { name: 'Rendering document...' })
     expect(status.textContent).toBe('Rendering document...')
-    expect(status.querySelector('svg')?.getAttribute('width')).toBe('28')
+    expect((status.querySelector('[data-state="ongoing"]') as HTMLElement).style.width).toBe('28px')
   })
 
   it('keeps additional-page loading compact and accessible', () => {

@@ -92,7 +92,7 @@ export class AgentPresetSectionController {
     try {
       const result = await this.ctx.remote.agentPresets.read(id)
       if (request !== this.viewRequest) return
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) { this.set({ error: result.error.message }); return }
       const { name, content } = result.value
       this.set({ view: { id, title: name ?? id, content } })
     } catch (error) { if (request === this.viewRequest) this.set({ error: message(error) }) }
@@ -113,7 +113,7 @@ export class AgentPresetSectionController {
   async editAgent(id: string): Promise<void> {
     try {
       const result = await this.ctx.remote.agentPresets.readFile(id)
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) { this.set({ error: result.error.message }); return }
       this.set({
         editor: { creating: false, id, text: result.value.text, error: null, notLoaded: null, saving: false, confirmingDelete: false },
       })
@@ -150,7 +150,7 @@ export class AgentPresetSectionController {
     this.patchEditor({ saving: true, error: null })
     try {
       const result = await this.ctx.remote.agentPresets.writeFile(editor.id, editor.text)
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) { this.patchEditor({ saving: false, error: result.error.message }); return }
       await this.load()
       if (result.value.error === undefined) {
         this.set({ editor: null })
@@ -170,7 +170,7 @@ export class AgentPresetSectionController {
     this.patchEditor({ saving: true, error: null })
     try {
       const result = await this.ctx.remote.agentPresets.deleteFile(editor.id)
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) { this.patchEditor({ saving: false, error: result.error.message }); return }
       this.set({ editor: null })
       await this.load()
     } catch (error) { this.patchEditor({ saving: false, error: message(error) }) }

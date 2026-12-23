@@ -123,12 +123,16 @@ describe('installed update archive contents', () => {
       })
     })
 
-  it.each(['changed', 'missing', 'additional', 'credential-file'])(
-    'rejects %s application content from the archive', async (failure) => {
+  it.each([
+    ['changed', 'lib/main.js'],
+    ['missing', 'lib/main.js'],
+    ['additional', 'renderer/unrecorded.js'],
+    ['credential-file', '.env.windows'],
+  ] as const)(
+    'rejects %s application content from the archive', async (failure, file) => {
       await fixture(async ({ manifest, source, payload, version, seal }) => {
-        if (failure === 'missing') await rm(join(source, 'lib/main.js'))
-        else await writeFile(join(source, failure === 'changed' ? 'lib/main.js'
-          : failure === 'additional' ? 'renderer/unrecorded.js' : '.env.windows'), 'inert unexpected bytes')
+        if (failure === 'missing') await rm(join(source, file))
+        else await writeFile(join(source, file), 'inert unexpected bytes')
         await seal()
         await expect(verifyInstalledUpdatePackageContent(manifest, version, payload, publisher)).rejects.toThrow()
       })
@@ -261,8 +265,11 @@ describe('installed update verification records', () => {
           manualChecks: ['installer-registration', 'startup', 'upgrade', 'data-retention'] })
         const stage = { success: 'complete', signature: 'installer-signature', 'unsafe-path': 'archive-paths',
           extraction: 'extraction', content: 'payload-content', 'changed-input': 'unchanged-inputs' }[failure]
+        let archiveCalls = 2
+        if (failure === 'signature') archiveCalls = 0
+        else if (failure === 'unsafe-path') archiveCalls = 1
         expect(result.stage).toBe(stage)
-        expect(external.archive).toHaveBeenCalledTimes(failure === 'signature' ? 0 : failure === 'unsafe-path' ? 1 : 2)
+        expect(external.archive).toHaveBeenCalledTimes(archiveCalls)
         expect(external.signature).toHaveBeenCalledTimes(['success', 'changed-input'].includes(failure) ? 3 : 1)
         expect(await readFile(join(record, 'events.jsonl'), 'utf8')).toContain(`"stage":"${stage}"`)
       })

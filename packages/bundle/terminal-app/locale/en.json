@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Terminal app",
+    "description": "Run sessions in a terminal: the Host of the web app without its web server or browser plugins, plus the terminal client."
+  }
+}

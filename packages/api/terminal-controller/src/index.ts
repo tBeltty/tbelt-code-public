@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
@@ -13,7 +14,7 @@ import { commandArgs, discoverShells, findShell, resolveShell } from './shells.t
 import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
 import type {
-  TerminalShell, TerminalCommandResult, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame,
+  TerminalShell, TerminalCommandResult, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
   TerminalRetentionFrame, TerminalScreenPage, TerminalScreenRequest, WebTerminalId, WebTerminalInfo,
 } from './types.ts'
 
@@ -197,7 +198,9 @@ export class TerminalController extends TypertRemoteService {
     this.lifetime.signal.throwIfAborted()
     if (!/^[\w-]{1,128}$/u.test(request.id)) throw new Error('Invalid terminal identity')
     if (request.command !== undefined && (request.command.trim().length === 0
-      || Buffer.byteLength(request.command, 'utf8') > this.config.maxInputBytes)) throw new Error('Terminal command must be nonempty and within the input limit')
+      || Buffer.byteLength(request.command, 'utf8') > this.config.maxInputBytes)) {
+      throw new HarnessError('Terminal command must be nonempty and within the input limit', 'TERMINAL_INVALID_COMMAND')
+    }
     this.dimensions(request.cols, request.rows)
     const owner = this.owner(agent)
     owner.lifetime.signal.throwIfAborted()
@@ -216,7 +219,8 @@ export class TerminalController extends TypertRemoteService {
 
   /**
    * Open a terminal for the Session's Agent under a caller-resolved sandbox policy; it appears in every
-   * window that watches the Session and passes to the person on the person's first typed input.
+   * window that watches the Session, passes to the person on the person's first typed input and returns
+   * to the Agent when the person hands it back.
    * @param agent - Session owner whose Agent requests the terminal.
    * @param request - title, directory, dimensions, sandbox policy and shell preference.
    * @param signal - allocation cancellation; a committed terminal outlives it.
@@ -359,6 +363,21 @@ export class TerminalController extends TypertRemoteService {
   rename(agent: Agent, id: WebTerminalId, title: string): void {
     const trimmed = terminalTitle(title)
     this.terminal(agent, id).rename(trimmed)
+  }
+
+  /**
+   * Return input control of an Agent terminal to its Agent at the person's request.
+   * @param agent - Session owner supplied by the Gateway.
+   * @param id - terminal identity.
+   * @param confirmed - the person accepted that a program other than the shell may receive the Agent's input.
+   * @returns `returned` once the Agent controls input; `needs-confirmation` when the shell does not own the
+   *   foreground, or the foreground cannot be observed, and `confirmed` is false; `unavailable` for a terminal the
+   *   person opened, one its Agent released, or one that is not running.
+   * @throws RemoteError `terminal/unavailable` when the terminal is missing or closed.
+   */
+  @Remote
+  handBack(agent: Agent, id: WebTerminalId, confirmed: boolean): Promise<TerminalHandBackOutcome> {
+    return this.terminal(agent, id).handBack(confirmed)
   }
 
   /**
@@ -567,7 +586,9 @@ export class TerminalController extends TypertRemoteService {
     })
     try {
       signal.throwIfAborted()
-      return new BrowserTerminal(handle, info, this.config.scrollback, this.config.maxBufferedBytes, this.config.maxCommandOutputChars, release)
+      return new BrowserTerminal(
+        handle, info, this.config.scrollback, this.config.maxBufferedBytes, this.config.maxCommandOutputChars, release,
+      )
     } catch (error) {
       const cleanup = new TerminalRetention(this.config, handle.inspectActivity.bind(handle), async () => {
         owner.closedIds.add(id)

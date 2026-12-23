@@ -6,7 +6,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { registerSessionMenus } from '../src/client/session-actions/context-menus.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, es } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { provideSessionStatus } from './session-status.client.ts'
 
@@ -18,7 +18,7 @@ function bench() {
   ctx.provide('contextMenus', { register: registry.register.bind(registry) } as never)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
-  locale.register('workspace', { en, es: en, el: en, fr: en }); locale.setLocale('en')
+  locale.register('workspace', { en, es, el: en, fr: en }); locale.setLocale('en')
   const list = createSnapshotStore<WorkspaceSnapshot>({
     items: [], pinnedSessionIds: [], archivedSessionIds: [], state: 'idle', phase: 'ready', error: null,
   })

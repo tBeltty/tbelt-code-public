@@ -30,6 +30,18 @@ export function previewTarget(raw: string): string {
   return args.target.trim()
 }
 
+function callArguments(props: PreviewRowProps): string {
+  if (props.phase === 'preparing') return ''
+  return props.phase === 'result' ? props.block.call?.argsRaw ?? '' : props.block.argsRaw
+}
+
+function previewState(props: PreviewRowProps): 'preparing' | 'running' | 'stopped' | 'ok' | 'error' {
+  if (props.phase === 'preparing') return 'preparing'
+  if (props.phase === 'start') return 'running'
+  if (props.block.error?.code === 'interrupted') return 'stopped'
+  return !props.block.isError && props.block.error === undefined ? 'ok' : 'error'
+}
+
 /**
  * Render a preview call and open its target once when the result settles while the row is on screen.
  *
@@ -40,9 +52,9 @@ export function previewTarget(raw: string): string {
 export function PreviewRow(props: PreviewRowProps) {
   const { openFile, openUrl, t } = props
   const settled = props.phase === 'result'
-  const ok = props.phase === 'result' && !props.block.isError && props.block.error === undefined
-  const args = props.phase === 'preparing' ? '' : props.phase === 'result' ? props.block.call?.argsRaw ?? '' : props.block.argsRaw
-  const target = previewTarget(args)
+  const state = previewState(props)
+  const ok = state === 'ok'
+  const target = previewTarget(callArguments(props))
   const show = (): void => {
     if (/^https?:\/\//i.test(target)) openUrl(target)
     else openFile(target)
@@ -54,8 +66,6 @@ export function PreviewRow(props: PreviewRowProps) {
     opened.current = true
     show()
   })
-  const state = props.phase === 'preparing' ? 'preparing' : props.phase === 'start' ? 'running'
-    : props.block.error?.code === 'interrupted' ? 'stopped' : ok ? 'ok' : 'error'
   return <div data-tool="preview" data-state={state}>
     <DisclosureRow title={t('preview.title')} icon={<IconGlobeOutlineRegular size={14} />}
       open={false} expandable={false} onToggle={noop} running={!settled}

@@ -5,7 +5,7 @@ kind: "package-reference"
 
 # @deepseek-ai/dsh-api-remotes
 
-Desktop analytics follows the [product collection policy](../../client/product-analytics/README.md), including its live application setting. Web usage is excluded.
+Desktop and Web interactions follow the [product analytics policy](../../client/product-analytics/README.md).
 
 ## Summary
 

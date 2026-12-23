@@ -34,16 +34,19 @@ function historicalSchema(entry: PersistenceFormatEntry): string {
   ].join('\n')
 }
 
+function sourceLabel(source: PersistenceFormatEntry['source']): string {
+  if (source === undefined) return 'Current checkout'
+  return 'tag' in source ? `\`${source.tag}\`` : `PR #${source.pullRequest}`
+}
+
 function formatIndex(formats: PersistenceFormats): string {
   const path = (target: string): string => posix.relative('docs/persistence-changes/historical-formats', target)
   return [
     '| Format | Source | Reference | Machine schema | Roots / types |',
     '|---|---|---|---|---|',
     ...formats.entries.map((entry) => {
-      const source = entry.source === undefined ? 'Current checkout'
-        : 'tag' in entry.source ? `\`${entry.source.tag}\`` : `PR #${entry.source.pullRequest}`
       const label = entry.version === formats.currentVersion ? 'Current catalog' : `V${entry.version}`
-      return `| ${entry.version} | ${source} | [${label}](${path(entry.document)}) | [JSON](${path(entry.schemaPath)}) | ${entry.inventory.roots.length} / ${entry.inventory.types.length} |`
+      return `| ${entry.version} | ${sourceLabel(entry.source)} | [${label}](${path(entry.document)}) | [JSON](${path(entry.schemaPath)}) | ${entry.inventory.roots.length} / ${entry.inventory.types.length} |`
     }),
   ].join('\n')
 }

@@ -102,6 +102,11 @@ describe('onboardingReadiness', () => {
       kind: 'unavailable',
       reason: 'load-failed',
     })
+    // The active route may hold its key; the failed read cannot tell.
+    expect(onboardingReadiness(state({ credentialError: 'no provider', rows: [row({ credential: undefined })] }))).toEqual({
+      kind: 'unavailable',
+      reason: 'credentials-unavailable',
+    })
     expect(onboardingReadiness(state({ writable: false }))).toEqual({
       kind: 'unavailable',
       reason: 'settings-read-only',

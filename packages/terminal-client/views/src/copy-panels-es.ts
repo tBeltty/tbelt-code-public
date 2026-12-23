@@ -22,6 +22,7 @@ export const PANEL_COPY_ES = {
   'queue.steered': 'Mensaje enviado al turno en curso.',
   'queue.failed': 'Puede que el mensaje ya haya empezado: {message}',
   'attach.uploadFailed': 'No se pudo subir {name}: {message}',
+  'attach.returnFailed': 'No se pudieron recuperar los adjuntos de tu mensaje: {message}',
   'reference.title': 'Referencia',
   'reference.file': 'archivo',
   'reference.directory': 'directorio',

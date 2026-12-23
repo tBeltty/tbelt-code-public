@@ -288,6 +288,15 @@ describe('candidates', () => {
     await expect(names('zzz')).resolves.toEqual([])
   })
 
+  it('puts the command a query names first, ahead of an earlier row whose label starts with the same word', async () => {
+    const { command, source } = await bench({ commands: () => Promise.resolve({ commands: [] }) })
+    command.register(themeContribution({ name: 'btw', label: () => 'Side question', available: () => true }))
+    command.register(themeContribution({ name: 'side', label: () => 'Side conversation', available: () => true }))
+    const names = async (query: string) => (await source.candidates(proj('s1'), req(query))).map(c => c.name)
+    await expect(names('side')).resolves.toEqual(['side', 'btw'])
+    await expect(names('sid')).resolves.toEqual(['btw', 'side'])
+  })
+
   it('catalogs are per session: another session pulls its own key', async () => {
     const { source, listCalls } = await bench()
     const names = (await source.candidates(proj('s2'), req(''))).map(c => c.name)

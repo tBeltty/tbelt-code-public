@@ -70,7 +70,8 @@ export interface SettingRow {
  */
 export function settingItems(rows: readonly SettingRow[]): PickerItem[] {
   return rows.map((row) => {
-    const current = row.secret ? t(row.secretSet ? 'settings.secretSet' : 'settings.secretUnset') : shownValue(row.value)
+    const secretState = t(row.secretSet ? 'settings.secretSet' : 'settings.secretUnset')
+    const current = row.secret ? secretState : shownValue(row.value)
     return { value: row.name, label: row.name, detail: [current, row.description].filter(Boolean).join(' · ') }
   })
 }

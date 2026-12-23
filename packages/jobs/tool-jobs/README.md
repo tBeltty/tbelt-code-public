@@ -57,7 +57,7 @@ Loading the plugin with no config is the common path; a `waitTimeoutMs` above `m
 | `maxConsecutiveWakes` | unset | Turns one owner may open by wake before notices degrade to injection; unset means no cap |
 | `inlineOutputBytes` | `2048` | Largest complete notice that carries the job's output and final result inline; `0` never inlines |
 
-The generated configuration catalog is the exhaustive source for every accepted field and its JSDoc.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-jobs) is the exhaustive source for every accepted field and its JSDoc.
 
 ### What can go wrong
 
@@ -105,12 +105,12 @@ A job whose whole output stream (`JobView.output.total`) exceeds `inlineOutputBy
 
 Read these pages when the package-level contract is not enough. They move from the job types to the registry contract and the generated schemas.
 
-- Background task runtime subsystem — the job types, snapshot fields, and `ctx.jobs` Cordis surface.
+- [Background task runtime subsystem](../../../docs/subsystems/jobs.md) — the job types, snapshot fields, and `ctx.jobs` Cordis surface.
 - [jobs group map](../README.md) — the sibling group page and its package table.
 - [Registry contract](../jobs/README.md) — the abstract `ctx.jobs` service behind the tools.
 - [Process-local registry](../jobs-local/README.md) — where jobs run in this process.
-- Generated tool catalog — the exact `job_output`, `job_list`, and `job_kill` schemas.
-- Generated configuration catalog — every accepted config field and its source declaration.
+- [Generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-jobs) — the exact `job_output`, `job_list`, and `job_kill` schemas.
+- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-tool-jobs) — every accepted config field and its source declaration.
 - job-registry seam Decision Record — the owner-fenced registry contract and its rationale.
 
 -----
@@ -122,7 +122,7 @@ Read these pages when the package-level contract is not enough. They move from t
 
 #### What the model sees
 
-Every request in this plugin's registration scope contains this guidance. Agent-scoped tool filtering may hide the tools without removing the independently registered prompt section.
+Requests contain this guidance while `job_output` is visible in the Agent's scope. Hiding the tool, as a tool group that is still off does, also hides the guidance.
 
 ##### Background-job guidance
 
@@ -136,13 +136,13 @@ Small fixed input cost per request while active.
 
 #### KV Cache effect
 
-Prefix-stable while the plugin scope and guidance text are unchanged. Activation or disposal may invalidate reuse from this prompt section.
+Prefix-stable while the plugin scope, the visibility of `job_output`, and the guidance text are unchanged. Activation, disposal, or a visibility change may invalidate reuse from this prompt section.
 
 ### Tool schemas
 
 #### What the model sees
 
-The generated `job_output`, `job_list`, and `job_kill` schemas while this tool set is visible.
+The generated [`job_output`, `job_list`, and `job_kill` schemas](../../../docs/tool-catalog.md#deepseek-aidsh-tool-jobs) while this tool set is visible.
 
 #### Token effect
 

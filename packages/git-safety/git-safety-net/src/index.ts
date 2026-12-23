@@ -23,8 +23,7 @@ import {
   writeBlob,
 } from './git-plumbing.ts'
 
-export { CHECKPOINT_REF, GitPlumbingError } from './git-plumbing.ts'
-export { undo } from './undo.ts'
+export { GitPlumbingError } from './git-plumbing.ts'
 export type { UndoOutcome, UndoRevertedFile } from './undo.ts'
 
 /**

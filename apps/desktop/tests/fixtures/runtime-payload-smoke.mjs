@@ -171,9 +171,11 @@ async function step(name, check) {
 }
 
 try {
-  const builtin = requireRuntime('node-addon-require-builtin')
-  await step('internal loader', () => assert.equal(
-    typeof builtin.requireBuiltin('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function'))
+  await step('internal loader', () => {
+    // The Host reads these through --expose-internals; node-addon-require-builtin rejects Electron builds it does not list.
+    assert.equal(typeof requireRuntime('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
+    assert.equal(typeof requireRuntime('internal/test/binding').internalBinding('modules').readPackageJSON, 'function')
+  })
   await step('pnpm', checkPnpm)
   await step('koffi', checkKoffi)
   await step('sharp', checkSharp)

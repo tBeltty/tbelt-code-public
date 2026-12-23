@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, TurnErrorNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ReachedSpendLimit } from '@deepseek-ai/dsh-llm/types'
 import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { chatNode } from './common.ts'
 import { displayFailure } from './event-projection.ts'
@@ -20,6 +21,7 @@ interface TurnErrorState {
     readonly time: number
     readonly message: string
     readonly code?: string
+    readonly spendLimits?: readonly ReachedSpendLimit[]
   }
 }
 
@@ -33,7 +35,9 @@ function lastStep(context: ConversationNodeContext<TurnErrorState>): number {
  * Failure shown for a turn ending: a recorded error, a sign-out cancellation,
  * or a turn that restart recovery closed because the DSH process exited mid-turn.
  */
-function endFailure(reason: TurnEndReason): { readonly message: string; readonly code?: string } | undefined {
+function endFailure(
+  reason: TurnEndReason,
+): { readonly message: string; readonly code?: string; readonly spendLimits?: readonly ReachedSpendLimit[] } | undefined {
   switch (reason.kind) {
     case 'error':
       return reason.error
@@ -60,6 +64,7 @@ function failureFrom(match: ConversationMatch): TurnErrorState['failure'] | unde
     time: match.event.time,
     message: display.message,
     ...(display.code === undefined ? {} : { code: display.code }),
+    ...(failure.spendLimits === undefined ? {} : { spendLimits: failure.spendLimits }),
   }
 }
 
@@ -106,6 +111,7 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
       step: lastStep(context),
       message: failure.message,
       ...failure.code === undefined ? {} : { code: failure.code },
+      ...failure.spendLimits === undefined ? {} : { spendLimits: failure.spendLimits },
     }
     return chatNode(context, 'turn-error', node.seq, node, { groupTree: 'turn' })
   },

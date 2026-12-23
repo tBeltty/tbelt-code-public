@@ -14,6 +14,7 @@ import type {
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
+import type { UserMessage } from '@deepseek-ai/dsh-llm/types'
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {
@@ -25,6 +26,7 @@ import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
+import { ReturnedMessages } from './returned-messages.ts'
 import type { ComposerMessagePrefixRegistry } from './prefixes.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
 import { readConversationDraft } from '../stores.ts'
@@ -53,6 +55,12 @@ interface ConversationAttachmentFace {
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
+  restoreMessageAttachments(session: SessionFace, message: UserMessage): Promise<readonly DraftAttachmentId[]>
+}
+
+/** Optional page access snapshot, absent from pages without remote access control. */
+interface RemoteAccessFace {
+  source(resource: 'session', id: SessionId, action: string): ObservableSnapshot<boolean | undefined>
 }
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -196,10 +204,7 @@ export class InputHub implements SessionInputResolver {
         // submit RPC, where session teardown may already have unloaded the
         // conversation service (the same tolerance as the scope disposer
         // above); leaked preview URLs then die with the document.
-        release: (ids) => {
-          const conversation = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
-          for (const attachmentId of ids) conversation?.releaseDraftAttachment(attachmentId)
-        },
+        release: (ids) => { this.releaseAttachments(ids) },
         unsupportedNotice: token => this.t('command.attachmentsUnsupported', {
           command: token.trim().replace(/^\//u, ''),
         }),
@@ -224,8 +229,7 @@ export class InputHub implements SessionInputResolver {
         const drafts = shell.dispose()
         this.shells.delete(binding)
         // The draft hold keeps this scope while the draft has attachments, so teardown releases them for good.
-        const conversation = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
-        for (const attachmentId of drafts) conversation?.releaseDraftAttachment(attachmentId)
+        this.releaseAttachments(drafts)
       }
     }, 'conversation.input: session shell')
     actx.effect(() => this.holdDraft(binding, shell), 'conversation.input: draft hold')
@@ -236,9 +240,36 @@ export class InputHub implements SessionInputResolver {
       }, 'conversation.input: reference catalogs')
     })
     shell.setDraft(readConversationDraft(binding.sessionId))
-    // A reload discarded the browser-owned attachments; say so instead of dropping them silently.
-    if (takeUnloadMark(binding.sessionId)) shell.notify('error', this.t('attachments.unavailable'))
+    actx.effect(() => {
+      const returned = new ReturnedMessages({
+        sessionId: binding.sessionId,
+        inbox: session.projections.faceOf('inbox') as ObservableSnapshot<InboxState | undefined>,
+        draft: shell,
+        // A reload discarded the browser-owned attachments; say so instead of dropping them silently.
+        attachmentsUnloaded: takeUnloadMark(binding.sessionId),
+        mayPrompt: () => this.mayPrompt(session),
+        claim: (message, found) => session.claimRefused(message, found),
+        restoreAttachments: message => this.conversation().restoreMessageAttachments(session, message),
+        releaseAttachments: (ids) => { this.releaseAttachments(ids) },
+        attachmentsUnavailable: () => { shell.notify('error', this.t('attachments.unavailable')) },
+      })
+      return () => { returned.dispose() }
+    }, 'conversation.input: returned messages')
     return shell
+  }
+
+  /** Free draft attachments; a Conversation service already unloaded has released them itself. */
+  private releaseAttachments(ids: readonly DraftAttachmentId[]): void {
+    const conversation = this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined
+    for (const id of ids) conversation?.releaseDraftAttachment(id)
+  }
+
+  /** Whether this page may send to the Session, such as one that is not shared with it for reading only. */
+  private mayPrompt(session: SessionFace): boolean {
+    const { removed, subagent } = session.getSnapshot()
+    if (removed || (subagent !== null && subagent.address.mode !== 'continuable')) return false
+    const access = this.rootCtx.get('remoteAccess') as RemoteAccessFace | undefined
+    return access?.source('session', session.sessionId, 'session/prompt').getSnapshot() !== false
   }
 
   /**

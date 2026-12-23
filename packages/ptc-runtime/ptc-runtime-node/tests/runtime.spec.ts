@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Sandbox from '@deepseek-ai/dsh-sandbox-local'
 import { SandboxUnavailableError } from '@deepseek-ai/dsh-sandbox'
+import { SUBPROCESS_CONTROL_FD } from '@deepseek-ai/dsh-subprocess/control'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { PtcBindingFunction, PtcBindingNamespace, PtcRunRequest } from '@deepseek-ai/dsh-ptc-runtime'
 import type { Config } from '../src/index.ts'
@@ -228,6 +229,22 @@ describe.each(modes)('Node program process in $executionMode with scoped REPL $r
       controller.abort('stop')
       expect((await active).error).toEqual({ kind: 'abort', message: retained ? 'execution canceled; retained variables were cleared' : 'stop' })
     } finally { controller.abort(); await active }
+  })
+
+  it.each([
+    ['obeys', ''],
+    ['ignores', 'process.on("SIGTERM", () => {});'],
+  ])('ends a program that closes its control channel, hangs and %s the termination signal', async (_name, listen) => {
+    const { run, cwd } = await setup({ graceMs: 300 })
+    const started = performance.now()
+    const result = await run({
+      program: `const fs = await import("node:fs"); ${listen} fs.writeFileSync("pid", String(process.pid)); fs.closeSync(${String(SUBPROCESS_CONTROL_FD)}); for (;;) {}`,
+      timeoutMs: null, bindings: [],
+    })
+    expect(result.error?.kind).toBe('worker-exit')
+    expect(performance.now() - started).toBeGreaterThanOrEqual(300)
+    const pid = Number(await readFile(join(cwd, 'pid'), 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow('ESRCH')
   })
 
   // A retained process keeps its descendants between programs until its owner is released.

@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply, Config, inject, name } from '../src/index.ts'
 import type { ClientTree } from '../src/client-tree.ts'
-import type { TerminalRun } from '../src/runner.ts'
+import type { runTerminal, TerminalRun } from '../src/runner.ts'
 
 const hoisted = vi.hoisted(() => ({
   boot: vi.fn(),
@@ -75,7 +75,9 @@ describe('terminal-client plugin', () => {
   })
 
   it('requires the launcher exit request', () => {
-    expect(() => apply(fakeContext(false).ctx, config())).toThrow('must provide ctx.appExit')
+    expect(() => { apply(fakeContext(false).ctx, config()) }).toThrow(expect.objectContaining({
+      name: 'TerminalClientError', code: 'TERMINAL_CLIENT_SERVICE_UNAVAILABLE', message: expect.stringContaining('must provide ctx.appExit') as string,
+    }))
   })
 
   it('connects over the Host halves, runs the terminal and stops both on disposal', async () => {
@@ -90,11 +92,12 @@ describe('terminal-client plugin', () => {
     await settle()
     expect(hoisted.transport).toHaveBeenCalledWith(fake.handler, fake.wire, { id: 'terminal-peer' })
     expect(hoisted.boot).toHaveBeenCalledWith(undefined, 'sources')
-    const [services, env, request] = hoisted.run.mock.calls[0]!
+    const [services, env, request] = hoisted.run.mock.calls[0] as Parameters<typeof runTerminal>
     expect(services).toBe(started.services)
+    const aFunction: unknown = expect.any(Function)
     expect(env).toMatchObject({
-      stdin: process.stdin, stdout: process.stdout, cwd: process.cwd(), color: false, exit: expect.any(Function), imageProtocol: 'none',
-      files: { readAttachment: expect.any(Function), isDirectory: expect.any(Function) }, now: Date.now, languageEnvironment: process.env,
+      stdin: process.stdin, stdout: process.stdout, cwd: process.cwd(), color: false, exit: aFunction, imageProtocol: 'none',
+      files: { readAttachment: aFunction, isDirectory: aFunction }, now: Date.now, languageEnvironment: process.env,
     })
     expect(request).toEqual({ resume: '3f9a', continueLatest: false })
     await fake.disposers[0]!()

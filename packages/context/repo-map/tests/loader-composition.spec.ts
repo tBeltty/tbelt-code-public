@@ -9,22 +9,23 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import * as agentPlugin from '@deepseek-ai/dsh-agent'
 import { agentEvents, type Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, ToolCallId } from '@deepseek-ai/dsh-llm'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
-import * as sessionPlugin from '@deepseek-ai/dsh-session'
+import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
+import * as sessionPlugin from '@deepseek-ai/dsh-session-store'
 import * as sessionProjectionPlugin from '@deepseek-ai/dsh-session-projection'
 import * as subprocessLocalPlugin from '@deepseek-ai/dsh-subprocess-local'
 import * as tokenMeterPlugin from '@deepseek-ai/dsh-token-meter'
 import * as systemPromptPlugin from '@deepseek-ai/dsh-system-prompt'
+import * as nativeToolRegistryPlugin from '@deepseek-ai/dsh-tool-registry-native'
 import * as toolsPlugin from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as fsLocalPlugin from '@deepseek-ai/dsh-fs-local'
 import * as toolFsPlugin from '@deepseek-ai/dsh-tool-fs'
 import * as repoMapPlugin from '@deepseek-ai/dsh-repo-map'
@@ -33,6 +34,7 @@ let context: Context | undefined
 let root: string | undefined
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await context?.fiber.dispose()
   context = undefined
   if (root !== undefined) await rm(root, { recursive: true, force: true })
@@ -74,16 +76,16 @@ interface Fixture {
   projectDir: string
 }
 
-async function bootFixture(): Promise<Fixture> {
+const SOURCES = { 'alpha.ts': ALPHA_SOURCE, 'beta.ts': BETA_SOURCE, 'gamma.ts': GAMMA_SOURCE }
+
+async function bootFixture(sources: Readonly<Record<string, string>> = SOURCES): Promise<Fixture> {
   root = await mkdtemp(join(tmpdir(), 'repo-map-loader-'))
   const projectDir = join(root, 'project')
   await mkdir(projectDir, { recursive: true })
-  await writeFile(join(projectDir, 'alpha.ts'), ALPHA_SOURCE)
-  await writeFile(join(projectDir, 'beta.ts'), BETA_SOURCE)
-  await writeFile(join(projectDir, 'gamma.ts'), GAMMA_SOURCE)
+  for (const [name, source] of Object.entries(sources)) await writeFile(join(projectDir, name), source)
   // Equal mtimes tie-break by path and would rank the oversized alpha block first.
   const newer = new Date(Date.now() + 10_000)
-  await utimes(join(projectDir, 'gamma.ts'), newer, newer)
+  if ('gamma.ts' in sources) await utimes(join(projectDir, 'gamma.ts'), newer, newer)
 
   const fixture = await readFile(new URL('./fixtures/cordis.yml', import.meta.url), 'utf8')
   const configPath = join(root, 'cordis.yml')
@@ -92,31 +94,34 @@ async function bootFixture(): Promise<Fixture> {
   const ctx = context = new Context()
   ctx.baseUrl = pathToFileURL(root).href + '/'
   provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
-    ['@deepseek-ai/dsh-session', sessionPlugin],
+    ['@deepseek-ai/dsh-session-store', sessionPlugin],
     ['@deepseek-ai/dsh-session-projection', sessionProjectionPlugin],
     ['@deepseek-ai/dsh-agent', agentPlugin],
     ['@deepseek-ai/dsh-subprocess-local', subprocessLocalPlugin],
     ['@deepseek-ai/dsh-token-meter', tokenMeterPlugin],
     ['@deepseek-ai/dsh-system-prompt', systemPromptPlugin],
     ['@deepseek-ai/dsh-tools', toolsPlugin],
+    ['@deepseek-ai/dsh-tool-registry-native', nativeToolRegistryPlugin],
     ['@deepseek-ai/dsh-fs-local', fsLocalPlugin],
     ['@deepseek-ai/dsh-tool-fs', toolFsPlugin],
     ['@deepseek-ai/dsh-repo-map', repoMapPlugin],
   ])
-  ctx.loader.internal = {
+  const internal: Pick<NonNullable<typeof ctx.loader.internal>, 'version' | 'import'> = {
     version: 'v2',
     async import(specifier: string) {
       if (!modules.has(specifier)) throw new Error('Unexpected Loader import: ' + specifier)
       return modules.get(specifier)
     },
-  } as unknown as NonNullable<typeof ctx.loader.internal>
+  }
+  ctx.loader.internal = internal as NonNullable<typeof ctx.loader.internal>
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(configPath).href } })
   await ctx.loader.await()
 
-  const session = ctx.sessions.create(SessionId('repo-map-target'))
+  const session = await createLiveSession(ctx, { id: SessionId('repo-map-target') })
   const agent = { id: session.id, ctx, session, options: {} } as Agent
   return { ctx, agent, session, projectDir }
 }
@@ -126,6 +131,31 @@ async function preStep(ctx: Context, agent: Agent, message: ReturnType<typeof cr
     messages: [message], turn: 1, step: 1, signal: new AbortController().signal,
     modelSelection: { provider: 'mock', model: 'm' },
   }, () => Promise.resolve({ kind: 'enter' as const, messages: [message] }))
+}
+
+/** Run one step whose admitted messages enter the Session, as the agent loop does, and return the map it added. */
+async function admitStep(ctx: Context, agent: Agent, text: string): Promise<SessionEvent<'user/message'> | undefined> {
+  const decision = await preStep(ctx, agent, directMessage(text))
+  if (decision.kind !== 'enter') throw new Error('expected an admitted step')
+  const admitted = decision.messages.map(message => agent.session.append('user/message', message, { surfaceOp: 'append' }))
+  return admitted.find(event => event.data.source.kind === 'repo-map')
+}
+
+async function edit(fixture: Fixture, file: string, oldString: string, newString: string): Promise<void> {
+  const result = await executeToolFixture(fixture.ctx, {
+    name: 'edit',
+    callId: ToolCallId(`edit-${file}`),
+    arguments: { file_path: join(fixture.projectDir, file), old_string: oldString, new_string: newString },
+    agent: fixture.agent,
+    signal: new AbortController().signal,
+  })
+  expect(result.isError).toBe(false)
+}
+
+/** Replace the packaged `rg` with another command. */
+function replaceWalkCommand(ctx: Context, argv: readonly string[]) {
+  const original = ctx.subprocess.spawn.bind(ctx.subprocess)
+  return vi.spyOn(ctx.subprocess, 'spawn').mockImplementation(spec => original({ ...spec, argv: [...argv] }))
 }
 
 function directMessage(text: string): ReturnType<typeof createUserMessage> {
@@ -254,5 +284,78 @@ describe('repo-map real Loader composition', () => {
     // see the executor's report for the paired "fails when weakened, passes
     // when real" run of this exact test.
     expect(tokens).toBeLessThanOrEqual(110)
+  })
+
+  it('continues without a map when rg cannot start, and does not try again', async () => {
+    const { ctx, agent, projectDir } = await bootFixture()
+    const spawn = replaceWalkCommand(ctx, [join(projectDir, 'missing-rg')])
+    expect(await admitStep(ctx, agent, 'first')).toBeUndefined()
+    expect(await admitStep(ctx, agent, 'second')).toBeUndefined()
+    expect(spawn).toHaveBeenCalledTimes(1)
+    expect(ctx.repoMap.walkCount).toBe(0)
+  })
+
+  it('maps the files it can read when rg reports a folder it cannot read and a listed file is gone', async () => {
+    const { ctx, agent } = await bootFixture()
+    replaceWalkCommand(ctx, [process.execPath, '-e', "console.log('removed.ts\\ngamma.ts'); process.exitCode = 2"])
+    const map = await admitStep(ctx, agent, 'hello')
+    expect(map?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('GammaOne') as string }])
+  })
+
+  it('ends the step when the walk is aborted', async () => {
+    const { ctx, agent } = await bootFixture()
+    const abort = new AbortController()
+    abort.abort(new Error('stopped'))
+    const direct = directMessage('hello')
+    await expect(agentEvents(ctx, agent).waterfall('agent/pre-step', {
+      messages: [direct], turn: 1, step: 1, signal: abort.signal,
+      modelSelection: { provider: 'mock', model: 'm' },
+    }, () => Promise.resolve({ kind: 'enter' as const, messages: [direct] }))).rejects.toMatchObject({ code: 'WALK_ABORTED' })
+    expect(await admitStep(ctx, agent, 'again')).toBeDefined()
+  })
+
+  it('adds no map when no file has a symbol', async () => {
+    const { ctx, agent } = await bootFixture({ 'total.ts': 'const total = 1 + 2\nconsole.log(total)\n', 'notes.md': '# Notes\n' })
+    expect(await admitStep(ctx, agent, 'hello')).toBeUndefined()
+    expect(ctx.repoMap.walkCount).toBe(1)
+  })
+
+  it('sends an unchanged map once, also after an edit that changes no symbol', async () => {
+    const fixture = await bootFixture()
+    const { ctx, agent } = fixture
+    expect(await admitStep(ctx, agent, 'first')).toBeDefined()
+    expect(await admitStep(ctx, agent, 'second')).toBeUndefined()
+
+    await edit(fixture, 'beta.ts', 'export interface BetaSeven { x: number }', 'export interface BetaSeven { x: string }')
+    expect(await admitStep(ctx, agent, 'third')).toBeUndefined()
+    expect(ctx.repoMap.fileRecomputeCount).toBe(1)
+  })
+
+  it('sends the map again when a symbol changes', async () => {
+    const fixture = await bootFixture()
+    const { ctx, agent } = fixture
+    await admitStep(ctx, agent, 'first')
+
+    await edit(fixture, 'gamma.ts', 'gammaTwo', 'gammaRenamed')
+    const changed = await admitStep(ctx, agent, 'second')
+    expect(changed?.data.content).toEqual([{ type: 'text', text: expect.stringContaining('gammaRenamed') as string }])
+    expect(await admitStep(ctx, agent, 'third')).toBeUndefined()
+  })
+
+  it('sends the map again after compaction removed it, and not after a resume that still holds it', async () => {
+    const { ctx, agent, session } = await bootFixture()
+    const first = await admitStep(ctx, agent, 'first')
+
+    const resumedSession = await createLiveSession(ctx, {
+      id: SessionId('repo-map-resumed'), seed: await session.readEvents(),
+    })
+    const resumed = { id: resumedSession.id, ctx, session: resumedSession, options: {} } as Agent
+    expect(await admitStep(ctx, resumed, 'after the resume')).toBeUndefined()
+
+    session.append('user/message', directMessage('condensed summary'), {
+      surfaceOp: { op: 'replace', startSeq: first!.seq, endSeq: first!.seq }, sourceEventSeqs: [first!.seq],
+    })
+    const again = await admitStep(ctx, agent, 'after the compaction')
+    expect(again?.data.content).toEqual(first!.data.content)
   })
 })

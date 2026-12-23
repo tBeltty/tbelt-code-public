@@ -1,5 +1,5 @@
 /** Workspace rename, removal, and new-worktree dialogs, keyed by their captured request. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceActionRequest, WorkspaceBrowserProps, WorktreeInspection } from '../contract/slots.ts'
@@ -32,12 +32,12 @@ export function WorkspaceDialogs({
     && workspaces.some(w => w.workspaceId !== renameTarget.workspaceId && w.title === renameTrimmed)
   const renameBlocked = renaming || renameTrimmed === ''
     || renameTarget === null || renameTrimmed === renameTarget.storedTitle || renameDuplicate
-  const closeRename = () => {
+  const closeRename = useCallback((): void => {
     if (renaming) return
     settleWorkspaceAction()
     setRenameError(null)
-  }
-  const confirmRename = () => {
+  }, [renaming, settleWorkspaceAction])
+  const confirmRename = useCallback((): void => {
     if (renameBlocked) return
     setRenaming(true)
     setRenameError(null)
@@ -48,7 +48,7 @@ export function WorkspaceDialogs({
       setRenaming(false)
       setRenameError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [renameBlocked, renameTarget, renameTrimmed, renameWorkspace, settleWorkspaceAction])
 
   const deleteTarget = request.action === 'delete' ? request : null
   const [deleting, setDeleting] = useState(false)
@@ -77,12 +77,12 @@ export function WorkspaceDialogs({
     setDeleteCommittedId(null)
     settleWorkspaceAction()
   }, [deleteCommittedId, workspaces, settleWorkspaceAction])
-  const closeDelete = () => {
+  const closeDelete = useCallback((): void => {
     if (deleting) return
     settleWorkspaceAction()
     setDeleteError(null)
-  }
-  const confirmDelete = () => {
+  }, [deleting, settleWorkspaceAction])
+  const confirmDelete = useCallback((): void => {
     /* v8 ignore next -- the Modal is absent without a target and its button is disabled while deleting. */
     if (deleting || deleteTarget === null) return
     setDeleting(true)
@@ -100,7 +100,7 @@ export function WorkspaceDialogs({
       setDeleting(false)
       setDeleteError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [deleteTarget, deleteWorkspace, deleteWorktree, deleting, removeWorktree])
 
   // A worktree is created on the Host (setup commands may take a while); the Session starts once the Workspace exists.
   const worktreeTarget = request.action === 'worktree' ? request : null
@@ -120,9 +120,15 @@ export function WorkspaceDialogs({
       setWorktreeError(reason instanceof Error ? reason.message : String(reason))
     })
   }, [worktreeTargetId, createWorktreeWorkspace, startSession, settleWorkspaceAction])
+  const closeWorktree = useCallback((): void => {
+    if (!worktreeBusy) settleWorkspaceAction()
+  }, [settleWorkspaceAction, worktreeBusy])
 
   const deleteIsWorktree = deleteWorktree?.linked === true
   const deleteLabel = t(deleteIsWorktree ? 'delete.worktree' : 'delete.workspace')
+  const deleteDescription = (name: string): string => deleteWorktree?.linked === true
+    ? t('delete.worktree.desc', { name, branch: deleteWorktree.branch ?? '' })
+    : t('delete.desc', { name })
 
   return <>
     <Modal
@@ -165,13 +171,7 @@ export function WorkspaceDialogs({
       onClose={closeDelete}
       closeLabel={t('close')}
       title={deleteLabel}
-      {...deleteTarget === null
-        ? {}
-        : {
-          description: deleteWorktree?.linked === true
-            ? t('delete.worktree.desc', { name: deleteTarget.displayTitle, branch: deleteWorktree.branch ?? '' })
-            : t('delete.desc', { name: deleteTarget.displayTitle }),
-        }}
+      {...deleteTarget === null ? {} : { description: deleteDescription(deleteTarget.displayTitle) }}
       footer={(
         <>
           <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>
@@ -202,7 +202,7 @@ export function WorkspaceDialogs({
 
     <Modal
       open={worktreeTarget !== null && (worktreeBusy || worktreeError !== null)}
-      onClose={() => { if (!worktreeBusy) settleWorkspaceAction() }}
+      onClose={closeWorktree}
       closeLabel={t('close')}
       title={t(worktreeBusy ? 'menu.newWorktreeSession' : 'worktree.failed.title')}
       footer={<Button variant="outline" disabled={worktreeBusy} onClick={settleWorkspaceAction}>{t('close')}</Button>}

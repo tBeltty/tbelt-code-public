@@ -724,7 +724,7 @@ describe('model list editing', () => {
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
     expect(firstMutate(mutate).ops).toEqual([{
       op: 'set', path: ['providers', 'openai', 'models'],
-      value: [{ id: 'gpt-5', name: 'GPT-5', reasoningEfforts: { off: null, low: 'low', medium: 'medium', high: 'high' } }],
+      value: [{ id: 'gpt-5', name: 'GPT-5', reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } }],
     }])
   })
 })
@@ -838,10 +838,11 @@ describe('endpoint interrogation', () => {
     await mountSection()
     const row = screen.getByText('openai').closest('li')!
     fireEvent.click(within_(row, en.edit))
-    const fetch = screen.getByRole('button', { name: en.fetchModels })
-    expect(fetch.closest('details')).toBeNull()
-    // Only the rows fold away, behind their own disclosure.
-    expect(screen.getByText(en.modelsEdit).closest('details')).not.toBeNull()
+    expect(screen.getByRole('button', { name: en.customized }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: en.fetchModels })).toBeTruthy()
+    // The list is its own section and starts open.
+    expect(screen.getByRole('button', { name: en.models }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: en.addModel })).toBeTruthy()
   })
 
   it.each([
@@ -2041,9 +2042,11 @@ describe('hand-declared providers', () => {
     fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
     fireEvent.click(screen.getByRole('button', { name: en.addModel }))
     fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    expect(document.querySelector('[data-footer-note]')).toBeNull()
     fireEvent.click(screen.getByText(en.create))
 
-    await screen.findByText('read-only settings')
+    const note = await screen.findByText('read-only settings')
+    expect(note.closest('[data-footer-note]')).not.toBeNull()
     expect(onClose).not.toHaveBeenCalled()
   })
 
@@ -2210,7 +2213,7 @@ describe('hand-declared providers', () => {
 
     const level = screen.getByRole<HTMLSelectElement>('combobox', { name: `${en.modelReasoningLevel} 1` })
     expect(level.value).toBe('low')
-    expect([...level.options].map(option => option.value)).toEqual(['minimal', 'low'])
+    expect([...level.options].map(option => option.value)).toEqual(['minimal', 'low', 'xhigh'])
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: `low ${en.modelReasoningValue}` }).disabled).toBe(true)
   })
 

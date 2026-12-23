@@ -15,7 +15,6 @@ packages:
   - python/sdk-runtime
 
 overrides:
-  'extract-zip>yauzl': '3.4.0'
   # Keep every installed undici major on its newest security release: 8.12.4 and 7.30.2 match
   # the undici bundled in Node 26.13.1 and 24.22.3; 6.29.1 is the newest 6.x release.
   'undici@^6': '6.29.1'
@@ -24,18 +23,40 @@ overrides:
   '@deepseek-ai/cosmokit': 'link:vendor/cosmokit'
   '@deepseek-ai/schemastery': 'link:vendor/schemastery'
   # Security patch pins for transitive dependencies no direct dependent's
-  # semver range reaches yet (electron-builder's ajv chain, node-gyp's
-  # bundled undici, @earendil-works/pi-ai's protobufjs). Re-check with
+  # semver range reaches yet (electron-builder's ajv chain,
+  # @earendil-works/pi-ai's protobufjs, and the exact pins of
+  # libreoffice-kit). Re-check with
   # `pnpm audit` after each dependency bump and drop an entry once every
   # dependent's own range covers the patched version on its own.
-  fast-uri: '>=3.1.6'
-  # Scoped to node-gyp's own bundled copy: packages/util/http-proxy declares
-  # its own undici ^8.10.2 dependency directly and must resolve that version
-  # independently, since its ProxyAgent's CONNECT-vs-forward behavior differs
-  # by major version. A workspace-wide override would collapse both to one
-  # version instead of letting each dependent resolve what it declares.
-  'node-gyp>undici': '>=7.29.0'
+  fast-uri: '^3.1.9'
+  # GHSA-rmxm-3fg6-px4f has no 1.x fix. @modelcontextprotocol/sdk accepts 2.x; @modelcontextprotocol/node
+  # accepts it from 2.1.2, whose code is the same as the installed 2.1.1.
+  '@hono/node-server': '^2.1.3'
+  '@deepseek-ai/libreoffice-kit>fflate': '^0.8.3'
+  # exceljs calls only unzipper.Parse, which 0.12 keeps.
+  'exceljs>unzipper': '^0.12.5'
+  # GHSA-w5hq-g745-h8pq is fixed from 11.1.1. Both dependents import only the named v4 export and
+  # call it without arguments, which 11 keeps for ESM and CommonJS.
+  '@fortune-sheet/core>uuid': '^11.1.1'
+  'exceljs>uuid': '^11.1.1'
+  # GHSA-rwwr-mcmf-whxp is fixed from 5.0.1. electron-builder, @electron/osx-sign and @electron/universal
+  # declare plist 3 and require() it for parse and build; plist 5 is ESM, which the supported Node versions
+  # load through require().
+  plist: '^5.0.1'
+  # Test-only: @lexical/headless loads happy-dom from its /dom entry, which no spec imports.
+  '@lexical/headless>happy-dom': '^21.0.4'
+  # tar 7 has no fixed release for its 2026 advisories. electron-builder and @yao-pkg/pkg call only the
+  # promise forms of extract and create with a file, which tar 8 keeps. node-gyp 12 pipes a download into tar 7,
+  # so @electron/rebuild gets node-gyp 13, which is written for tar 8.
+  '@yao-pkg/pkg>tar': '^8.0.2'
+  'app-builder-lib>tar': '^8.0.2'
+  '@electron/rebuild>node-gyp': '^13.2.0'
   protobufjs: '>=7.6.5'
+  # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing): electron-updater pins semver 7.7.x and other
+  # dependents resolve 7.8.5; every 7.x copy moves to the patched release.
+  'semver@^7': '^7.8.6'
+  # GHSA-f27v-pv5m-c5g6 (Vary wildcard matching), reached through got>cacheable-request.
+  http-cache-semantics: '^4.3.0'
 
 peerDependencyRules:
   allowedVersions:
@@ -44,11 +65,14 @@ peerDependencyRules:
 # pnpm 10+ blocks any dependency shipping an install/build script until it is
 # explicitly reviewed here (strictDepBuilds defaults to true: an unlisted script
 # is a hard install error). Every such package MUST be listed; we deny by
-# default and only allow scripts we need. esbuild (native binary) and lefthook
-# (git hooks) genuinely need theirs.
+# default and only allow scripts we need. esbuild (native binary) genuinely needs its own.
+# lefthook is denied on purpose (tBelt Code local change): its postinstall runs `lefthook install -f`
+# against whatever core.hooksPath is active, so with a global hooks directory it overwrites the
+# global pre-commit and pre-push hooks. Hook installation is owned by scripts/install-lefthook.mjs
+# (root postinstall), which is worktree-local and refuses to touch an inherited core.hooksPath.
 allowBuilds:
   esbuild: true
-  lefthook: true
+  lefthook: false
   # Cross-platform boundary for the persistent PTY backend, including ConPTY on Windows.
   node-pty: true
   # Pulled in by @earendil-works/pi-ai (optional LLM API backend). pnpm lists
@@ -75,8 +99,9 @@ allowBuilds:
 minimumReleaseAgeExclude:
   # Native Codex and Claude tests qualify this exact release with its local patches.
   - '@botiverse/oar@0.67.0'
-  # Office engines and their API are qualified and released together by the kit repository.
-  - '@deepseek-ai/libreoffice-kit@0.2.4'
+  # The kit repository qualifies the Office engines and their API; an API-only release
+  # reuses the engines qualified for the previous version.
+  - '@deepseek-ai/libreoffice-kit@0.2.5'
   - '@deepseek-ai/libreoffice-kit-darwin-arm64@0.2.4'
   - '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.4'
   - '@deepseek-ai/libreoffice-kit-linux-arm64-glibc@0.2.4'
@@ -85,10 +110,15 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/libreoffice-kit-win32-x64@0.2.4'
   # Fresh pi-ai releases carry the model catalog updates that are the whole
   # point of bumping it; waiting out the release age would defeat that.
-  - '@earendil-works/pi-ai@1.5.2'
-  - '@earendil-works/pi-telemetry@1.5.2'
-  - '@earendil-works/pi-schema@1.5.2'
-  # This addon release recognizes the Electron 44.11.5 Node/V8 fingerprint used by Desktop.
+  - '@earendil-works/pi-ai@1.11.0'
+  - '@earendil-works/pi-agent-core@1.11.0'
+  - '@earendil-works/pi-coding-agent@1.11.0'
+  - '@earendil-works/pi-codemode@1.11.0'
+  - '@earendil-works/pi-mcp@1.11.0'
+  - '@earendil-works/pi-tui@1.11.0'
+  - '@earendil-works/pi-schema@1.11.0'
+  - '@earendil-works/pi-telemetry@1.11.0'
+  # Processes without --expose-internals read Node internals through this addon release.
   - node-addon-native-custom-loader@0.1.10
   - node-addon-require-builtin-darwin-arm64@0.1.10
   - node-addon-require-builtin-darwin-x64@0.1.10
@@ -125,17 +155,18 @@ minimumReleaseAgeExclude:
   # The package manager is a workspace devDependency, so its own exact pin
   # must be exempt from the release-age window that guards other packages.
   - pnpm@11.28.5
-  # Desktop packaging requires this Electron fingerprint with node-addon-require-builtin 0.1.10.
-  - electron@44.11.5
+  # Electron patch releases carry Chromium and Node.js security fixes; install this one without the release-age wait.
+  - electron@44.13.3
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
 patchedDependencies:
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
-  '@earendil-works/pi-ai@1.5.2': patches/@earendil-works__pi-ai@1.5.2.patch
+  '@earendil-works/pi-ai@1.11.0': patches/@earendil-works__pi-ai@1.11.0.patch
   '@electron/osx-sign@1.3.3': patches/@electron__osx-sign@1.3.3.patch
   '@fortune-sheet/core@1.0.4': patches/@fortune-sheet__core@1.0.4.patch
   '@fortune-sheet/react@1.0.4': patches/@fortune-sheet__react@1.0.4.patch
   '@yao-pkg/pkg@6.21.0': patches/@yao-pkg__pkg@6.21.0.patch
+  app-builder-lib@26.15.3: patches/app-builder-lib@26.15.3.patch
   exceljs@4.4.0: patches/exceljs@4.4.0.patch
   lexical@0.49.0: patches/lexical@0.49.0.patch
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch

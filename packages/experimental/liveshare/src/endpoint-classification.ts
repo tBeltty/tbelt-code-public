@@ -1,16 +1,7 @@
 /**
- * Why each Remote endpoint may be called on a share viewer's behalf.
- *
- * LiveShare refuses by default: the `share-viewer` policy binds only the actions its roles list. This
- * table states, for every endpoint a Client build can name, which access condition puts that endpoint
- * on the list, so adding an endpoint cannot silently extend the reader’s reach. The Host derives
- * `POLICY_DECIDED_ACTIONS` from the `reader-*` entries, the Client compilation face proves the table
- * covers `RemoteEndpoint`, and the Host asserts at load that the derived set is exactly the actions its
- * roles list.
- *
- * Classes: `reader-*` entries are decided by the share-viewer policy and can never be exposed through
- * a plugin declaration; `always-allowed` bypasses every policy; `plugin-offered` is reachable only
- * through a plugin's live declaration and the owner's selection; `owner-only` is never exposed.
+ * Classifies every Remote endpoint for viewer access. Host roles must match the policy-controlled set.
+ * Plugin declarations can offer only plugin endpoints, and each share still requires owner selection.
+ * @see [Session tiers](../README.md#session-tiers)
  * @module @deepseek-ai/dsh-experimental-liveshare/src/endpoint-classification
  */
 
@@ -40,8 +31,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   // ── reader-global-read ─────────────────────────────────────────────────────────────
   'llm/listConfigurableProviders': 'reader-global-read', // the page reads the configurable provider catalog
   'llm/listProviders': 'reader-global-read', // the page lists providers
-  'session/canOpenWorkspacePath': 'reader-global-read', // the page asks whether a path can be opened
-  'session/modelCatalog': 'reader-global-read', // the page reads the model catalog
+  'desktopFiles/canOpen': 'reader-global-read', // the page asks whether a path can be opened
+  'models/catalog': 'reader-global-read', // the page reads the model catalog
   'pluginEvents/follow': 'reader-global-read', // the page follows the plugin graph; the Host sends a non-owner schema defaults, never configured values
   'productAnalytics/enabled': 'reader-global-read', // the page asks whether this host accepts analytics
   'productAnalytics/report': 'reader-global-read', // the page reports its own product events
@@ -55,7 +46,9 @@ export const VIEWER_ENDPOINT_CLASSES = {
   // ── reader-session-read ─────────────────────────────────────────────────────────────
   'commands/list': 'reader-session-read', // the page lists slash commands for a visible Session (also granted globally)
   'fileReferences/list': 'reader-session-read', // the reader lists files of a Session workspace it can read
+  'fileUploads/restage': 'reader-session-read', // the reader gets back the files of a refused message it can see
   'fileUploads/upload': 'reader-session-read', // the reader attaches a file to a Session it can see; visibility alone decides
+  'session/claimRefused': 'reader-session-read', // the page keeps other pages from returning the same refused message
   'session/control': 'reader-session-read', // the page follows a visible Session control stream (also granted globally)
   'session/list': 'reader-session-read', // the page lists Sessions (also granted globally)
   'goals/get': 'reader-session-read', // the page reads the goal of a visible Session
@@ -72,7 +65,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'userQuestions/attachWait': 'reader-session-read', // the page joins a pending question of a visible Session
   'session/attachment': 'reader-session-read', // the page reads an attachment of a visible Session
   'session/follow': 'reader-session-read', // the page follows a visible Session
-  'session/page': 'reader-session-read', // the page reads a visible Session page
   'session/projections': 'reader-session-read', // the page reads visible Session projections
   'skills/list': 'reader-session-read', // the page lists the skills of a visible Session
   'session/events': 'reader-session-read', // the page reads the event history of a visible Session
@@ -103,14 +95,16 @@ export const VIEWER_ENDPOINT_CLASSES = {
   // No reader role names these and no plugin offers them today, so the conservative class is
   // owner-only. A plugin that intends to expose one reclassifies it as 'plugin-offered', which still
   // only makes it eligible for the declaration path; the owner's per-share selection is the grant.
+  'userQuestions/watchTimeout': 'owner-only', // only owners receive blocking questions
+  'userQuestions/holdTimeout': 'owner-only', // only owners can disable expiry
   'commands/execute': 'owner-only', // owner executes a slash command
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session
-  'session/openWorkspacePath': 'owner-only', // owner opens a Workspace path
+  'desktopFiles/open': 'owner-only', // owner opens or reveals a Host path on the desktop
   'session/search': 'owner-only', // owner searches across Sessions
   'session/selectModel': 'owner-only', // owner selects a Session model
   'session/updateQueue': 'owner-only', // owner edits queued input
-  'session/workspacePathApplications': 'owner-only', // owner applies a Workspace path
+  'desktopFiles/applications': 'owner-only', // owner lists a Host file's desktop applications
   'sessionStatus/follow': 'owner-only', // owner reading reminders
   'sessionStatus/mark': 'owner-only', // owner reading reminders
   'credentials/describe': 'owner-only', // owner credentials; secrets never reach a reader
@@ -125,6 +119,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'terminal/close': 'owner-only', // owner terminals
   'terminal/create': 'owner-only', // owner terminals
   'terminal/environment': 'owner-only', // owner terminals
+  'terminal/handBack': 'owner-only', // owner terminals
   'terminal/list': 'owner-only', // owner terminals
   'terminal/rename': 'owner-only', // owner terminals
   'terminal/retain': 'owner-only', // owner terminals
@@ -134,6 +129,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'directoryPicker/list': 'owner-only', // owner filesystem picker
   'directoryPicker/pick': 'owner-only', // owner filesystem picker
   'workspace/archiveSession': 'owner-only', // owner archives a Session
+  'workspace/archiveAllSessions': 'owner-only', // owner archives a Workspace's Sessions
   'workspace/create': 'owner-only', // owner creates a Workspace
   'workspace/delete': 'owner-only', // owner deletes a Workspace
   'workspace/initializeDefault': 'owner-only', // owner initializes the default Workspace
@@ -174,8 +170,10 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'connectorAccounts/cancel': 'owner-only', // owner connector accounts on the Plugins page
   'connectorAccounts/start': 'owner-only', // owner connector accounts on the Plugins page
   'connectorAccounts/watch': 'owner-only', // owner connector accounts on the Plugins page
+  'connectors/importServers': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/removeServer': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/saveServer': 'owner-only', // owner custom MCP servers in the Connectors tab
+  'connectors/scanImports': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/setServerEnabled': 'owner-only', // owner custom MCP servers in the Connectors tab
   'connectors/watchServers': 'owner-only', // owner custom MCP servers in the Connectors tab
   'officeKit/generation': 'owner-only', // owner document export
@@ -183,14 +181,20 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'speech/configure': 'owner-only', // owner voice input
   'claudeCodeMods/pressBand': 'owner-only', // owner Claude Code mods UI
   'claudeCodeMods/watchBand': 'owner-only', // owner Claude Code mods UI
+  'cuaAccess/animationsAvailable': 'owner-only', // owner computer-use permissions
   'cuaAccess/applicationIcons': 'owner-only', // owner computer-use permissions
   'cuaAccess/applications': 'owner-only', // owner computer-use permissions
   'cuaAccess/enablePersistentPtc': 'owner-only', // owner computer-use permissions
   'cuaAccess/openSettings': 'owner-only', // owner computer-use permissions
+  'cuaAccess/previewAvailable': 'owner-only', // owner computer-use permissions
   'cuaAccess/ptcConfiguration': 'owner-only', // owner computer-use permissions
   'cuaAccess/requestPermission': 'owner-only', // owner computer-use permissions
   'cuaAccess/retryApproval': 'owner-only', // owner computer-use permissions
   'cuaAccess/revoke': 'owner-only', // owner computer-use permissions
+  'cuaAccess/sessionAppIcon': 'owner-only', // owner computer-use permissions
+  'cuaAccess/sessionApps': 'owner-only', // owner computer-use permissions
+  'cuaAccess/setSystemInputBlocked': 'owner-only', // owner computer-use permissions
+  'cuaAccess/systemInputConfiguration': 'owner-only', // owner computer-use permissions
   'cuaAccess/systemStatus': 'owner-only', // owner computer-use permissions
   'dynamicCordisRunner/getClientCode': 'owner-only', // owner dynamic plugin runner
   'dynamicCordisRunner/inventory': 'owner-only', // owner dynamic plugin runner
@@ -216,6 +220,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'permissionPresets/set': 'owner-only', // owner switches the sandbox and approval preset; a viewer may not call it at any tier
   'llm/discoverModels': 'owner-only', // owner discovers models
   'web/listProviders': 'owner-only', // owner web search and fetch settings
+  'agentPresets/composed': 'owner-only', // owner agent presets
   'agentPresets/list': 'owner-only', // owner agent presets
   'agentPresets/read': 'owner-only', // owner agent presets
   'agentPresets/select': 'owner-only', // owner agent presets
@@ -261,6 +266,8 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'liveshareShares/capabilities': 'owner-only',
   'liveshareShares/create': 'owner-only',
   'liveshareShares/addSessions': 'owner-only',
+  'liveshareShares/removeSessions': 'owner-only',
+  'liveshareShares/setPrimarySession': 'owner-only',
   'liveshareShares/identity': 'owner-only',
   'liveshareShares/list': 'owner-only',
   'liveshareShares/reconnect': 'owner-only',

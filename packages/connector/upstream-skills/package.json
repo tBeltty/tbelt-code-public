@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-upstream-skills",
-  "description": "Host Service of CLI app plugins: each plugin registers its entry skill and a pinned directory of the vendor's GitHub repository, and the Service downloads that directory into the DSH cache and lists the entry skill over it",
-  "version": "0.2.3-alpha.3",
+  "description": "Host Service of CLI app plugins: each plugin registers its entry skill and a pinned directory of the vendor's GitHub repository, and the Service downloads that directory into the tBelt Code cache and lists the entry skill over it",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
@@ -38,7 +38,7 @@
     "@deepseek-ai/dsh-home-paths": "workspace:*",
     "@deepseek-ai/dsh-timeout": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~",
-    "tar": "^7.5.22",
+    "tar": "^8.0.2",
     "yaml": "^2.4.2"
   },
   "peerDependencies": {

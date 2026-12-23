@@ -8,6 +8,19 @@ import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 import { resolveDesktopPackageTarget } from './package-target.ts'
 import { PRODUCT_ARTIFACT_SLUG, PRODUCT_NAME } from './desktop-product.mjs'
 
+function packagedPaths(): { application: string; resources: string; executable: string } {
+  if (windows) {
+    const application = join(artifacts, 'win-unpacked')
+    return { application, resources: join(application, 'resources'), executable: join(application, `${PRODUCT_NAME}.exe`) }
+  }
+  if (target === 'linux-x64') {
+    const application = join(artifacts, 'linux-unpacked')
+    return { application, resources: join(application, 'resources'), executable: join(application, PRODUCT_ARTIFACT_SLUG) }
+  }
+  const application = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_NAME}.app`, 'Contents')
+  return { application, resources: join(application, 'Resources'), executable: join(application, 'MacOS', PRODUCT_NAME) }
+}
+
 const paths = resolveDesktopTargetBuildPaths()
 const { values } = parseArgs({ options: {
   unsigned: { type: 'boolean', default: false },
@@ -15,15 +28,9 @@ const { values } = parseArgs({ options: {
 }, allowPositionals: false })
 const target = resolveDesktopBuildTarget()
 const windows = target === 'win-x64'
-const linux = target === 'linux-x64'
 if (values.unsigned && !windows) throw new Error('desktop smoke: unsigned artifacts require Windows')
 const artifacts = values.unsigned ? paths.unsignedArtifacts : paths.artifacts
-const application = windows ? join(artifacts, 'win-unpacked')
-  : linux ? join(artifacts, 'linux-unpacked')
-    : join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_NAME}.app`, 'Contents')
-const resources = join(application, windows || linux ? 'resources' : 'Resources')
-const executable = windows ? join(application, `${PRODUCT_NAME}.exe`)
-  : linux ? join(application, PRODUCT_ARTIFACT_SLUG) : join(application, 'MacOS', PRODUCT_NAME)
+const { application, resources, executable } = packagedPaths()
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
 // An unsigned release is built into the release artifacts directory but carries no Authenticode signatures.

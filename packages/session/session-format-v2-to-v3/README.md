@@ -165,8 +165,8 @@ The [stage](src/migration.ts) owns synchronous per-artifact sequence maps, messa
 ## Further Exploration
 
 - [Released V1 to V2](../session-format-v1-to-v2/README.md) — frozen preceding conversion and source codec.
-- System-prompt surface decision — prompt ownership and protected-head rationale.
-- Canonical V3 envelope decision — strict acceptance and validation ownership.
+- [System-prompt package](../../core/system-prompt/README.md) — prompt assembly, `system/message` heads, and section updates.
+- [Sessions subsystem](../../../docs/subsystems/session.md) — canonical `request/header` acceptance and surface envelopes.
 
 -----
 
@@ -192,7 +192,7 @@ The edge preserves historical request meaning and model configuration; it does n
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Historical preset ambiguity** — released `code` references cannot distinguish a custom preset with the legacy built-in id; the [exact rename](#header-and-presets) is host-independent.
-- **No file or settings migration** — this package never changes committed generations or `settings.yaml`. Persistence owns publishing the final successor; an existing V3 generation does not rerun its incoming edge. See format release status and the compatibility obligations in the released-format policy.
+- **No file or settings migration** — this package never changes committed generations or `settings.yaml`. Persistence owns publishing the final successor; an existing V3 generation does not rerun its incoming edge. See [format release status](../../../docs/session-format-status.md) and the compatibility obligations in the released-format policy.
 
 <a id="dev-note"></a>
 ### Dev Note

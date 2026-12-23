@@ -22,6 +22,17 @@ const AMBIENT_RELEASE_SETTING = /^(?:DSH_DESKTOP_(?:APP_ID|AUTO_UPDATE_ENV|RELEA
 const FILE_SETTINGS = ['DSH_DESKTOP_RELEASE_NOTES_FILE', 'DSH_DESKTOP_WINDOWS_CER_FILE', 'DSH_DESKTOP_WINDOWS_SIGNTOOL', 'APPLE_API_KEY', 'APPLE_KEYCHAIN', 'CSC_LINK']
 
 /**
+ * Select the dotenv file of one platform and the settings only that platform accepts.
+ * @param {'win32' | 'darwin' | 'linux'} platform Target platform.
+ * @returns {{ file: string, setting: RegExp }} File name and platform setting pattern.
+ */
+function platformTemplate(platform) {
+  if (platform === 'win32') return { file: '.env.windows', setting: WINDOWS_SETTING }
+  if (platform === 'linux') return { file: '.env.linux', setting: LINUX_SETTING }
+  return { file: '.env.macos', setting: MACOS_SETTING }
+}
+
+/**
  * Read the target's required UTF-8 dotenv file; release settings never fall back to ambient values.
  * @param {'win32' | 'darwin' | 'linux'} platform Target platform.
  * @param {NodeJS.ProcessEnv} environment Parent environment, retained only for unrelated build tools.
@@ -29,7 +40,8 @@ const FILE_SETTINGS = ['DSH_DESKTOP_RELEASE_NOTES_FILE', 'DSH_DESKTOP_WINDOWS_CE
  * @returns {NodeJS.ProcessEnv} Isolated environment with file-owned release settings.
  */
 export function loadDesktopPackageEnvironment(platform, environment = process.env, appRoot = APP_ROOT) {
-  const path = join(appRoot, platform === 'win32' ? '.env.windows' : platform === 'linux' ? '.env.linux' : '.env.macos')
+  const { file, setting: platformSetting } = platformTemplate(platform)
+  const path = join(appRoot, file)
   let contents
   try {
     contents = readFileSync(path, 'utf8')
@@ -45,7 +57,6 @@ export function loadDesktopPackageEnvironment(platform, environment = process.en
     // Parser diagnostics can contain credential-bearing input.
     throw new Error(`desktop package: invalid dotenv syntax in ${path}`)
   }
-  const platformSetting = platform === 'win32' ? WINDOWS_SETTING : platform === 'linux' ? LINUX_SETTING : MACOS_SETTING
   for (const name of Object.keys(settings)) {
     if (!SHARED_SETTING.test(name) && !platformSetting.test(name)) {
       throw new Error(`desktop package: unsupported setting ${name} in ${path}; use the platform template`)

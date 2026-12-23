@@ -81,8 +81,8 @@ describe('Tool presentation tails', () => {
       content: [], isError: false, subCalls: [],
     }
     const view = render(<BashRow {...bashProps(settled)} />)
-    const row = view.container.querySelector('[data-sample="bash"]')!
-    expect(row.textContent).toContain('BashBuild')
+    const row = view.container.querySelector('[data-sample="bash"] [data-disclosure-row]')!
+    expect(row.textContent).toContain('Bash')
     expect(row.textContent).toContain('Build')
     expect(row.getAttribute('data-clickable')).toBeNull()
   })

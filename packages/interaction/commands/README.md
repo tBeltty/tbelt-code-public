@@ -107,7 +107,7 @@ Attachment enforcement happens in the executor: images are committed through `ad
 
 Read these pages when the package-level contract is not enough. They move from the shared command vocabulary to the design evidence and adjacent surfaces.
 
-- Commands subsystem reference — registry semantics, input metadata, and the `ctx.commands` Cordis surface.
+- [Commands subsystem reference](../../../docs/subsystems/commands.md) — registry semantics, input metadata, and the `ctx.commands` Cordis surface.
 - historical Command registration Decision Record — the boundary and dispatch contract behind this service.
 - [Interaction group map](../README.md) — adjacent approval, permission, and question packages.
 - [Plan mode package](../../plan/plan-mode/README.md) — a shipped command producer that drives model-visible work.

@@ -24,6 +24,7 @@
   --measure: 1180px;
 }
 
+/* css-selector-gate: the box-sizing reset must reach every element, and box-sizing does not inherit; these static pages restyle few elements after load. */
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; background: var(--bg-base); }
 body {

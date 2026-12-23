@@ -27,35 +27,30 @@ it('disables unsupported bundles, shows the Host restriction, and refuses direct
   const page = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: EN_BROWSER_LOCALE })
   await page.goto(scaffold.authenticatedUrl)
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
-  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: '插件', exact: true }).click()
-  const reason = 'This plugin does not support the operating system running DSH.'
+  await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
+  // No CI runner is FreeBSD, so one golden covers every Host; the id has no localized label and renders verbatim.
+  const reason = 'This plugin only supports freebsd.'
   const card = page.locator(`[data-plugin-package="${name}"]`)
-  await card.getByText(reason, { exact: true }).waitFor()
+  await card.getByRole('button', { name, exact: true }).click()
+  const detail = page.locator(`[data-plugin-detail="${name}"]`)
+  await detail.locator('p[role="status"]').getByText(reason, { exact: false }).waitFor()
+  expect(await detail.getByRole('switch').isEnabled()).toBe(false)
+  expect(await detail.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+  await card.hover()
   expect(await card.getByRole('switch').isEnabled()).toBe(false)
-  expect(await card.getByRole('switch').getAttribute('aria-checked')).toBe('false')
   await compareOrRefreshGolden(fileURLToPath(new URL('./expected/bundle-platform/unsupported-platform.expected.md', import.meta.url)),
-    await captureStableAria(page, `[data-plugin-package="${name}"] p[role="status"]`, scaffold.workspaceCwd), webSnapshotMode())
+    await captureStableAria(page, `[data-plugin-detail="${name}"] p[role="status"]`, scaffold.workspaceCwd), webSnapshotMode())
   const manifest = join(scaffold.harnessHome, 'profiles/scaffold/package.json')
   const before = await readFile(manifest, 'utf8')
   const runtimeId = () => [...scaffold.ctx.loader.entries()].find(entry => entry.options.id === 'ptc-runtime')?.fiber?.uid
   const beforeRuntime = runtimeId()
   expect(beforeRuntime).toBeTypeOf('number')
-  expect(scaffold.ctx.ptcRuntime.programFormat).toBe('function-body')
-  const names = [name]
-  await page.locator('[data-plugin-panel]').getByRole('button', { name: 'More', exact: true }).click()
-  const cua = page.locator('[data-plugin-package="@deepseek-ai/dsh-cua-bundle"]')
+  expect(scaffold.ctx.ptcRuntime.programFormat).toBe('scoped-repl')
   const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
-  expect(await cua.count()).toBe(cuaSupported ? 1 : 0)
-  if (!cuaSupported) {
-    expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === '@deepseek-ai/dsh-cua-bundle'))
-      .toMatchObject({ listedByDefault: false, enabled: false, error: { code: 'unsupported-platform', platforms: ['darwin', 'win32'] } })
-    refusals.push(['@deepseek-ai/dsh-cua-bundle', ['darwin', 'win32']])
-  }
-  for (const [bundle, platforms] of refusals) {
-    expect(await scaffold.ctx.pluginManager.setBundleEnabled(bundle, true)).toMatchObject({
-      changed: false, application: 'failed', error: { code: 'unsupported-platform', platforms },
-    })
-  }
+  expect(await page.locator('[data-plugin-item="ui-cua"]').count()).toBe(cuaSupported ? 1 : 0)
+  expect(await scaffold.ctx.pluginManager.setBundleEnabled(name, true)).toMatchObject({
+    changed: false, application: 'failed', error: { code: 'unsupported-platform', platforms: ['freebsd'] },
+  })
   expect(await readFile(manifest, 'utf8')).toBe(before)
   expect(runtimeId()).toBe(beforeRuntime)
   expect(scaffold.ctx.ptcRuntime.programFormat).toBe('scoped-repl')

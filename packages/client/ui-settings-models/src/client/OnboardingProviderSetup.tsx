@@ -8,7 +8,7 @@
  * default model only where the caller asks for it.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type {
   AuthorizationFlowView, LlmDiscoveredModel, SettingsNamespaceView,
@@ -85,7 +85,7 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
   // The model ids the profile write already stored; a retry after a refused
   // credential skips that write, whose revision is no longer current.
   const writtenFor = useRef<string | undefined>(undefined)
-  const { onBusyChange } = props
+  const { onBusyChange, onDone, setDefault } = props
   const key = keyDraft.trim()
   const formatFailure = key.length === 0 ? undefined : apiKeyFailure(keyDraft)
 
@@ -131,9 +131,9 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
           setCheck({ kind: 'found', models: answer.models })
           return
         }
-        const message = answer.code === 'INVALID_CREDENTIAL'
-          ? t('onboardingKeyRejected')
-          : answer.code === 'QUOTA' ? t('onboardingKeyQuota') : answer.message
+        let message = answer.message
+        if (answer.code === 'INVALID_CREDENTIAL') message = t('onboardingKeyRejected')
+        else if (answer.code === 'QUOTA') message = t('onboardingKeyQuota')
         setCheck({ kind: 'rejected', message })
       })
     }, CHECK_DELAY_MS)
@@ -143,7 +143,7 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
     }
   }, [formatFailure, key, namespace.ns, operations, provider, t, useSignIn])
 
-  const models = check.kind === 'found' ? check.models : []
+  const models = useMemo(() => (check.kind === 'found' ? check.models : []), [check])
   const needle = query.trim().toLowerCase()
   const visible = needle.length === 0
     ? models
@@ -158,7 +158,7 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
     })
   }
 
-  const start = async (): Promise<void> => {
+  const store = useCallback(async (): Promise<void> => {
     const chosen = models.filter(model => picked.has(model.id))
     const first = chosen[0]
     /* v8 ignore next -- the start button is disabled until a model is chosen */
@@ -186,14 +186,44 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
       }
       // The provider is usable once its key is stored; a refused default only
       // leaves the composer's picker to choose, so it does not hold the step.
-      if (props.setDefault) await operations.setDefaultModel(provider, first.id)
-      props.onDone()
+      if (setDefault) await operations.setDefaultModel(provider, first.id)
+      onDone()
     } finally {
       setSaving(false)
     }
-  }
+  }, [models, picked, useSignIn, schema, namespace, settingsPath, provider, operations, t, key, setDefault, onDone])
+  const start = useCallback(() => { void store() }, [store])
 
   const disabled = props.readOnly || saving
+  const candidates = visible.length === 0
+    ? <p className={styles['candidateEmpty']} role="status">{t('fetchNoMatches')}</p>
+    : (
+      <ul className={styles['candidateList']}>
+        {visible.map(model => (
+          <li key={model.id} className={styles['candidate']}>
+            <label className={styles['candidateLabel']}>
+              <input
+                type="checkbox"
+                checked={picked.has(model.id)}
+                disabled={disabled}
+                onChange={() => { toggle(model.id) }}
+              />
+              <span className={styles['candidateId']} title={model.name ?? model.id}>
+                {model.id}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    )
+  const selectionStatus = picked.size === 0 ? t('onboardingPickModel') : `${String(picked.size)} ${t('onboardingSelected')}`
+  const keyNotice = (): ReactNode => {
+    if (formatFailure !== undefined) return <p className={styles['error']}>{t(formatFailure)}</p>
+    if (check.kind === 'checking') {
+      return <p className={onboardingStyles['status']} role="status">{t('onboardingKeyChecking')}</p>
+    }
+    return check.kind === 'rejected' ? <p className={styles['error']} role="alert">{check.message}</p> : null
+  }
   return (
     <div className={onboardingStyles['setup']}>
       <div className={styles['field']}>
@@ -207,13 +237,7 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
           autoFocus
           disabled={disabled}
         />
-        {formatFailure !== undefined
-          ? <p className={styles['error']}>{t(formatFailure)}</p>
-          : check.kind === 'checking'
-            ? <p className={onboardingStyles['status']} role="status">{t('onboardingKeyChecking')}</p>
-            : check.kind === 'rejected'
-              ? <p className={styles['error']} role="alert">{check.message}</p>
-              : null}
+        {keyNotice()}
       </div>
       {flow === undefined || method === undefined ? null : (
         <details className={styles['field']}>
@@ -224,7 +248,7 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
         </details>
       )}
       {check.kind === 'found'
-        ? (
+        && (
           <section className={onboardingStyles['modelPicker']} aria-label={t('onboardingModelsTitle')}>
             <span className={styles['fieldLabel']}>{t('onboardingModelsTitle')}</span>
             {models.length === 0
@@ -240,54 +264,28 @@ export function OnboardingProviderSetup(props: OnboardingProviderSetupProps): Re
                     disabled={disabled}
                     onChange={(event) => { setQuery(event.target.value) }}
                   />
-                  {visible.length === 0
-                    ? <p className={styles['candidateEmpty']} role="status">{t('fetchNoMatches')}</p>
-                    : (
-                      <ul className={styles['candidateList']}>
-                        {visible.map(model => (
-                          <li key={model.id} className={styles['candidate']}>
-                            <label className={styles['candidateLabel']}>
-                              <input
-                                type="checkbox"
-                                checked={picked.has(model.id)}
-                                disabled={disabled}
-                                onChange={() => { toggle(model.id) }}
-                              />
-                              <span className={styles['candidateId']} title={model.name ?? model.id}>
-                                {model.id}
-                              </span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                  {candidates}
                 </>
               )}
           </section>
-        )
-        : null}
+        )}
       {failure === undefined ? null : <p className={styles['error']} role="alert">{failure}</p>}
-      {(check.kind === 'found' && models.length > 0) || props.onCancel !== undefined
-        ? (
+      {((check.kind === 'found' && models.length > 0) || props.onCancel !== undefined)
+        && (
           <div className={onboardingStyles['setupFooter']}>
             <span className={onboardingStyles['status']}>
-              {models.length === 0
-                ? null
-                : picked.size === 0 ? t('onboardingPickModel') : `${String(picked.size)} ${t('onboardingSelected')}`}
+              {models.length > 0 && selectionStatus}
             </span>
-            {props.onCancel === undefined
-              ? null
-              : <Button variant="outline" disabled={saving} onClick={props.onCancel}>{t('cancel')}</Button>}
-            {models.length === 0
-              ? null
-              : (
-                <Button disabled={disabled || picked.size === 0} onClick={() => { void start() }}>
+            {props.onCancel !== undefined
+              && <Button variant="outline" disabled={saving} onClick={props.onCancel}>{t('cancel')}</Button>}
+            {models.length > 0
+              && (
+                <Button disabled={disabled || picked.size === 0} onClick={start}>
                   {saving ? t('applying') : t(props.submitLabelKey)}
                 </Button>
               )}
           </div>
-        )
-        : null}
+        )}
     </div>
   )
 }

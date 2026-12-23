@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Commande d'annulation",
+    "description": "Annulez avec /undo les modifications de fichiers du dernier tour."
+  }
+}

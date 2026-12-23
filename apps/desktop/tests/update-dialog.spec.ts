@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-import { DesktopUpdateDialog, UPDATE_DIALOG_IPC } from '../src/update-dialog.ts'
+import { DesktopUpdateDialog, UPDATE_DIALOG_IPC, type UpdateDialogOptions } from '../src/update-dialog.ts'
 import { DesktopUpdateOverlays } from '../src/update-overlay.ts'
 import { resolveDesktopLocale, type DesktopLocale } from '../src/locale.ts'
 
@@ -48,7 +48,8 @@ afterEach(() => {
 function setup(locale: DesktopLocale | (() => DesktopLocale) = resolveDesktopLocale('es')) {
   const parent = new fixture.FakeWindow({})
   dialogs = new DesktopUpdateDialog('preload-update-dialog.cjs', locale, new DesktopUpdateOverlays())
-  const show = (signal?: AbortSignal) => dialogs!.show(parent as unknown as BrowserWindow, {
+  const open = (options: UpdateDialogOptions) => dialogs!.show(parent as unknown as BrowserWindow, options)
+  const show = (signal?: AbortSignal) => open({
     message: 'Download complete', buttons: ['Instalar y reiniciar'], cancelId: 1, ...(signal === undefined ? {} : { signal }),
   })
   const invoke = (channel: string, ...args: unknown[]) => {
@@ -57,7 +58,7 @@ function setup(locale: DesktopLocale | (() => DesktopLocale) = resolveDesktopLoc
     const view = fixture.handlers.get(UPDATE_DIALOG_IPC.status)!(event) as { revision: number }
     return fixture.handlers.get(channel)!(event, ...(channel === UPDATE_DIALOG_IPC.respond ? [view.revision, ...args] : args))
   }
-  return { parent, show, invoke }
+  return { parent, open, show, invoke }
 }
 
 it('accepts only a displayed choice from its own main frame and retains cancellation outside the button list', async () => {
@@ -135,7 +136,7 @@ it('denies navigation away from the owned document', async () => {
 
 it('supplies localized disclosure copy without putting diagnostics in the ordinary detail', async () => {
   const f = setup()
-  const pending = dialogs!.show(f.parent as unknown as BrowserWindow, {
+  const pending = f.open({
     message: '未能安全停止任务', technicalDetails: 'exit 0; shutdown acknowledged false',
   })
   expect(f.invoke(UPDATE_DIALOG_IPC.status)).toMatchObject({ detail: '',

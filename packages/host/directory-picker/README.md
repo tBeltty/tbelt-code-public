@@ -51,7 +51,7 @@ The seam is built on one separation: the interaction shape a backend provides is
 
 ### The merge-extensible vocabulary
 
-`DirectoryPickerCapabilities` is a merge-extensible map keyed by capability kind, and `DirectoryPickerCapability` derives the union from it. A new backend declaration-merges its shape here (the entry's `kind` literal must equal its key) instead of editing this package. Each backend package also ships a browser entrypoint that registers the matching interaction in ui-workspace's directory-flow slots, so one composition row selects both the host capability and the client flow.
+`DirectoryPickerCapabilities` is a merge-extensible map keyed by capability kind, and `DirectoryPickerCapability` derives the union from it. A new backend declaration-merges its shape here (the entry's `kind` literal must equal its key) instead of editing this package. A backend package is the Host capability only; its browser interaction ships as a separate client package registering a Component Factory, which the browser half of the [adaptive picker](../directory-picker-auto/README.md) selects and renders into ui-workspace's directory-flow holes.
 
 ### Source map
 
@@ -76,7 +76,7 @@ Read these when the seam contract is not enough: the decision record first, then
 - [Native backend](../directory-picker-native/README.md) — the OS-chooser interaction and its platform tooling.
 - [Browse backend](../directory-picker-browse/README.md) — the in-app listing and creation interaction for remote clients.
 - [Adaptive chooser](../directory-picker-auto/README.md) — boot-time resolution between the two backends.
-- Workspace subsystem — the workspace records the picked directory feeds.
+- [Workspace subsystem](../../../docs/subsystems/workspace.md) — the workspace records the picked directory feeds.
 
 -----
 

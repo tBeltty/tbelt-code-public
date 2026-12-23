@@ -12,7 +12,8 @@ export const CHANGES_DIFF_PATH = '/api/changes.diff'
 export const CHANGES_OPEN_PATH = '/api/changes.open'
 
 /**
- * Browser-relative form of {@link CHANGED_FILES_PATH}.
+ * Browser-relative form of {@link CHANGED_FILES_PATH}; see
+ * scripts/verify-client-route-resolution.ts.
  */
 export const CHANGED_FILES_ROUTE = CHANGED_FILES_PATH.slice(1)
 

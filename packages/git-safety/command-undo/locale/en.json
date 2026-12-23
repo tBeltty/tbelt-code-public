@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Undo command",
+    "description": "Revert the file edits of the latest turn with /undo."
+  }
+}

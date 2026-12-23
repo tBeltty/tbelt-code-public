@@ -97,7 +97,7 @@ describe('parseDshArgs', () => {
     for (const argv of [[flag], ['custom', flag], ['--profile', 'sdk', '--dump-default-config', flag]]) {
       stdout.mockClear()
       expect(parse(argv)).toEqual({ mode: 'exit', exitCode: 0 })
-      expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toBe('1.2.3\n')
+      expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join('')).toBe('tBelt Code 1.2.3\n')
     }
     expect(exit).not.toHaveBeenCalled()
     expect(parse(['custom', 'task', flag])).toMatchObject({ args: ['task', flag] })

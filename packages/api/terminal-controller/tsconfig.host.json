@@ -60,6 +60,9 @@
     },
     {
       "path": "../../util/values"
+    },
+    {
+      "path": "../../util/error"
     }
   ]
 }

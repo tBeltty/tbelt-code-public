@@ -6,7 +6,7 @@ import type { ChangeRequestRef, ChangeRequestSnapshot, ForgeReadiness, ForgeRepo
 import type { SessionChangeRequest } from '@deepseek-ai/dsh-experimental-forge-session'
 import type {} from '@deepseek-ai/dsh-experimental-worktree'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
-import { pluginRecordOf } from '@deepseek-ai/dsh-session'
+import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { deadline } from '@deepseek-ai/dsh-timeout'
@@ -60,9 +60,9 @@ export interface KeptPanel {
  * inspection and watches the Session's change requests. A panel given what the
  * previous panel of the Session kept publishes that state first, with the
  * current bindings and worktree facts, unless the Session has moved to another
- * directory. Inspections run one at
- * a time; a request that arrives during one runs once more after it, and a
- * result for a directory the Session has since left is dropped. A sign-in
+ * directory. Inspections run one at a time, and none starts while the
+ * Session's directory is being accessed; a request that arrives during one
+ * runs once more after it, and a result for a directory the Session has since left is dropped. A sign-in
  * probe runs when an inspection recognizes a new code host, after the first
  * inspection of a panel whose kept probe did not find the host ready, on
  * `refresh`, on `revisit` while the host is not ready, and once when status
@@ -105,6 +105,7 @@ export class SessionPanel {
    * @param creations - reads the running creation and restoration, the last failed creation, and what a message of the
    * Session waits for.
    * @param reviewRevision - reads how many review changes were announced for a change request.
+   * @param access - the running working-directory access of the Session, or undefined while none runs; never rejects.
    * @param kept - what the previous panel of the Session kept, when there was one.
    * @param onIdle - called when the last follower leaves.
    */
@@ -115,6 +116,7 @@ export class SessionPanel {
     private readonly worktreeStates: ProjectionHandle<ForgeWorktreeState>,
     private readonly creations: Pick<WorktreeCreations, 'of' | 'restorationOf' | 'failureOf' | 'waitingOf'>,
     private readonly reviewRevision: (ref: ChangeRequestRef) => number,
+    private readonly access: () => Promise<void> | undefined,
     kept: KeptPanel | undefined,
     private readonly onIdle: () => void,
   ) {
@@ -335,6 +337,8 @@ export class SessionPanel {
   }
 
   private async inspectOnce(): Promise<void> {
+    // A move commits its directory before the access ends, and the sandbox grant for that directory comes in between.
+    for (let access = this.access(); access !== undefined; access = this.access()) await access
     const directory = this.current.directory
     let checkout: ForgeCheckoutState
     let repository: ForgeRepository | null = null

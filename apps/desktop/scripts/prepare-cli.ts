@@ -12,8 +12,9 @@ export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win
   const windows = platform === 'win32'
   mkdirSync(join(destination, 'bin'), { recursive: true })
   // The Linux executable sits beside `resources`, not in a macOS bundle.
+  const launcher = platform === 'linux' ? 'dsh-linux' : 'dsh'
   const sources = windows ? { 'dsh.cmd': 'dsh.cmd', 'tbelt.cmd': 'tbelt.cmd', 'dsh-tui.cmd': 'dsh-tui.cmd' }
-    : { dsh: platform === 'linux' ? 'dsh-linux' : 'dsh', tbelt: 'tbelt', 'dsh-tui': 'dsh-tui' }
+    : { dsh: launcher, tbelt: 'tbelt', 'dsh-tui': 'dsh-tui' }
   for (const [name, source] of Object.entries(sources)) {
     const command = join(destination, 'bin', name)
     copyFileSync(join(import.meta.dirname, '..', 'cli', source), command)

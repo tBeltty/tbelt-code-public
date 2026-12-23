@@ -7,10 +7,9 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { SearchApiKey } from '@deepseek-ai/dsh-web'
+import { SearchApiKey } from '@deepseek-ai/dsh-web/provider'
 import { BRAVE_DEFAULT_BASE_URL, BRAVE_MAX_COUNT, BraveSearchProvider } from './provider.ts'
 
-export { BRAVE_DEFAULT_BASE_URL, BRAVE_MAX_COUNT, BRAVE_PROVIDER_ID, BraveSearchProvider } from './provider.ts'
 export type { BraveSearchProviderOptions } from './provider.ts'
 
 /** Cordis plugin name used by loader diagnostics. */
@@ -20,7 +19,7 @@ export const name = 'web-search-brave'
 export const inject = ['web']
 
 /** Credential reference the key is read from when config carries no literal. */
-export const BRAVE_API_KEY_REF = 'BRAVE_API_KEY'
+const BRAVE_API_KEY_REF = 'BRAVE_API_KEY'
 
 /** Plugin config (all optional — `apply` fills credential and constant defaults). */
 export interface Config {

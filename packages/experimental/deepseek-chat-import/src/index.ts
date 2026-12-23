@@ -13,6 +13,7 @@ import { deepSeekApiKeyConfigured } from '@deepseek-ai/dsh-llm-deepseek'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-session-data'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import type {} from '@deepseek-ai/dsh-workspace'
@@ -57,7 +58,7 @@ declare module '@deepseek-ai/cordis' {
 
 /** Serves the owner-only export upload route and the limits the browser checks first. */
 export default class DeepseekChatImportService extends TypertRemoteService {
-  static inject = ['typert', 'connection', 'sessionPersistence', 'workspaceRegistry']
+  static inject = ['typert', 'connection', 'sessionData', 'sessionPersistence', 'workspaceRegistry']
   static Config: Schema<Config> = Schema.object({
     maxSessions: Schema.natural().min(1).default(1000)
       .description('Most Sessions one import writes, choosing the conversations the export index lists as most recently updated.'),
@@ -84,7 +85,9 @@ export default class DeepseekChatImportService extends TypertRemoteService {
       workspace: id => ctx.workspaceRegistry.get(id as WorkspaceId),
       import: (archive, workspace, onProgress, signal) => importDeepseekChatExport({
         persistence: ctx.sessionPersistence,
-        projectionCache: ctx.get('sessionProjectionCache'),
+        cacheProjections: async (id) => {
+          await ctx.get('sessionProjectionCache')?.checkpointStored(await ctx.sessionData.open(id, { mode: 'read' }))
+        },
         attachments: ctx.get('attachments'),
         workspaceRegistered: id => ctx.workspaceRegistry.get(id as WorkspaceId) !== undefined,
         createId: () => randomUUID(),

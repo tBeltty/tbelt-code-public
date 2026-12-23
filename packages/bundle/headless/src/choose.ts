@@ -7,14 +7,34 @@
  */
 
 import type { ModelSelection } from '@deepseek-ai/dsh-agent'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig, LlmModelInfo, LlmProviderInfo } from '@deepseek-ai/dsh-llm'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId, SessionOrigin } from '@deepseek-ai/dsh-session'
+
+/** Why a run choice failed: nothing matches the text, or several candidates do. */
+export type HeadlessChoiceErrorCode =
+  | 'HEADLESS_SESSION_NOT_FOUND'
+  | 'HEADLESS_SESSION_AMBIGUOUS'
+  | 'HEADLESS_MODEL_NOT_FOUND'
+  | 'HEADLESS_MODEL_AMBIGUOUS'
+
+/** A `--resume` or `--model` value that names no single target; name the target in full and retry. */
+export class HeadlessChoiceError extends HarnessError {
+  /**
+   * @param message - the refused value and its candidates.
+   * @param code - failure class.
+   */
+  constructor(message: string, code: HeadlessChoiceErrorCode) {
+    super(message, code)
+    this.name = 'HeadlessChoiceError'
+  }
+}
 
 /** The fields of a stored Session this choice reads. */
 export interface ResumeCandidate {
   readonly id: SessionId
-  /** Subagent Sessions belong to a parent and are never resumed directly. */
-  readonly origin?: 'subagent' | undefined
+  /** Subagent Sessions belong to a parent and are never resumed directly; side conversations can be. */
+  readonly origin?: SessionOrigin | undefined
 }
 
 /** How many ids an error lists before it counts the rest. */
@@ -39,8 +59,8 @@ export function resolveResume(spec: string, candidates: readonly ResumeCandidate
   if (exact !== undefined) return exact.id
   const matches = openable.filter(candidate => candidate.id.startsWith(spec) || candidate.id.startsWith(`session-${spec}`))
   if (matches.length === 1) return (matches[0] as ResumeCandidate).id
-  if (matches.length === 0) throw new Error(`no stored session starts with "${spec}"`)
-  throw new Error(`"${spec}" matches several sessions: ${summarize(matches.map(match => match.id))}`)
+  if (matches.length === 0) throw new HeadlessChoiceError(`no stored session starts with "${spec}"`, 'HEADLESS_SESSION_NOT_FOUND')
+  throw new HeadlessChoiceError(`"${spec}" matches several sessions: ${summarize(matches.map(match => match.id))}`, 'HEADLESS_SESSION_AMBIGUOUS')
 }
 
 /** The model registry calls the model choice reads. */
@@ -53,12 +73,12 @@ export interface ModelRegistry {
   resolveCallConfig(config: LlmCallConfig): Promise<LlmCallConfig>
 }
 
-/** Models of one provider, or why they could not be read. */
-async function modelsOf(registry: ModelRegistry, provider: string): Promise<readonly LlmModelInfo[] | Error> {
+/** Models of one provider, or the text of why they could not be read. */
+async function modelsOf(registry: ModelRegistry, provider: string): Promise<readonly LlmModelInfo[] | string> {
   try {
     return await registry.listModels(provider)
   } catch (error) {
-    return error instanceof Error ? error : new Error(String(error))
+    return error instanceof Error ? error.message : String(error)
   }
 }
 
@@ -79,23 +99,26 @@ export async function resolveModel(spec: string, registry: ModelRegistry): Promi
   if (named !== undefined) {
     const models = await modelsOf(registry, named.id)
     const model = spec.slice(slash + 1)
-    if (models instanceof Error) unreadable.add(`${named.id} (${models.message})`)
+    if (typeof models === 'string') unreadable.add(`${named.id} (${models})`)
     else if (models.some(candidate => candidate.id === model)) found.push({ provider: named.id, model })
   }
   if (found.length === 0) {
     // A model id may contain a slash itself, so the whole text is also tried as a bare id.
     for (const provider of providers) {
       const models = await modelsOf(registry, provider.id)
-      if (models instanceof Error) unreadable.add(`${provider.id} (${models.message})`)
+      if (typeof models === 'string') unreadable.add(`${provider.id} (${models})`)
       else if (models.some(candidate => candidate.id === spec)) found.push({ provider: provider.id, model: spec })
     }
   }
   if (found.length === 0) {
     const reasons = unreadable.size === 0 ? '' : `; could not list ${summarize([...unreadable])}`
-    throw new Error(`no provider offers model "${spec}"; name it as provider/model${reasons}`)
+    throw new HeadlessChoiceError(`no provider offers model "${spec}"; name it as provider/model${reasons}`, 'HEADLESS_MODEL_NOT_FOUND')
   }
   if (found.length > 1) {
-    throw new Error(`model "${spec}" is offered by several providers: ${summarize(found.map(match => `${match.provider}/${match.model}`))}; name one as provider/model`)
+    throw new HeadlessChoiceError(
+      `model "${spec}" is offered by several providers: ${summarize(found.map(match => `${match.provider}/${match.model}`))}; name one as provider/model`,
+      'HEADLESS_MODEL_AMBIGUOUS',
+    )
   }
   const { provider, model } = found[0] as { provider: string; model: string }
   const resolved = await registry.resolveCallConfig({ provider, model })

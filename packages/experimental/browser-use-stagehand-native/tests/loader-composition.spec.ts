@@ -16,7 +16,9 @@ import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import LlmRuntime, { LlmAdapter, type ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
+import { type SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -78,7 +80,8 @@ it('loads browser tools from cordis.yml, logs browser results, and admits the sc
   root = await mkdtemp(join(tmpdir(), 'dsh-stagehand-composition-'))
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-llm', LlmRuntime],
-    ['@deepseek-ai/dsh-session', SessionStore],
+    ['@deepseek-ai/dsh-session-store', SessionStore],
+    ['@deepseek-ai/dsh-session-data-persisted', PersistedSessionDataService],
     ['@deepseek-ai/dsh-session-projection', SessionProjectionRegistry],
 
     ['@deepseek-ai/dsh-system-prompt', SystemPrompt],
@@ -116,6 +119,12 @@ it('loads browser tools from cordis.yml, logs browser results, and admits the sc
   agent.followup(createUserMessage({ content: [{ type: 'text', text: 'Extract the heading and take a screenshot.' }], source: { kind: 'user' } }))
   await agent.whenIdle()
   expect(model.mainRequests).toHaveLength(3)
+  // A provider that fails to load leaves the session running without these tools and this prompt section.
+  const [first] = model.mainRequests
+  expect(first?.tools?.map(tool => tool.name).filter(name => name.startsWith('stagehand_')).sort()).toEqual([
+    'stagehand_act', 'stagehand_extract', 'stagehand_navigate', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs',
+  ])
+  expect(JSON.stringify(first?.messages)).toContain('Stagehand browser tools control a browser')
   const events = agent.session.snapshotEvents()
   expect(events.some(event => event.type.startsWith('browser-use/'))).toBe(false)
   expect(JSON.stringify(model.mainRequests)).not.toContain('fixture-model-key')

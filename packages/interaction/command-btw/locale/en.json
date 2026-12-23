@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Side question command",
+    "description": "Ask a question with /btw without interrupting the agent, and pass the exchange to it as context."
+  }
+}

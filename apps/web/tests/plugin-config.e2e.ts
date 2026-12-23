@@ -18,8 +18,9 @@ import {
 } from './scaffold.ts'
 import { EN_BROWSER_LOCALE, openSettings, saveFailureShot } from './support.ts'
 
+const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/plugin-config', import.meta.url))
-const OFFICIAL_EXPECTED = join(SNAPSHOT_DIR, 'official.expected.md')
+const OFFICIAL_EXPECTED = join(SNAPSHOT_DIR, cuaSupported ? 'official-with-cua.expected.md' : 'official.expected.md')
 const ROW_EXPECTED = join(SNAPSHOT_DIR, 'row.expected.md')
 const BUNDLE_EXPECTED = join(SNAPSHOT_DIR, 'bundle.expected.md')
 const FIXTURE_PLUGINS = fileURLToPath(new URL('./fixtures/plugins', import.meta.url))
@@ -71,13 +72,13 @@ describe('web e2e: plugin configuration pages', () => {
     while (await panel.getByRole('button', { name: /^Back/ }).count() > 0) {
       await panel.getByRole('button', { name: /^Back/ }).first().click()
     }
-    await panel.getByRole('heading', { name: 'Built-in plugin settings', exact: true }).waitFor({ timeout: 20_000 })
+    await panel.locator('[data-mine-group="builtin"]').getByRole('heading', { name: 'Built-in', exact: true }).waitFor({ timeout: 20_000 })
     return panel
   }
 
-  /** Open one official plugin's page from its card and wait for its form. */
+  /** Open one official plugin's page from its sidebar row and wait for its form. */
   async function openPage(panel: Locator, title: string): Promise<void> {
-    await panel.getByRole('button', { name: `Inspect ${title}`, exact: true }).click()
+    await panel.getByRole('button', { name: title, exact: true }).click()
     await panel.locator('[data-plugin-config]').waitFor({ timeout: 10_000 })
   }
 
@@ -86,57 +87,53 @@ describe('web e2e: plugin configuration pages', () => {
     return readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8').catch(() => '')
   }
 
-  it('keeps configuration pages first and opens the full experimental plugin list separately', async () => {
+  it('keeps configuration pages first and expands the full experimental plugin list in place', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-cards'))
     const panel = await openPlugins()
 
     // Every page the shipped web composition exposes: the shell executor, the
     // agent loop, subagent selection, and the DeepSeek search provider.
-    await panel.getByRole('button', { name: 'Inspect Web search', exact: true }).waitFor({ timeout: 20_000 })
-    const basic = panel.locator('[data-plugin-group="basic"]')
-    expect(await basic.locator('[data-plugin-item]').count()).toBe(4)
-    expect(await basic.locator(':scope > ul > li').evaluateAll(cards => cards.map(card => card.getAttribute('data-plugin-item'))))
-      .toEqual(['subagent', 'web-search', 'agent-loop', 'shell'])
-    for (const title of ['Subagents', 'Web search', 'Agent loop', 'Terminal']) {
-      expect(await basic.getByRole('button', { name: `Inspect ${title}`, exact: true }).count()).toBe(1)
+    await panel.getByRole('button', { name: 'Web search', exact: true }).waitFor({ timeout: 20_000 })
+    const basic = panel.locator('[data-mine-group="builtin"]')
+    expect(await basic.locator('[data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
+    expect(await basic.locator('[data-plugin-item]').evaluateAll(rows => rows.map(row => row.getAttribute('data-plugin-item'))))
+      .toEqual(['subagent', 'web-search', 'agent-loop', 'shell', ...cuaSupported ? ['ui-cua'] : []])
+    for (const title of ['Subagent', 'Web search', 'Agent loop', 'Terminal']) {
+      expect(await basic.getByRole('button', { name: title, exact: true }).count()).toBe(1)
     }
-    // A card carries the one-liner; the fields wait for the page.
-    expect(await basic.getByText('Limit how long each command may run and how much it may output.', { exact: true }).count()).toBe(1)
     expect(await panel.getByLabel('Command timeout (ms)').count()).toBe(0)
 
-    const extensions = panel.locator('[data-plugin-group="extensions"]')
-    const more = panel.getByRole('button', { name: 'More', exact: true })
-    expect(await extensions.getByRole('heading', { name: 'Experimental plugins', exact: true }).count()).toBe(1)
-    expect(await extensions.getByRole('button', { name: 'More', exact: true }).textContent()).toBe('More')
-    expect(await extensions.getByRole('list').isVisible()).toBe(true)
-    expect(await panel.locator('[data-plugin-group="more"]').count()).toBe(0)
-    await more.focus()
+    const extensions = panel.locator('[data-mine-group="experimental"]')
+    const expand = extensions.locator('button[aria-expanded]')
+    expect(await extensions.getByRole('heading', { name: 'Experimental', exact: true }).count()).toBe(1)
+    expect(await expand.getAttribute('aria-expanded')).toBe('false')
+    expect(await expand.textContent()).toMatch(/^Show \d+ more$/)
+    expect(await extensions.locator('[data-plugin-package]').first().isVisible()).toBe(true)
+    await expand.focus()
     await page.keyboard.press('Enter')
-    await panel.getByRole('heading', { name: 'Experimental plugins', exact: true, level: 1 }).waitFor()
-    // The More list omits the shipped bundles whose own rows do not run (the visibility rule lives in
-    // ui-plugin-manager), so it holds fewer cards than the installed optional-bundle list.
+    expect(await expand.getAttribute('aria-expanded')).toBe('true')
+    expect(await expand.textContent()).toBe('Show less')
+    // The expanded experimental group omits desktop-only bundles in Web and shipped bundles whose own rows do not run
+    // (the visibility rule lives in ui-plugin-manager), while keeping installed and built-in groups visible.
     const bundles = await scaffold.ctx.pluginManager.listBundles()
-    expect(await panel.locator('[data-plugin-group="more"] [data-plugin-package]').count())
+    expect(await extensions.locator('[data-plugin-package]').count())
       .toBe(bundles.filter(bundle => !HIDDEN_BUNDLES.has(bundle.name)
         && !DESKTOP_ONLY_BUNDLES.has(bundle.name)
         && bundle.name !== '@deepseek-ai/dsh-experimental-liveshare'
         && bundle.official && (bundle.listedByDefault !== false || bundle.enabled || bundle.installed)).length)
-    expect(await basic.count()).toBe(0)
-    expect(await extensions.count()).toBe(0)
-    expect(await panel.locator('[data-plugin-group="bundles"]').count()).toBe(0)
-    await panel.getByRole('button', { name: '查看 Git 工作树', exact: true }).click()
-    await panel.locator('[data-plugin-detail]').waitFor()
-    await panel.getByRole('button', { name: 'Back Experimental plugins', exact: true }).click()
-    await panel.getByRole('heading', { name: 'Experimental plugins', exact: true, level: 1 }).waitFor()
-    await panel.getByRole('button', { name: 'Back to plugins', exact: true }).focus()
+    expect(await basic.count()).toBe(1)
+    await panel.getByRole('button', { name: 'Developer tools', exact: true }).click()
+    await panel.locator('[data-plugin-detail="@deepseek-ai/dsh-experimental-inspector-profile"]').waitFor()
+    await expand.focus()
     await page.keyboard.press('Space')
-    expect(await extensions.getByRole('list').isVisible()).toBe(true)
-    expect(await panel.locator('[data-plugin-group="more"]').count()).toBe(0)
-    await more.click()
+    expect(await expand.getAttribute('aria-expanded')).toBe('false')
+    expect(await extensions.locator('[data-plugin-package]').first().isVisible()).toBe(true)
+    await expand.click()
+    expect(await expand.getAttribute('aria-expanded')).toBe('true')
     await page.reload({ waitUntil: 'load' })
     await openPlugins()
-    expect(await extensions.getByRole('list').isVisible()).toBe(true)
-    expect(await panel.locator('[data-plugin-group="more"]').count()).toBe(0)
+    expect(await extensions.locator('[data-plugin-package]').first().isVisible()).toBe(true)
+    expect(await expand.getAttribute('aria-expanded')).toBe('false')
 
     const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(OFFICIAL_EXPECTED, snapshot, MODE)
@@ -186,7 +183,7 @@ describe('web e2e: plugin configuration pages', () => {
     await openPage(panel, '网页搜索')
     expect(await toggle.getAttribute('aria-checked')).toBe('true')
     expect(await endpoint.inputValue()).toBe('https://search-api.test/api/v1/tools')
-    const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
+    const snapshot = await captureStableAria(page, '[data-plugin-item-detail="web-search"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'web-search.expected.md'), snapshot, MODE)
     await panel.getByRole('button', { name: 'Reset to default', exact: true }).click()
     expect(await endpoint.inputValue()).toBe('https://api.deepseek.com/v1/tools')
@@ -208,6 +205,26 @@ describe('web e2e: plugin configuration pages', () => {
     await openPage(panel, 'Subagents')
     const depth = panel.getByLabel('Maximum recursion depth', { exact: true })
     const capacity = panel.getByLabel('Subagent parallelism limit', { exact: true })
+    for (const width of [1920, 1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 })
+      const detail = panel.locator('[data-plugin-item-detail="subagent"]')
+      if (!await detail.isVisible()) await openPage(panel, 'Subagent')
+      const geometry = await detail.evaluate((element) => {
+        const content = element.getBoundingClientRect()
+        const pane = element.closest('[class*="detailPane"]')!.getBoundingClientRect()
+        const form = element.querySelector('[data-plugin-config]')!.getBoundingClientRect()
+        return {
+          width: content.width, center: (content.left + content.right - pane.left - pane.right) / 2,
+          formWidth: form.width, formInset: form.left - content.left,
+        }
+      })
+      expect(geometry.width).toBeLessThanOrEqual(960)
+      expect(Math.abs(geometry.center)).toBeLessThanOrEqual(0.5)
+      expect(geometry.formWidth).toBe(geometry.width)
+      expect(geometry.formInset).toBe(0)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    }
+    await page.setViewportSize({ width: 1680, height: 1000 })
     expect(await depth.inputValue()).toBe('1')
     expect(await capacity.inputValue()).toBe('8')
     await depth.fill('2')
@@ -218,7 +235,7 @@ describe('web e2e: plugin configuration pages', () => {
     await expect.poll(settingsDocument).toContain('maxDepth: 2')
     await openPlugins()
     await openPage(panel, 'Subagents')
-    const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
+    const snapshot = await captureStableAria(page, '[data-plugin-item-detail="subagent"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'subagent.expected.md'), snapshot, MODE)
     const controlHeight = await depth.evaluate(element => element.getBoundingClientRect().height)
     await depth.fill('1.5')
@@ -233,7 +250,6 @@ describe('web e2e: plugin configuration pages', () => {
     await openPage(panel, 'Subagents')
     expect(await depth.inputValue()).toBe('1')
     expect(await capacity.inputValue()).toBe('8')
-    await panel.getByRole('button', { name: 'Back to plugins', exact: true }).click()
   })
 
   it('opens field explanations with the keyboard and retains unsaved edits', async () => {
@@ -257,8 +273,8 @@ describe('web e2e: plugin configuration pages', () => {
     await panel.getByRole('button', { name: 'About the Subagent parallelism limit', exact: true }).click()
     const capacityRules = panel.getByRole('region', { name: 'About the Subagent parallelism limit', exact: true })
     expect(await capacityRules.getByText('Total live Subagents under the same main Agent, across all recursion levels. The main Agent is excluded. New start requests are rejected when the limit is reached.', { exact: true }).count()).toBe(1)
-    await panel.getByRole('button', { name: 'Back to plugins', exact: true }).click()
-    await openPage(panel, 'Subagents')
+    await openPage(panel, 'Terminal')
+    await openPage(panel, 'Subagent')
     expect(await depth.inputValue()).toBe('1')
   })
 
@@ -342,8 +358,7 @@ describe('web e2e: plugin configuration pages', () => {
     await timeout.waitFor({ timeout: 10_000 })
 
     await timeout.fill('7000')
-    await panel.getByRole('button', { name: 'Back to plugins' }).click()
-    await panel.getByRole('heading', { name: 'Built-in plugin settings', exact: true }).waitFor({ timeout: 10_000 })
+    await openPage(panel, 'Subagent')
     await openPage(panel, 'Terminal')
 
     await expect.poll(() => panel.getByLabel('Command timeout (ms)').inputValue(), { timeout: 5_000 }).toBe('12000')
@@ -369,6 +384,7 @@ describe('web e2e: plugin configuration pages', () => {
   it('clears the field back to the composed default on reset', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-config-reset'))
     const panel = await openPlugins()
+    await openPage(panel, '子智能体')
     await openPage(panel, 'Terminal')
     const timeout = panel.getByLabel('Command timeout (ms)')
     await timeout.waitFor({ timeout: 10_000 })
@@ -394,7 +410,7 @@ describe('web e2e: plugin configuration pages', () => {
     const panel = await openPlugins()
 
     // Off, the bundle's browser half is not loaded and the row has no configuration to open.
-    await panel.getByRole('button', { name: 'Inspect @fixture/live-client', exact: true }).click()
+    await panel.getByRole('button', { name: '@fixture/live-client', exact: true }).click()
     const row = panel.locator('[data-plugin-row]', { hasText: 'fixture-live-client' })
     await row.waitFor({ timeout: 10_000 })
     expect(await panel.getByRole('button', { name: 'Configure @fixture/live-client' }).count()).toBe(0)
@@ -408,7 +424,8 @@ describe('web e2e: plugin configuration pages', () => {
     // reload; its registration puts the configure control on the row, and
     // its detail contributions on the bundle's page: the action before the
     // page's own switch, the badge beside the title, the section after the rows.
-    await panel.getByRole('switch', { name: 'Enable @fixture/live-client' }).click()
+    const toggle = bundlePage.getByRole('switch', { name: 'Enable @fixture/live-client' })
+    await toggle.click()
     const configure = panel.getByRole('button', { name: 'Configure @fixture/live-client' })
     await configure.waitFor({ timeout: 30_000 })
     await bundlePage.locator('[data-live-section="bundle"]').waitFor({ timeout: 10_000 })
@@ -418,7 +435,7 @@ describe('web e2e: plugin configuration pages', () => {
     expect(await bundlePage.getByRole('button', { name: '夹具操作' }).count()).toBe(1)
     expect(await bundlePage.locator('[data-live-badge="bundle"]').textContent()).toBe('夹具标签')
     expect(await bundlePage.getByRole('region', { name: '夹具区块' }).getByText('来自夹具的区块内容').count()).toBe(1)
-    const bundleSnapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd, {
+    const bundleSnapshot = await captureStableAria(page, '[data-plugin-detail="@fixture/live-client"]', scaffold.workspaceCwd, {
       replacements: [[FIXTURE_PLUGINS, '{{fixtures}}']],
     })
     await compareOrRefreshGolden(BUNDLE_EXPECTED, bundleSnapshot, MODE)
@@ -437,13 +454,12 @@ describe('web e2e: plugin configuration pages', () => {
     await form.getByRole('button', { name: 'Save' }).click()
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.liveSaves), { timeout: 5_000 }).toBe('1')
 
-    const snapshot = await captureStableAria(page, '[data-plugin-panel]', scaffold.workspaceCwd)
+    const snapshot = await captureStableAria(page, '[data-plugin-row-detail]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(ROW_EXPECTED, snapshot, MODE)
     await rowPage.getByRole('button', { name: 'Back to @fixture/live-client' }).click()
     await bundlePage.waitFor({ timeout: 10_000 })
 
     // An official plugin's page is another subject; the fixture's entries render nothing for it.
-    await panel.getByRole('button', { name: 'Back to plugins' }).click()
     await openPage(panel, 'Terminal')
     const itemPage = panel.locator('[data-plugin-item-detail]')
     expect(await itemPage.locator('[data-live-action], [data-live-badge], [data-live-section]').count()).toBe(0)
@@ -452,7 +468,9 @@ describe('web e2e: plugin configuration pages', () => {
 
   it.skipIf(MODE === 'record')('keeps the fixture inventory closed', async () => {
     expect(tripwire.warnings).toEqual([])
-    await assertFixtureInventory(SNAPSHOT_DIR, ['bundle.expected.md', 'official.expected.md', 'row.expected.md', 'subagent.expected.md', 'web-search.expected.md'])
+    await assertFixtureInventory(SNAPSHOT_DIR, [
+      'bundle.expected.md', 'official.expected.md', 'official-with-cua.expected.md', 'row.expected.md', 'subagent.expected.md', 'web-search.expected.md',
+    ])
   })
 })
 
@@ -470,14 +488,14 @@ describe('web e2e: a community plugin settings page', () => {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
     const panel = page.locator('[data-plugin-panel]')
-    await panel.getByRole('button', { name: 'View @fixture/settings-section', exact: true }).click({ timeout: 20_000 })
+    await panel.getByRole('button', { name: '@fixture/settings-section', exact: true }).click({ timeout: 20_000 })
     const row = panel.locator('[data-plugin-row]', { hasText: 'fixture-settings-section' })
     await row.waitFor({ timeout: 10_000 })
     const configure = panel.getByRole('button', { name: 'Configure @fixture/settings-section' })
     expect(await configure.count()).toBe(0)
 
     // Switched on, the browser half mounts and its settings page claims the row.
-    await panel.getByRole('switch', { name: 'Enable @fixture/settings-section' }).click()
+    await panel.locator('[data-plugin-detail="@fixture/settings-section"]').getByRole('switch', { name: 'Enable @fixture/settings-section' }).click()
     await configure.waitFor({ timeout: 30_000 })
     await configure.click()
     const rowPage = panel.locator('[data-plugin-row-detail="@fixture/settings-section#fixture-settings-section"]')

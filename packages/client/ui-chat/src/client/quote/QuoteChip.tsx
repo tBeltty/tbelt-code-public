@@ -1,4 +1,4 @@
-/** Quote chips: the sent-bubble chip, the composer dock, and their shared glyph. */
+/** The composer's quote dock and the glyph it shares with the selection action. */
 import type { ReactNode } from 'react'
 import { IconCloseOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -18,22 +18,6 @@ export function QuoteGlyph(): ReactNode {
     <svg className={css.glyph} width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <path fill="currentColor" d="M3.2 13C1.9 13 1 11.9 1 10.4c0-3 1.9-5.9 4.8-7.4l.7 1.1C4.9 5.1 3.9 6.6 3.7 8c.3-.1.6-.2.9-.2 1.4 0 2.4 1 2.4 2.5S5.9 13 4.4 13H3.2Zm7.7 0c-1.3 0-2.2-1.1-2.2-2.6 0-3 1.9-5.9 4.8-7.4l.7 1.1c-1.6 1-2.6 2.5-2.8 3.9.3-.1.6-.2.9-.2 1.4 0 2.4 1 2.4 2.5S13.6 13 12.1 13h-1.2Z" />
     </svg>
-  )
-}
-
-/**
- * Show one quote of a sent message as a truncated chip whose tooltip holds the full text.
- * @param props.text - Full quote text.
- * @returns the inline chip.
- */
-export function SentQuoteChip({ text }: { text: string }): ReactNode {
-  return (
-    <Tooltip label={text} side="top" portal maxWidth={QUOTE_TOOLTIP_WIDTH} delayMs={300}>
-      <span className={css.chip} data-message-quote="">
-        <QuoteGlyph />
-        <span className={css.text}>{text}</span>
-      </span>
-    </Tooltip>
   )
 }
 

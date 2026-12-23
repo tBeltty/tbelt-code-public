@@ -1,16 +1,7 @@
-/** The default composer body: the 'conversation.composer.bar' slot entry.
- * Machine state arrives through the standard provide channel
- * (useInput + inputActions); the keyboard/DOM command face and stop arrive
- * through this entry's own inject, whose hooks compartment binds
- * useNotices/useLexicon; layout-phase inputs (variant and placeholder) ride
- * the owner props. Session facts
- * (running/removed/promptError) are self-selected via useSession.
- *
- * The text surface is the shell-owned Lexical editor bound here through
- * ComposerContentEditable; chips render as decorator portals, and the
- * keymap registers submit/menu/paste gestures on the editor command layer.
- * The no-session state renders the SAME div inert as the Workspace-picker
- * trigger instead of a parallel tree.
+/**
+ * Binds the shell's Lexical editor to composer state and commands. Keep the same editor element inert as
+ * the workspace picker trigger when no Session exists.
+ * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
  */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -55,7 +46,7 @@ export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
  */
 function pastedTextOfAttachment(attachments: readonly ComposerAttachment[], id: DraftAttachmentId): string | undefined {
   const attachment = attachments.find(candidate => candidate.id === id)
-  return attachment?.kind === 'file' ? pastedTextOf(attachment.file) : undefined
+  return attachment?.kind === 'file' && !('stored' in attachment.file) ? pastedTextOf(attachment.file) : undefined
 }
 
 export const InputBar = memo(function InputBar({
@@ -382,13 +373,13 @@ export const InputBar = memo(function InputBar({
 
   // The no-session Workspace trigger: the resident editable div acts as the
   // picker trigger for keyboard users (no editor is bound in this state).
-  const onWorkspaceKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
+  const onWorkspaceKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>): void => {
     if (!workspaceTrigger) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       onRequestWorkspace()
     }
-  }
+  }, [onRequestWorkspace, workspaceTrigger])
 
   // A running composer keeps Stop while its draft is empty or the owner blocks
   // input; an actionable draft gets the busy Send action, delivered through

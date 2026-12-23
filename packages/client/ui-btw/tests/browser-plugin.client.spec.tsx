@@ -77,7 +77,7 @@ async function bench() {
       return {
         ...entry.options,
         locale: entry.locale,
-        inject: entry.inject as unknown as ((sessionId: SessionId) => BtwDialogInjected) | undefined,
+        inject: entry.inject as ((sessionId: SessionId) => BtwDialogInjected & Record<string, unknown>) | undefined,
       }
     },
   }

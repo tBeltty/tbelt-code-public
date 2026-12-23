@@ -1,6 +1,5 @@
 /** Browser-safe formatting and recognition of persisted spill-policy notices. */
 import { describeOmitted, type Omitted } from '@deepseek-ai/dsh-output-retention'
-import type { SpillRef } from '@deepseek-ai/dsh-spill'
 
 const OPEN = '('
 const CLOSE = ')'
@@ -12,13 +11,25 @@ const COUNT_OFFSET = EXACT_OMISSION.indexOf('0')
 const COUNT_SUFFIX = EXACT_OMISSION.slice(COUNT_OFFSET + 1)
 
 /**
+ * Fields of a saved spill that a notice prints. Declared here because even a type import of
+ * `@deepseek-ai/dsh-spill` adds the Host `Context.sessions` declaration to every Client program
+ * that uses this module, where it conflicts with the Client's own.
+ */
+export interface SpillNoticeRef {
+  /** Model-facing locator of the saved text. */
+  readonly locator: string
+  /** Backend-specific guidance for reading it back. */
+  readonly retrievalHint: string
+}
+
+/**
  * Format the notice appended to a retained preview, preserving its persisted spelling.
  * @param omitted - bytes omitted by the retention policy.
  * @param ref - saved text locator and retrieval guidance.
  * @param images - number of whole images omitted alongside text.
  * @returns the complete notice without a leading preview separator.
  */
-export function formatSpillNotice(omitted: Omitted, ref: Pick<SpillRef, 'locator' | 'retrievalHint'>, images = 0): string {
+export function formatSpillNotice(omitted: Omitted, ref: SpillNoticeRef, images = 0): string {
   const imageNotice = images > 0 ? ` Omitted ${images} images.` : ''
   return `${OPEN}${describeOmitted(omitted, 'bytes')}${imageNotice}${LOCATION}${ref.locator}${GUIDANCE_SEPARATOR}${ref.retrievalHint}${CLOSE}`
 }

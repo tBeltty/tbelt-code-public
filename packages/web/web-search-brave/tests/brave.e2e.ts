@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BraveSearchProvider, BRAVE_DEFAULT_BASE_URL } from '@deepseek-ai/dsh-web-search-brave'
+import { BraveSearchProvider, BRAVE_DEFAULT_BASE_URL } from '../src/provider.ts'
 
 /**
  * Real-API smoke for the Brave Search provider. Self-skips without

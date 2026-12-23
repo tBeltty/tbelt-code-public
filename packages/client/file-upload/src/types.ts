@@ -2,6 +2,7 @@
 
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { Branded } from '@deepseek-ai/dsh-brand'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 
 /** Canonical encoded upload accepted by the Remote fallback. */
 export interface EncodedFileUploadRequest {
@@ -16,6 +17,18 @@ export interface FileUploadValue {
   /** Per-upload authority accepted only inside the receiving Agent scope. */
   readonly receiptId: FileUploadReceiptId
   readonly file: FileAttachmentRef
+}
+
+/** Names the refused message whose stored files the person is about to send again. */
+export interface RestageFilesRequest {
+  /** Message the `inbox` projection lists as refused in the addressed Session. */
+  readonly messageId: MessageId
+}
+
+/** New receipts for the files of one refused message. */
+export interface RestagedFiles {
+  /** One receipt per file block, in message order; images are not included. */
+  readonly files: readonly FileUploadValue[]
 }
 
 /** Durable receipt for one staged image upload. */

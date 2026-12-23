@@ -32,7 +32,9 @@ it('requires the Host authentication exchange and retains only its cookie value'
     .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
   vi.stubGlobal('fetch', fetch)
   expect(await authenticateWebHost('http://127.0.0.1:1234/?token=owned')).toBe('session=owned')
-  await expect(authenticateWebHost('http://127.0.0.1:1234/')).rejects.toThrow('authentication failed')
+  await expect(authenticateWebHost('http://127.0.0.1:1234/')).rejects.toMatchObject({
+    code: 'DESKTOP_HOST_AUTHENTICATION_FAILED', message: 'Desktop Host authentication failed',
+  })
 })
 
 it('forwards upload bytes and cancellation with Host credentials while keeping the response streaming', async () => {

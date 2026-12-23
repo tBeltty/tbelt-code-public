@@ -72,6 +72,8 @@ it('keeps ordered legacy Session menu rows before Archive and removes them with 
   const sessionId = await seedSession(scaffold, await readFile(SESSION_SEED, 'utf8'), 'session-c4421b66-252e-44c0-80ed-6e320abeba25')
   await workspace.attachSession(sessionId)
   await scaffold.ctx.sessionController.rename({ sessionId, title: SESSION_TITLE })
+  // The product starts dark; only the System preference follows the emulated color scheme.
+  await scaffold.ctx.settings.update('ui-theme', { preference: 'system' })
   const entryId = await scaffold.ctx.loader.create({ name: '@fixture/live-client' })
   const browser = await chromium.launch()
   try {

@@ -34,9 +34,9 @@ const NODE_PROXY_FLAG = 'NODE_USE_ENV_PROXY'
 export const TEST_PROXY_SETUP_FILE = './scripts/test-proxy-environment.ts'
 
 /**
- * Every Vitest configuration in the repository, discovered rather than listed: the web suites carry
- * no `setupFiles` today, and a hand-written list would let one of them gain a setup without gaining
- * this one. The wiring test asserts only over the configurations that declare a setup at all.
+ * Every Vitest configuration in the repository, discovered rather than listed: a hand-written list
+ * would let one of them gain a setup without gaining this one. The wiring test asserts only over the
+ * configurations that declare a setup at all.
  *
  * @returns repository-relative config paths, sorted.
  */

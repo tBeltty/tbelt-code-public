@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Red de seguridad de Git",
+    "description": "Guarde en Git una copia de cada archivo antes de que el agente lo edite, sin tocar su índice, su rama ni su stash."
+  }
+}

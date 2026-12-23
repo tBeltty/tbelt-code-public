@@ -33,10 +33,12 @@ pre-push:
     - name: changelog style
       run: scripts/release-notes.sh lint
 
+    # Typecheck, tests and builds run in Actions only: this rejects a hook,
+    # instruction or template that requires them locally. Text search, no build.
+    - name: no local CI rule
+      run: scripts/check-no-local-ci.sh
+
     # Reads one YAML file and a directory listing; no build needed.
     - name: surface parity
       glob: '{docs/product/surface-parity-manifest.yml,packages/client/ui-*/**,packages/terminal-client/views/src/**,scripts/verify-surface-parity.ts}'
       run: node_modules/.bin/tsx scripts/verify-surface-parity.ts
-
-    - name: typecheck
-      run: pnpm run typecheck

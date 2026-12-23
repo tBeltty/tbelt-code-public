@@ -18,27 +18,18 @@ import type { FileSystem } from '@deepseek-ai/dsh-fs'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { redactMemoryContent } from '@deepseek-ai/dsh-memory-redact'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { MemoryStorageError } from './errors.ts'
 import { indexFilePath, readTopicFileBody, regenerateIndex, scopeDirectory, writeTopicFile } from './markdown-files.ts'
 import { memoryDomainSpec, memoryEntryRecord } from './spec.ts'
 import type { MemoryEntryRecord, MemoryEntryType } from './spec.ts'
 import { GLOBAL_SCOPE_ID, isKeyInScope, memoryEntryKey, projectScopeId, resolveMemoryProjectRoot } from './scope.ts'
 import type { MemoryEntryKey } from './types.ts'
 
-export {
-  MEMORY_ENTRY_TYPES, memoryDomainSpec, memoryEntryRecord,
-} from './spec.ts'
 export type { MemoryEntryRecord, MemoryEntryType } from './spec.ts'
 export type { MemoryEntryKey } from './types.ts'
-export {
-  GLOBAL_SCOPE_ID, memoryEntryKey, projectScopeId, resolveMemoryProjectRoot,
-} from './scope.ts'
-export {
-  parseFrontmatter, patchFrontmatterFields, renderFrontmatterDocument,
-} from './frontmatter.ts'
+export { MemoryStorageError } from './errors.ts'
+export type { MemoryStorageErrorCode } from './errors.ts'
 export type { ParsedFrontmatter } from './frontmatter.ts'
-export {
-  indexFilePath, readTopicFileBody, regenerateIndex, scopeDirectory, topicFilePath, writeTopicFile,
-} from './markdown-files.ts'
 export type { IndexableEntry } from './markdown-files.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -127,7 +118,7 @@ export class MemoryStorage extends Service {
   }
 
   private requireTable(): KvTable<MemoryEntryKey, MemoryEntryRecord> {
-    if (this.table === undefined) throw new Error('memoryStorage: table accessed before the domain finished opening')
+    if (this.table === undefined) throw new MemoryStorageError('memoryStorage: table accessed before the domain finished opening', 'MEMORY_UNAVAILABLE')
     return this.table
   }
 
@@ -142,7 +133,7 @@ export class MemoryStorage extends Service {
     if (input.projectScope === 'global') return GLOBAL_SCOPE_ID
     if (input.projectRoot !== undefined) return projectScopeId(input.projectRoot)
     if (input.cwd === undefined) {
-      throw new Error('memoryStorage: a project-scope write requires either projectRoot or cwd')
+      throw new MemoryStorageError('memoryStorage: a project-scope write requires either projectRoot or cwd', 'MEMORY_INVALID_SCOPE')
     }
     const projectRoot = await resolveMemoryProjectRoot(input.cwd, input.fileSystem, input.signal)
     return projectScopeId(projectRoot)

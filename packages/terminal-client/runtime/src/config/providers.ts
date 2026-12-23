@@ -93,7 +93,7 @@ export function protocolChoices(namespace: SettingsNamespacePort): string[] {
     else return []
   }
   if (node?.type !== 'union' || node.list === undefined) return []
-  return node.list.map(entry => entry.value).filter((value): value is string => typeof value === 'string')
+  return node.list.map((entry): unknown => entry.value).filter((value): value is string => typeof value === 'string')
 }
 
 /** Everything the screen reads before it draws the list. */
@@ -117,7 +117,7 @@ async function load({ remote, ui }: Context): Promise<ProviderSnapshot | undefin
     remoteValue(ui, failed, () => remote.llm.listProviders()),
     remoteValue(ui, failed, () => remote.llm.listConfigurableProviders()),
     remoteValue(ui, failed, () => remote.settings.describe()),
-    remote.session.modelCatalog().catch(() => undefined),
+    remote.models.catalog().catch(() => undefined),
     // A Host without sign-in flows only means the screen offers keys alone.
     remote.authorization.flows().catch(() => undefined),
   ])
@@ -277,7 +277,7 @@ async function setup(context: Context, snapshot: ProviderSnapshot, row: Provider
 
 /* v8 ignore next 3 -- closed-union default only defends future source widening */
 function assertNever(value: never): never {
-  throw new Error(`unexpected sign-in status ${String(value)}`)
+  throw /* plain-error: unreachable exhaustiveness guard for the closed sign-in status union. */ new Error(`unexpected sign-in status ${String(value)}`)
 }
 
 /** Wait for the given time. */

@@ -5,12 +5,14 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import LocalCredentialProvider from '@deepseek-ai/dsh-credentials-local'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { type SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import WebRuntime, { WebError, type WebSearchResult } from '@deepseek-ai/dsh-web'
 import {
   DeepSeekSearchProvider,
@@ -22,6 +24,8 @@ import type { AnthropicResponse } from '@deepseek-ai/dsh-web-search-deepseek/src
 
 /** Construct the provider over a fixed options value; production passes a live thunk. */
 import type { DeepSeekSearchProviderOptions } from '@deepseek-ai/dsh-web-search-deepseek'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const searchProvider = (options: DeepSeekSearchProviderOptions): DeepSeekSearchProvider =>
   new DeepSeekSearchProvider(() => options)
@@ -353,8 +357,27 @@ describe('DeepSeekSearchProvider error handling', () => {
     }).search({ query: 'q' }, controller.signal))
       .rejects.toThrow(expect.objectContaining({
         code: 'WEB_PROVIDER_ERROR',
-        message: 'DeepSeek search credential resolution failed: Error: credential backend failed',
+        message: 'DeepSeek search credential resolution failed: credential backend failed',
       }))
+  })
+
+  it.each([
+    ['keychain locked', ': keychain locked'],
+    [{ message: 'keychain locked' }, ': keychain locked'],
+    [{ token: 'secret-value' }, ''],
+    [undefined, ''],
+    [null, ''],
+  ])('reports a credential resolver that rejects with %j, with and without a cancellation signal', async (thrown, detail) => {
+    const provider = searchProvider({
+      ...options,
+      apiKey: '',
+      resolveApiKey: () => Promise.resolve().then(() => { throw thrown }),
+    })
+    for (const signal of [undefined, new AbortController().signal]) {
+      await expect(provider.search({ query: 'q' }, signal)).rejects.toMatchObject({
+        name: 'WebError', code: 'WEB_PROVIDER_ERROR', message: `DeepSeek search credential resolution failed${detail}`,
+      })
+    }
   })
 
   it('uses the default credential reference when no resolver is configured', async () => {
@@ -721,11 +744,12 @@ describe('web-search-deepseek on any model route', () => {
     const ctx = new Context()
     try {
       await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(WebRuntime, { searchProvider: DEEPSEEK_PROVIDER_ID })
       await ctx.plugin(deepseekPlugin, config)
-      const session = ctx.sessions.create(SessionId(`web-search-route-${route}`))
+      const session = await createLiveSession(ctx, { id: brandString<SessionId>(`web-search-route-${route}`) })
       session.append('turn/start', { turn: 1 })
       session.append('request/context', { provider: route, model: 'gpt-5' })
       const search = ctx.agents.withInitiator({ session } as Agent, () => ctx.web.search({ query: 'q' }))

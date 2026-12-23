@@ -55,13 +55,14 @@ describe('command-btw real Loader composition', () => {
       ['@deepseek-ai/dsh-commands', CommandRuntime],
       ['@deepseek-ai/dsh-command-btw', commandBtw],
     ])
-    context.loader.internal = {
+    const internal: Pick<NonNullable<typeof context.loader.internal>, 'version' | 'import'> = {
       version: 'v2',
       async import(specifier: string) {
         if (!modules.has(specifier)) throw new Error(`unexpected Loader import: ${specifier}`)
         return modules.get(specifier)
       },
-    } as unknown as NonNullable<typeof context.loader.internal>
+    }
+    context.loader.internal = internal as NonNullable<typeof context.loader.internal>
     await context.loader.create({
       name: 'cordis:include',
       config: { path: pathToFileURL(configPath).href },

@@ -59,7 +59,7 @@ describe('ThemeRuntime', () => {
   it('uses the default when the boot preference is invalid', () => {
     document.documentElement.dataset.dsThemeSource = 'invalid'
     try {
-      expect(make().theme.getTheme().preference).toBe('system')
+      expect(make().theme.getTheme().preference).toBe('dark')
     } finally {
       delete document.documentElement.dataset.dsThemeSource
     }
@@ -360,7 +360,7 @@ describe('ThemeRuntime', () => {
         matches,
         addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener) },
         removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener) },
-      }) as unknown as MediaQueryList))
+      })))
     }
     afterEach(() => { vi.unstubAllGlobals() })
 

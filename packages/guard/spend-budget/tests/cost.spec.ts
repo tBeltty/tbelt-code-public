@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  findBreaches, formatUsd, spendLimitMessage, usageCostUsd, utcMonthOf,
-} from '../src/index.ts'
+import { formatUsd, usageCostUsd, utcMonthOf } from '../src/cost.ts'
+import { findBreaches, spendLimitMessage } from '../src/limits.ts'
 
 describe('usageCostUsd', () => {
   it('prices uncached input, output, and cache traffic at their own rates', () => {

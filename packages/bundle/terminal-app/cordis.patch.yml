@@ -55,6 +55,21 @@
 - id: ui-shortcuts
   disabled: true
 
+- id: ui-responsive
+  disabled: true
+
+- id: ui-react
+  disabled: true
+
+- id: ui-slots
+  disabled: true
+
+- id: ui-primitives
+  disabled: true
+
+- id: ui-dockkit
+  disabled: true
+
 - id: ui-layout
   disabled: true
 
@@ -125,9 +140,6 @@
   disabled: true
 
 - id: ui-workspace
-  disabled: true
-
-- id: ui-workflow-run
   disabled: true
 
 - id: ui-input-trigger
@@ -221,6 +233,15 @@
         resume: !!js ctx.terminalStartup.resume
         continueLatest: !!js ctx.terminalStartup.continueLatest
         cwd: !!js ctx.terminalStartup.cwd
+
+- id: ui-device-info
+  disabled: true
+
+- id: ui-directory-picker-browse
+  disabled: true
+
+- id: ui-directory-picker-native
+  disabled: true
 
 - id: ui-connector-account
   disabled: true

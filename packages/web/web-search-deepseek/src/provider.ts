@@ -351,8 +351,9 @@ async function resolveCredential(
     return await abortable(resolve(), signal)
   } catch (error: unknown) {
     if (signal?.aborted === true || isAbortError(error)) throw searchAborted(signal, error)
+    const reason = thrownText(error)
     throw new WebError(
-      `DeepSeek search credential resolution failed: ${String(error)}`,
+      `DeepSeek search credential resolution failed${reason.length > 0 ? `: ${reason}` : ''}`,
       'WEB_PROVIDER_ERROR',
       { cause: error },
     )
@@ -370,6 +371,16 @@ function searchEndpointError(endpoint: string, message: string, cause?: unknown)
     'WEB_PROVIDER_ERROR',
     cause === undefined ? undefined : { cause },
   )
+}
+
+/**
+ * Text of a thrown string or of an error-like object, without its class name. Any other value gives no text; the fields
+ * of an object without a string `message` can hold a credential.
+ */
+function thrownText(error: unknown): string {
+  if (typeof error === 'string') return error
+  if (typeof error !== 'object' || error === null) return ''
+  return 'message' in error && typeof error.message === 'string' ? error.message : ''
 }
 
 /**
@@ -395,7 +406,7 @@ function abortable<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener('abort', onAbort)
-        reject(error instanceof Error ? error : new Error(String(error), { cause: error }))
+        reject(error instanceof Error ? error : new WebError(thrownText(error), 'WEB_PROVIDER_ERROR', { cause: error }))
       },
     )
   })

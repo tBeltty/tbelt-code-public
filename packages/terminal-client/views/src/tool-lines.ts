@@ -105,9 +105,8 @@ export function toolResultLines(ctx: ToolViewContext, node: ToolResultNode): str
   if (shell !== null) {
     const { exitCode, signal, output } = shell.card
     const body = output === undefined || output.trim() === '' ? [] : outputLines(ctx, output)
-    const status = terminalFailed(shell)
-      ? [style.red(signal === undefined ? t('tool.exit', { code: String(exitCode) }) : t('tool.signal', { signal }))]
-      : []
+    const failure = signal === undefined ? t('tool.exit', { code: String(exitCode) }) : t('tool.signal', { signal })
+    const status = terminalFailed(shell) ? [style.red(failure)] : []
     const lines = [...body, ...status]
     return lead(lines.length === 0 ? [style.dim(t('tool.done'))] : lines)
   }

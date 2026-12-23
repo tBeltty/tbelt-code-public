@@ -75,14 +75,13 @@ function readEntry(raw: unknown): ModelMetadata | undefined {
   const output = price(entry.cost?.output)
   const cacheRead = price(entry.cost?.cache_read)
   const cacheWrite = price(entry.cost?.cache_write)
+  const cachePricing: Pick<LlmModelPricing, 'cacheRead' | 'cacheWrite'> = {
+    ...cacheRead === undefined || cacheRead === 0 ? {} : { cacheRead },
+    ...cacheWrite === undefined || cacheWrite === 0 ? {} : { cacheWrite },
+  }
   const pricing: LlmModelPricing | undefined = input === undefined || output === undefined
     ? undefined
-    : {
-      input,
-      output,
-      ...cacheRead === undefined || cacheRead === 0 ? {} : { cacheRead },
-      ...cacheWrite === undefined || cacheWrite === 0 ? {} : { cacheWrite },
-    }
+    : { input, output, ...cachePricing }
   if (name === undefined && contextWindow === undefined && maxTokens === undefined && pricing === undefined) {
     return undefined
   }

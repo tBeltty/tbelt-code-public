@@ -2,6 +2,8 @@
  * Keep experimental packages outside default installations, runtime imports, and shipped compositions.
  * The one declared exception is a bundle the launcher names in `OPTIONAL_BUNDLES`: shipped for the person to
  * switch on, selected by no shipped template, its own dependency graph outside the default product's.
+ * `ACCEPTED_EXPERIMENTAL_USES` names the few experimental packages the default product itself loads, each at exact
+ * load points; the gate follows them, so any other experimental package they bring is still rejected.
  */
 
 import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
@@ -20,7 +22,9 @@ import {
   collectRuntimeSourceSpecifiers,
 } from './verify-client-packages.ts'
 
-import { isExperimentalPackageName } from './experimental-package-policy.ts'
+import {
+  ACCEPTED_EXPERIMENTAL_USES, isExperimentalPackageName, type AcceptedExperimentalUse,
+} from './experimental-package-policy.ts'
 // The independently published entry package owns platform-engine dependencies.
 const EXTERNAL_KIT_PACKAGES = new Set(['@deepseek-ai/libreoffice-kit'])
 const PROFILE_SOURCE = 'packages/util/official-bundles/src/bundles.ts'
@@ -56,9 +60,12 @@ export interface ProductIsolationResult {
  * Check default app installations and their authored runtime/configuration inputs.
  * Experimental opt-in packages and separate Web preview entries are outside these roots.
  * @param root - repository root; no build outputs or installed workspace links are read.
+ * @param acceptedUses - experimental packages the default product may load, each at exact load points.
  * @returns violations and the sizes of the checked package, source, and configuration sets.
  */
-export function verifyDefaultProductIsolation(root: string): ProductIsolationResult {
+export function verifyDefaultProductIsolation(
+  root: string, acceptedUses: readonly AcceptedExperimentalUse[] = ACCEPTED_EXPERIMENTAL_USES,
+): ProductIsolationResult {
   const failures: string[] = []
   const packages = new Map<string, Package>()
   const directories = new Map<string, Package>()
@@ -109,13 +116,23 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
   let webPluginCount = 0
   const isExperimental = (pkg: Package): boolean => isExperimentalPackageName(pkg.manifest.name)
     || display(pkg.directory).startsWith('packages/experimental/')
+  const follow = (pkg: Package): void => {
+    if (visited.has(pkg.directory)) return
+    visited.add(pkg.directory)
+    queue.push(pkg)
+  }
   const add = (pkg: Package, origin: string): void => {
     if (isExperimental(pkg)) {
       failures.push(`${origin} -> ${pkg.manifest.name}: default product must not include experimental packages`)
-    } else if (!visited.has(pkg.directory)) {
-      visited.add(pkg.directory)
-      queue.push(pkg)
-    }
+    } else follow(pkg)
+  }
+  const usedLoadPoints = new Set<string>()
+  const accept = (name: string, origin: string): boolean => {
+    const pkg = packages.get(name)
+    if (pkg === undefined || !acceptedUses.some(use => use.package === name && use.loadPoints.includes(origin))) return false
+    usedLoadPoints.add(`${origin} -> ${name}`)
+    follow(pkg)
+    return true
   }
   const ownerOf = (path: string): Package | undefined => {
     let directory = dirname(path)
@@ -137,6 +154,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
     }
     const packageName = barePackageName(name)
     if (isExperimentalPackageName(packageName)) {
+      if (accept(name, origin)) return
       failures.push(`${origin} -> ${name}: default product must not include experimental packages`)
       return
     }
@@ -174,7 +192,7 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       const target = resolveSource(local)
       const resolved = target ?? local
       const owner = directories.get(resolved) ?? ownerOf(resolved)
-      if (owner !== undefined && isExperimental(owner)) add(owner, display(path))
+      if (owner !== undefined && owner !== ownerOf(path) && isExperimental(owner)) add(owner, display(path))
       if (/cordis[^/]*\.ya?ml$/.test(basename(resolved))) scanConfig(resolved)
       if (followLocal && target !== undefined) scanSource(target, true)
     }
@@ -315,6 +333,14 @@ export function verifyDefaultProductIsolation(root: string): ProductIsolationRes
       if (statSync(sourcePath).isFile()) scanSource(sourcePath)
     }
   }
+  for (const use of acceptedUses) {
+    const consumer = packages.get(use.consumer)
+    if (consumer === undefined || !visited.has(consumer.directory)) continue
+    for (const loadPoint of use.loadPoints) {
+      const edge = `${loadPoint} -> ${use.package}`
+      if (!usedLoadPoints.has(edge)) failures.push(`${edge}: accepted experimental use matches nothing; remove the load point`)
+    }
+  }
   return { failures: [...new Set(failures)], packageCount: visited.size,
     sourceCount: sources.size, configCount: configs.size, webPluginCount }
 }
@@ -408,6 +434,7 @@ if (import.meta.main) {
   } else {
     console.log(`verify-default-product-isolation: ${String(result.packageCount)} packages, `
       + `${String(result.sourceCount)} runtime sources, ${String(result.configCount)} configurations, `
-      + `${String(result.webPluginCount)} composed Web plugins exclude experimental packages.`)
+      + `${String(result.webPluginCount)} composed Web plugins exclude experimental packages, `
+      + `except ${String(ACCEPTED_EXPERIMENTAL_USES.length)} accepted uses.`)
   }
 }

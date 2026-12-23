@@ -1,6 +1,6 @@
 - banner:
   - button "Open right sidebar"
-- text: Welcome to tBelt Code Preview
+- text: Welcome to tBelt Code
 - button "Choose workspace": workspace
 - button "Standard mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions"

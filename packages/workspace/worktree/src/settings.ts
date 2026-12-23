@@ -4,23 +4,28 @@
  */
 
 import { basename, isAbsolute, resolve } from 'node:path'
+import { WorktreeServiceError } from './errors.ts'
 import { safeRelativePath } from './safe-path.ts'
 import type { Config, WorktreeSettings } from './types.ts'
 
 /** The settings fields every project override may replace. */
 const SETTING_FIELDS = ['directory', 'baseRef', 'branchPrefix', 'sharedPaths', 'copyPaths', 'setup'] as const
 
+function invalidConfig(message: string): WorktreeServiceError {
+  return new WorktreeServiceError(message, 'WORKTREE_INVALID_CONFIG')
+}
+
 /** Throw when a settings object holds a value the plugin cannot act on. */
 function assertSettings(settings: Partial<WorktreeSettings>, where: string): void {
-  if (settings.directory !== undefined && settings.directory.trim() === '') throw new Error(`worktree: ${where}directory must not be empty`)
-  if (settings.baseRef !== undefined && settings.baseRef.trim() === '') throw new Error(`worktree: ${where}baseRef must not be empty`)
+  if (settings.directory !== undefined && settings.directory.trim() === '') throw invalidConfig(`worktree: ${where}directory must not be empty`)
+  if (settings.baseRef !== undefined && settings.baseRef.trim() === '') throw invalidConfig(`worktree: ${where}baseRef must not be empty`)
   for (const field of ['sharedPaths', 'copyPaths'] as const) {
     for (const path of settings[field] ?? []) {
-      if (!safeRelativePath(path).safe) throw new Error(`worktree: ${where}${field} entry ${JSON.stringify(path)} must be a repository-relative path without ".."`)
+      if (!safeRelativePath(path).safe) throw invalidConfig(`worktree: ${where}${field} entry ${JSON.stringify(path)} must be a repository-relative path without ".."`)
     }
   }
   for (const argv of settings.setup ?? []) {
-    if (argv.length === 0 || argv[0] === '') throw new Error(`worktree: ${where}setup commands need a program name`)
+    if (argv.length === 0 || argv[0] === '') throw invalidConfig(`worktree: ${where}setup commands need a program name`)
   }
 }
 
@@ -36,10 +41,10 @@ export function assertConfig(config: Config): void {
     ['copyBudget.maxBytes', config.copyBudget.maxBytes], ['copyBudget.maxEntries', config.copyBudget.maxEntries],
     ['timeoutMs', config.timeoutMs], ['outputMaxBytes', config.outputMaxBytes], ['setupTimeoutMs', config.setupTimeoutMs],
   ] as const) {
-    if (!Number.isSafeInteger(value) || value < 1) throw new Error(`worktree: ${field} must be a positive integer`)
+    if (!Number.isSafeInteger(value) || value < 1) throw invalidConfig(`worktree: ${field} must be a positive integer`)
   }
   for (const project of config.projects) {
-    if (!isAbsolute(project.path)) throw new Error(`worktree: project path ${JSON.stringify(project.path)} must be absolute`)
+    if (!isAbsolute(project.path)) throw invalidConfig(`worktree: project path ${JSON.stringify(project.path)} must be absolute`)
     assertSettings(project, `project ${JSON.stringify(project.path)}: `)
   }
 }

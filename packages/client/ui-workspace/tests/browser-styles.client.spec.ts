@@ -190,6 +190,44 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(rowDeclarations('.sessionRow:hover .title')?.get('text-overflow')).toBe('clip')
   })
 
+  it('sizes the registered header actions by their count and leaves the header\'s own cluster as it is', () => {
+    // The attention filter, view-options and add buttons: three 28px buttons and their two 4px gaps.
+    expect(declarations('.headerActions')?.get('max-width')).toBe('92px')
+    expect(declarations('.headerActions')?.get('gap')).toBe('4px')
+    expect(declarations('.sectionHeader')?.get('gap')).toBe('4px')
+    // One 28px button for each registered action, 4px apart; the header's own gap separates them from the add button.
+    expect(declarations('.headerActionList')?.get('max-width')).toBe('calc(var(--workspace-header-action-count) * 32px - 4px)')
+    // The expanded search collapses both clusters, so its rule follows the one that sizes the list.
+    expect(declarations('.headerActionsHidden')?.get('max-width')).toBe('0')
+    expect(css.indexOf('.headerActionsHidden {')).toBeGreaterThan(css.indexOf('.headerActionList {'))
+  })
+
+  it('gives the action list a box only while an entry renders content', () => {
+    const shown = '[data-slot-item]:not(:empty)'
+    // The list joins the header's row once an entry renders something; until then it takes no gap of the row.
+    expect(declarations('.headerActionList')?.get('display')).toBe('none')
+    expect(declarations(`.headerActionList:has(${shown})`)?.get('display')).toBe('flex')
+    expect(css.indexOf('.headerActionList {')).toBeGreaterThan(css.indexOf('.headerActions {'))
+  })
+
+  it('gives the section label the room the controls leave, with an ellipsis past it', () => {
+    const label = declarations('.sectionLabel')
+    expect(label?.get('flex')).toBe('0 1 auto')
+    expect(label?.get('max-width')).toBe('100%')
+    expect(label?.get('text-overflow')).toBe('ellipsis')
+    expect(declarations('.searchSlot')?.get('min-width')).toBe('28px')
+  })
+
+  it('gives a button of the action list the form of the header\'s own buttons', () => {
+    const own = declarations('.iconButton')
+    expect(own?.get('width')).toBe('28px')
+    // The same rules name the header's buttons and any button of the list, so the two cannot differ.
+    expect(declarations('.headerActionList button')).toEqual(own)
+    expect(declarations('.headerActionList button:focus-visible')).toEqual(declarations('.iconButton:focus-visible'))
+    expect(declarations('.headerActionList button:focus-visible')?.get('outline-offset')).toBe('-2px')
+    expect(declarations('.headerActionList button:hover:not(:disabled)')?.get('background')).toBe('var(--dsw-alias-interactive-bg-hover)')
+  })
+
   it('pins both rail controls to the shared left anchor during the column slide', () => {
     expect(declarations('.rail .sectionHeader')?.get('justify-content')).toBe('flex-start')
     expect(declarations('.rail .iconButton')?.get('width')).toBe('36px')

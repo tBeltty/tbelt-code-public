@@ -10,16 +10,13 @@
  * @module @deepseek-ai/dsh-destructive-command-policy
  */
 
+import { classifyNested, programName } from './nested.ts'
+import { classifyPowerShell, classifyWindowsProgram } from './powershell-policy.ts'
 import type { ShellToken } from './tokenize.ts'
 import { tokenizeShellLine } from './tokenize.ts'
-
-/** Result of classifying a single command string. */
-export interface DestructiveClassification {
-  /** `true` when the command should require explicit confirmation before running. */
-  destructive: boolean
-  /** Human-readable explanation of which pattern matched, present only when `destructive` is `true`. */
-  reason?: string
-}
+import type { DestructiveClassification, ShellClassifiers } from './types.ts'
+import { HARMLESS, needsApproval, strictest } from './verdict.ts'
+import { wrappedCommands } from './wrappers.ts'
 
 /**
  * One named pattern class. `test` receives one command invocation's tokens
@@ -32,19 +29,6 @@ interface DestructivePattern {
   /** Returns a reason string on match, `undefined` otherwise. */
   test: (tokens: ShellToken[]) => string | undefined
 }
-
-/**
- * A bare path argument with no further qualification: `/`, `~`, `.`, or a
- * relative/absolute path token that does not look like an option flag. This
- * intentionally matches broadly — per the policy's over-flagging bias, an
- * argument like `./build` still counts as "no further qualification" even
- * though it is nested inside a project directory. Path segments may contain
- * spaces: a shell-quoted argument like `"some dir with spaces"` now arrives
- * as one token with its internal spaces preserved (AST-driven tokenization,
- * not whitespace-splitting), and a space alone does not make a path any less
- * bare.
- */
-const BARE_PATH_TOKEN = /^(?:\/|~|\.|\.\.|(?:\.{1,2}\/|\/|~\/)?[\w.\- ]+(?:\/[\w.\- ]+)*\/?)$/
 
 /** True when `token` looks like an `rm`/`chmod`/`chown` flag bundle, e.g. `-rf`, `-r`, `-f`, `--recursive`. */
 function isFlagToken(token: ShellToken): boolean {
@@ -60,19 +44,16 @@ function isFlagToken(token: ShellToken): boolean {
 function hasFlag(flagTokens: ShellToken[], shortLetter: string, longName: string): boolean {
   return flagTokens.some((t) => {
     if (t.text.startsWith('--')) return t.text === `--${longName}`
-    if (t.text.startsWith('-')) return t.text.slice(1).toLowerCase().includes(shortLetter.toLowerCase())
-    return false
+    return t.text.slice(1).toLowerCase().includes(shortLetter)
   })
 }
 
 /**
  * Matches `rm` invocations combining recursive + force removal (`-rf`, `-fr`,
  * `-r -f`, `-f -r`, `--recursive --force`, and combined single-dash bundles in
- * either order) targeting a bare path. Any target path is treated as
- * unqualified enough to flag — see {@link BARE_PATH_TOKEN}'s doc comment. A
- * target computed via unresolved variable expansion or command substitution
- * (`rm -rf "$TARGET"`) is treated the same as a bare path: the classifier
- * cannot rule out danger, so it does not get to rule it in as safe either.
+ * either order) with any target. A path nested inside a project, a wildcard
+ * and a target computed at runtime (`rm -rf "$TARGET"`) all count: the
+ * classifier cannot rule out danger, so it over-flags.
  */
 function matchRmRecursiveForce(tokens: ShellToken[]): string | undefined {
   if (tokens[0]?.text !== 'rm') return undefined
@@ -85,9 +66,6 @@ function matchRmRecursiveForce(tokens: ShellToken[]): string | undefined {
   const hasForce = hasFlag(flagTokens, 'f', 'force')
   if (!hasRecursive || !hasForce) return undefined
   if (pathTokens.length === 0) return undefined
-
-  const hasBareTarget = pathTokens.some(t => BARE_PATH_TOKEN.test(t.text) || t.hasExpansion)
-  if (!hasBareTarget) return undefined
 
   return `rm -rf (recursive + force removal) targeting ${pathTokens.map(t => t.text).join(', ')}`
 }
@@ -189,14 +167,20 @@ const PATTERNS: DestructivePattern[] = [
  * `$NAME` to know what they become, and a false "needs confirmation" is
  * preferable to letting a computed destructive target through unflagged.
  *
+ * A command that starts another shell is classified by the command it hands
+ * over, in that shell's language. A command that runs its arguments, such as
+ * `sudo`, `env`, `xargs` or `find -exec`, is classified by those arguments.
+ *
  * Errs toward over-flagging: a false "needs confirmation" costs one prompt, a
  * false negative is the actual safety failure.
  * @param command - the raw shell command string as the model would emit it.
- * @returns `destructive: true` with a `reason` naming the matched pattern, or `destructive: false`.
+ * @returns `destructive: true` with a `reason` naming the matched pattern, or `destructive: false`. `unrecognized`
+ *   marks a wrapper, script file or nested shell other than PowerShell whose command cannot be read and shows no known
+ *   destructive command.
  */
 export function isDestructiveCommand(command: string): DestructiveClassification {
   const trimmed = command.trim()
-  if (!trimmed) return { destructive: false }
+  if (!trimmed) return HARMLESS
 
   let commands: ShellToken[][]
   try {
@@ -204,23 +188,78 @@ export function isDestructiveCommand(command: string): DestructiveClassification
   } catch (error) {
     // A string that fails to parse as POSIX shell syntax cannot be safely
     // decomposed into commands; the same over-flagging bias applies.
+    /* v8 ignore next -- the parser throws only Error values */
     const message = error instanceof Error ? error.message.split('\n')[0] : String(error)
-    return { destructive: true, reason: `command could not be parsed as shell syntax (${message}); treated as destructive out of caution` }
+    return { destructive: true, reason: `command could not be parsed as shell syntax (${message}); treated as destructive out of caution: ${trimmed}` }
   }
 
-  for (const tokens of commands) {
-    const name = tokens[0]
-    if (name === undefined) continue
-    if (name.hasExpansion) {
-      return {
-        destructive: true,
-        reason: `command name (${name.text}) is computed via unresolved variable expansion or command substitution; cannot classify safely`,
-      }
-    }
-    for (const pattern of PATTERNS) {
-      const reason = pattern.test(tokens)
-      if (reason) return { destructive: true, reason }
-    }
+  return strictest(commands.map(classifyInvocation))
+}
+
+/** Classify one command invocation, looking through wrappers and nested shells. */
+function classifyInvocation(tokens: readonly ShellToken[]): DestructiveClassification {
+  const [name, ...args] = tokens
+  if (name === undefined) return HARMLESS
+  if (name.hasExpansion) {
+    const reason = `command name (${name.text}) is computed via unresolved variable expansion or command substitution; cannot classify safely`
+    return { destructive: true, reason }
   }
-  return { destructive: false }
+  const program = programName(name.text)
+  // The patterns name programs, so a path to one is reduced to its name.
+  const invocation = withoutGitOptions([{ ...name, text: program }, ...args])
+  for (const pattern of PATTERNS) {
+    const reason = pattern.test(invocation)
+    if (reason) return { destructive: true, reason }
+  }
+  if (program === 'eval') return isDestructiveCommand(args.map(token => token.text).join(' '))
+  const nested = classifyNested(name.text, args, SHELLS)
+  if (nested !== undefined) return nested
+  const wrapped = wrappedCommands(tokens)
+  if (wrapped === undefined) {
+    return needsApproval(`${program} is called with an option that hides the command it runs`, tokens.map(token => token.text).join(' '))
+  }
+  return strictest(wrapped.map(classifyInvocation))
+}
+
+/** Drop the options between `git` and its subcommand, such as `-C <path>` and `--no-pager`. */
+function withoutGitOptions(tokens: ShellToken[]): ShellToken[] {
+  if (tokens[0]?.text !== 'git') return tokens
+  let index = 1
+  while (tokens[index]?.text.startsWith('-') === true) {
+    index += /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|exec-path|config-env))$/.test((tokens[index] as ShellToken).text) ? 2 : 1
+  }
+  return [tokens[0], ...tokens.slice(index)]
+}
+
+/** Classifiers that a command starting another interpreter is handed to. */
+const SHELLS: ShellClassifiers = {
+  posix: isDestructiveCommand,
+  powershell: command => classifyPowerShell(command, SHELLS),
+  windowsProgram: classifyWindowsProgram,
+}
+
+/**
+ * Classify the text of a PowerShell tool. The POSIX reading is the floor: text that it refuses is refused, and the
+ * PowerShell policy can only add to that. The reason then holds both and quotes the command, because a client
+ * remembers an approval by it.
+ */
+function classifyPowerShellTool(command: string): DestructiveClassification {
+  const posix = isDestructiveCommand(command)
+  const verdict = SHELLS.powershell(command)
+  if (!posix.destructive || posix.unrecognized === true) return verdict
+  const reason = strictest([verdict, posix]).reason as string
+  const text = command.trim()
+  return { destructive: true, reason: reason.endsWith(text) ? reason : `${reason}: ${text}` }
+}
+
+/**
+ * Classify the command of a shell-executing tool in the language that tool runs.
+ * @param shell - registry name of the tool, which names its language: `bash` or `pwsh`.
+ * @param command - the raw command text.
+ * @returns the classification; a language without a classifier always needs approval.
+ */
+export function classifyShellCommand(shell: string, command: string): DestructiveClassification {
+  if (shell === 'bash') return isDestructiveCommand(command)
+  if (shell === 'pwsh') return classifyPowerShellTool(command)
+  return { destructive: true, reason: `commands for ${shell} cannot be checked before they run` }
 }

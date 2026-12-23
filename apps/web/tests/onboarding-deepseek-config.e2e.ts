@@ -16,7 +16,7 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { openSettings, EN_BROWSER_LOCALE, saveFailureShot } from './support.ts'
+import { credentialOnboardingStarted, openSettings, EN_BROWSER_LOCALE, saveFailureShot } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('./expected/onboarding-deepseek-config', import.meta.url))
 const ONBOARDING_EXPECTED = join(SNAPSHOT_DIR, 'onboarding.expected.md')
@@ -220,8 +220,8 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     expect(await settings.getByRole('button', { name: 'Model options 1' }).getAttribute('aria-expanded')).toBe('true')
     await model.getByLabel('Context window 1').fill('131072')
     await model.getByLabel('Max output tokens 1').fill('64K')
-    expect(await settings.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).isChecked()).toBe(false)
-    await settings.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).check()
+    // An added DeepSeek row starts with image input selected.
+    expect(await settings.getByRole('group', { name: 'Input types 1' }).getByRole('checkbox', { name: 'Image' }).isChecked()).toBe(true)
 
     await expect.poll(
       () => settings.getByLabel('API key', { exact: true }).getAttribute('placeholder'),

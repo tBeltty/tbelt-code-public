@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import WebRuntime from '@deepseek-ai/dsh-web'
-import { BRAVE_PROVIDER_ID, BraveSearchProvider } from '@deepseek-ai/dsh-web-search-brave'
 import * as bravePlugin from '@deepseek-ai/dsh-web-search-brave'
-import { mapBraveResponse, mapBraveResult, plainText } from '../src/provider.ts'
+import { BRAVE_PROVIDER_ID, BraveSearchProvider, mapBraveResponse, mapBraveResult, plainText } from '../src/provider.ts'
 
 const options = { apiKey: 'brave-key', baseURL: 'https://api.brave.test' }
 

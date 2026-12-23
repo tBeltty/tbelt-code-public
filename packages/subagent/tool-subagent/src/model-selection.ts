@@ -203,9 +203,10 @@ export function presetRouteOptions(configured: AgentOptions | undefined, route: 
 export function assertDeclaredRouteAllowed(policy: ModelSelectionPolicy | undefined, route: PresetAgentRoute): void {
   if (policy === undefined) return
   if (policy.routes.some(allowed => allowed.provider === route.provider && allowed.model === route.model)) return
-  throw new Error(
+  throw new SubagentError(
     `agent preset route "${route.provider}/${route.model}" is not allowed for this Session; `
     + 'add it to the subagent model routes in settings',
+    'MODEL_ROUTE_NOT_ALLOWED',
   )
 }
 

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runPermissions } from '../../src/config/permissions.ts'
-import type { RemotePort } from '../../src/ports.ts'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 const options = [
   { value: 'default', name: 'Default', description: 'Ask first' },
@@ -14,7 +13,7 @@ function rig(settings: object[] = [{ ns: 'permission', schema: {}, value: {}, se
   n.permissionPresets.catalog.mockResolvedValue({ ok: true, value: { options, defaultOptions: options.slice(0, 2), defaultPreset: 'default' } })
   n.settings.describe.mockResolvedValue({ ok: true, value: { writable: true, namespaces: settings as never } })
   const command = vi.fn((_line: string) => Promise.resolve({ ok: true as const, value: { matched: true } }))
-  return { n, command, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, command, remote: remoteOver(n) }
 }
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 

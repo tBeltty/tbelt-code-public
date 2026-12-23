@@ -93,14 +93,17 @@ describe('client tree', () => {
     vi.useFakeTimers()
     const booting = bootClientTree(transport, sources([])).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(30_001)
-    expect(await booting).toMatchObject({ message: expect.stringContaining('no connection to the Host within 30 seconds') })
+    expect(await booting).toMatchObject({ code: 'TERMINAL_CLIENT_CONNECTION_TIMEOUT', message: expect.stringContaining('no connection to the Host within 30 seconds') as string })
     expect(globals.__DSH_TRANSPORT__).toBe('previous-transport')
   })
 
   it('names the bundle that was not built', async () => {
     const real = await installedSources()
     expect(real.roster).toBe(CLIENT_ROSTER)
-    expect(() => real.bundleFile('@deepseek-ai/dsh-not-a-package')).toThrow(/cannot find the built client bundle of @deepseek-ai\/dsh-not-a-package/u)
+    expect(() => real.bundleFile('@deepseek-ai/dsh-not-a-package')).toThrow(expect.objectContaining({
+      code: 'TERMINAL_CLIENT_BUNDLE_NOT_FOUND',
+      message: expect.stringContaining('cannot find the built client bundle of @deepseek-ai/dsh-not-a-package') as string,
+    }))
   })
 
   it('reports a bundle that fails to load before touching the globals', async () => {

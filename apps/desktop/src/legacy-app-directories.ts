@@ -63,8 +63,8 @@ export function relocateLegacyAppDirectories(
     }
     try {
       rmdirSync(dirname(move.from))
-    } catch {
-      // ENOTEMPTY: another `@deepseek-ai` application still keeps its directory there.
+    } catch (_parentKept) {
+      // Usually ENOTEMPTY: another `@deepseek-ai` application still keeps its directory there. The move itself is complete.
     }
   }
   return completed

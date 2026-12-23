@@ -67,6 +67,9 @@ export function BtwDialog({
     event.preventDefault()
     void ask()
   }
+  const onClear = useCallback(() => { void clear() }, [clear])
+  const onSend = useCallback(() => { void send() }, [send])
+  const onAsk = useCallback(() => { void ask() }, [ask])
 
   return (
     <>
@@ -93,10 +96,10 @@ export function BtwDialog({
         className={css.dialog as string}
         footer={(
           <div className={css.actions}>
-            <Button variant="ghost" disabled={busy || state.turns.length === 0} onClick={() => { void clear() }}>
+            <Button variant="ghost" disabled={busy || state.turns.length === 0} onClick={onClear}>
               {t('action.clear')}
             </Button>
-            <Button variant="outline" disabled={busy || unsent === 0} onClick={() => { void send() }}>
+            <Button variant="outline" disabled={busy || unsent === 0} onClick={onSend}>
               {state.sending ? t('action.sending') : t('action.send')}
             </Button>
           </div>
@@ -141,7 +144,7 @@ export function BtwDialog({
             variant="primary"
             className={css.ask}
             disabled={state.pending !== null || state.sending || state.draft.trim().length === 0}
-            onClick={() => { void ask() }}
+            onClick={onAsk}
           >
             {state.pending === null ? t('action.ask') : t('action.asking')}
           </Button>

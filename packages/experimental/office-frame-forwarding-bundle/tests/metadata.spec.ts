@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
 it('presents the preinstalled Desktop experiment with its document artwork', () => {
-  const locales = Object.fromEntries(['en', 'zh', 'ja', 'es', 'fr', 'de', 'ru', 'pt'].map((locale) => {
+  const locales = Object.fromEntries(['en', 'es', 'el', 'fr'].map((locale) => {
     const metadata: unknown = JSON.parse(readFileSync(new URL(`../locale/${locale}.json`, import.meta.url), 'utf8'))
     return [locale, metadata]
   }))

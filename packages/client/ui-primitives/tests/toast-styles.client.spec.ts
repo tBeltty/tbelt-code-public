@@ -12,21 +12,21 @@ function zIndexes(path: string): number[] {
 }
 
 const DIALOG_LAYERS = [
-  '../src/Modal.module.css',
-  '../src/ImageLightbox.module.css',
+  '../src/client/Modal.module.css',
+  '../src/client/ImageLightbox.module.css',
   '../../ui-settings-general/src/client/SettingsRoot.module.css',
 ]
 
 describe('Toast.module.css stacking', () => {
   it('stacks above every dialog layer', () => {
-    const [toast] = zIndexes('../src/Toast.module.css')
+    const [toast] = zIndexes('../src/client/Toast.module.css')
     for (const layer of DIALOG_LAYERS) {
       expect(toast, layer).toBeGreaterThan(Math.max(...zIndexes(layer)))
     }
   })
 
   it('moves to the top edge while a modal dialog is open', () => {
-    const css = readFileSync(fileURLToPath(new URL('../src/Toast.module.css', import.meta.url)), 'utf8')
-    expect(css).toMatch(/:global\(body\):has\(\[aria-modal='true'\]\) \.toast \{\s*top: 12px;/)
+    const css = readFileSync(fileURLToPath(new URL('../src/client/Toast.module.css', import.meta.url)), 'utf8')
+    expect(css).toMatch(/\.toast\[data-over-dialog\] \{\s*top: 12px;/)
   })
 })

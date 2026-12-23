@@ -30,7 +30,8 @@ The `terminal-client/` group holds the second client of the Remote API: a Node p
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Surface parity manifest
+- [Web Client architecture](../../docs/subsystems/web-client.md) — the Remote API and the Client models of the other client.
+- [Surface parity manifest](../../docs/product/surface-parity-manifest.yml)
 - [Presentation group](../presentation/README.md)
 
 <a id="dev-note"></a>

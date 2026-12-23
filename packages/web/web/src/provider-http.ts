@@ -99,8 +99,9 @@ export async function requestProviderJson(request: ProviderJsonRequest): Promise
     throw refusal(label, response.status, detail)
   }
   try {
-    if (request.parseBody === undefined) return await response.json() as unknown
-    return request.parseBody(await response.text())
+    if (request.parseBody !== undefined) return request.parseBody(await response.text())
+    const body: unknown = await response.json()
+    return body
   } catch (error: unknown) {
     throw transportError(label, 'returned an unprocessable response body', error)
   }

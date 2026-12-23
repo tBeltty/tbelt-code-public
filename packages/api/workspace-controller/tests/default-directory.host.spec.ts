@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { NativeCommandRunner } from '@deepseek-ai/dsh-native-command'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from '../src/default-directory.ts'
 
@@ -21,10 +21,29 @@ describe('system Documents directory', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
-  it.each(['', '\r\n', '/home/a\n'])('rejects an unavailable XDG directory %j', async (stdout) => {
+  it.each(['', '\r\n'])('rejects an empty XDG answer %j', async (stdout) => {
     const run: NativeCommandRunner = async () => ({ stdout, stderr: '' })
     await expect(defaultWorkspaceDirectory(undefined, new AbortController().signal, { platform: 'linux', home: '/home/a', run }))
       .rejects.toThrow('unavailable')
+  })
+
+  it('uses the home directory XDG answers for an account without a Documents directory', async () => {
+    const run: NativeCommandRunner = async () => ({ stdout: '/home/a\n', stderr: '' })
+    await expect(defaultWorkspaceDirectory(undefined, new AbortController().signal, { platform: 'linux', home: '/home/a', run }))
+      .resolves.toBe('/home/a/tbelt-code/default-workspace')
+  })
+
+  it('uses the home directory on a host without xdg-user-dir', async () => {
+    vi.stubEnv('PATH', '/nonexistent')
+    onTestFinished(() => { vi.unstubAllEnvs() })
+    await expect(defaultWorkspaceDirectory(undefined, new AbortController().signal, { platform: 'linux', home: '/home/a' }))
+      .resolves.toBe('/home/a/tbelt-code/default-workspace')
+  })
+
+  it('reports an XDG lookup that fails for another reason', async () => {
+    const run: NativeCommandRunner = async () => { throw Object.assign(new Error('lookup denied'), { code: 'EACCES' }) }
+    await expect(defaultWorkspaceDirectory(undefined, new AbortController().signal, { platform: 'linux', home: '/home/a', run }))
+      .rejects.toThrow('lookup denied')
   })
 
   it('propagates lookup failure and cancellation', async () => {

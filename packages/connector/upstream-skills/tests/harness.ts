@@ -39,7 +39,7 @@ export const KEPT: Readonly<Record<string, string>> = {
  * @returns the archive bytes.
  */
 export function tarball(entries: readonly ArchiveEntry[]): Buffer {
-  const blocks: Buffer[] = []
+  const blocks: Uint8Array[] = []
   for (const entry of entries) {
     const content = Buffer.from(entry.content ?? '')
     const header = new Header({

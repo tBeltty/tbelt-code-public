@@ -160,6 +160,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     this.streams = new RemoteStreamMuxClient(
       path => connection.openWebSocket(path),
       connection.interactions === 'answer',
+      () => connection.generation.getSnapshot(),
     )
     if (connection.interactions === 'answer') {
       this.events = new ClientRemoteEvents(
@@ -763,7 +764,7 @@ function installMethods(
 
 const REMOTE_NAMESPACE_FIELDS = new Set(['ctx', 'empty', 'invokeRemote', 'methods', 'name', 'namespace'])
 
-function remoteServiceKey(namespace: string): string {
+function remoteServiceKey(namespace: string): `remote.${string}` {
   return `remote.${namespace}`
 }
 

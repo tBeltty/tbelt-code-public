@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-`dsh-mcp-client` lets the model use tools and resources from external Model Context Protocol (MCP) servers. Configure one server per entry; its tools use names such as `mcp__github__create_issue`. No server is enabled by default. Shipped profiles already provide [shared resource discovery and reading](../mcp-resources/README.md). An empty caller scope adds no MCP tools or prompt text. Server instructions join the logged system prompt as literal text; MCP prompt templates are unsupported. With `toolLoading: on-demand`, the system prompt lists the tools and each agent loads the ones it needs. Slow or crashed servers can delay startup or fail calls until recovery.
+`dsh-mcp-client` lets the model use tools and resources from external Model Context Protocol (MCP) servers. Configure one server per entry; its tools use names such as `mcp__github__create_issue`. No server is enabled by default. Shipped profiles that run model turns provide [shared resource discovery and reading](../mcp-resources/README.md). An empty caller scope adds no MCP tools or prompt text. Server instructions join the logged system prompt as literal text; MCP prompt templates are unsupported. With `toolLoading: on-demand`, the system prompt lists the tools and each agent loads the ones it needs. Slow or crashed servers can delay startup or fail calls until recovery.
 
 ## Table of Contents
 
@@ -69,7 +69,7 @@ Add one entry per server; nothing else is required. After the harness starts, th
 | `toolLoading` | `eager` | `on-demand` keeps the server's tools out of every tool list until an agent loads them with `mcp__<serverName>__load_tools` |
 | `catalogDescriptionMaxLength` | `160` | Maximum characters of each tool summary in an on-demand server's prompt catalog |
 
-The generated configuration catalog is the exhaustive source for every accepted field.
+The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-mcp-client) is the exhaustive source for every accepted field.
 
 After startup, the server's tools appear as `mcp__<serverName>__<tool>` — try a prompt that uses one. If the initial connection fails, the harness still starts but no tools from that server appear, and an error is logged. Setting `failOnStartupError: true` rejects plugin activation; [app-boot's startup policy](../../boot/app-boot/README.md) still permits an optional MCP entry to fail without aborting the harness.
 
@@ -193,11 +193,11 @@ The child environment starts from the subprocess seam's `scrubbedParentEnv()` �
 
 Read these pages when the package-level contract is not enough. They move from the shared tool registry to the bridge's design evidence and worked example configurations.
 
-- Tools subsystem reference — the `ToolRuntime` and `ctx.tools.register()` contract that receives the bridged tools.
+- [Tools subsystem reference](../../../docs/subsystems/tools.md) — the `ToolRuntime` and `ctx.tools.register()` contract that receives the bridged tools.
 - historical MCP client plugin Decision Record — the naming invariants, discovery and execution design, alternatives, and consequences.
 - [Canonical tool output contract reference](../../core/tools/README.md) — how MCP results map into the canonical tool-output contract.
-- Third-party memory MCP guide — three memory-server overlays using this package.
-- Generated configuration catalog — every accepted config field and its source declaration.
+- [Third-party memory MCP guide](../../../docs/user/guide/mcp-memory.md) — three memory-server overlays using this package.
+- [Generated configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-mcp-client) — every accepted config field and its source declaration.
 
 -----
 
@@ -267,7 +267,7 @@ Unchanged instructions retain identical prompt text. Changed or withdrawn instru
 
 These limits describe what you cannot do with this plugin and when it needs operational attention. They are current package constraints, not a comparison with other MCP clients or a task backlog.
 
-- **Resources are read on demand** — shipped profiles provide the [shared resource service](../mcp-resources/README.md); resource subscriptions and MCP prompt templates are unsupported.
+- **Resources are read on demand** — shipped profiles that run model turns provide the [shared resource service](../mcp-resources/README.md); resource subscriptions and MCP prompt templates are unsupported.
 - **Whole-attempt startup budgets are opt-in** — `startupTimeoutMs` covers template resolution, negotiation, connect, and the initial tool sync when configured. A notification-driven re-sync's `tools/list` requests use the MCP SDK's 60-second request default and page limit. Plugin unload closes the transport to interrupt pending startup requests before awaiting teardown.
 - **Reconnect handles failed negotiation, transport close, and an expired Streamable HTTP session** — a failed initial connection, a crashed stdio child, or a request the server rejects for its session (HTTP 404, or HTTP 400 whose body mentions the session or an uninitialized server) uses the configured reconnect budget. A tool call whose own request the server rejected did not run and is sent once more on the new connection; it runs in the new session, and its result carries no notice that state the server kept for the old session may be lost. That call fails with `MCP_SERVER_UNAVAILABLE` instead when reconnection is disabled, the next connection attempt fails or takes longer than `toolCallTimeoutMs`, the tool is no longer listed, or the new session is rejected as well. The connection stays open for the reconnect delay after the first rejection, so each parallel call receives its own answer; a request still unanswered when the delay ends fails once with `MCP_CONNECTION_CLOSED` and is not sent again. A rejected resource request fails with `MCP_SERVER_UNAVAILABLE` and is not sent again. A server that reports an expired session with HTTP 200 and a JSON-RPC error is not detected. Other HTTP request failures use the SDK transport's recovery; credential changes replace the connection.
 - **Image is the only durable rich-result bridge** — PNG, JPEG, WebP, and GIF enter Native context after exact capability proof. Audio and embedded-resource payloads remain execution-local with explicit diagnostics, while resource links preserve only their name and URI as text.

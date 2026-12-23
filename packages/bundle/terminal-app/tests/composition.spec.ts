@@ -13,7 +13,7 @@ const byId = (id: string) => entries.find(entry => entry.id === id)
 
 describe('terminal profile', () => {
   it('layers the terminal bundle over the web bundle, which keeps the Host half of the Remote API', () => {
-    expect(PROFILE_TEMPLATES['terminal']!.bundles).toEqual([
+    expect(PROFILE_TEMPLATES['terminal'].bundles).toEqual([
       '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-terminal-app',
     ])
     for (const id of ['connection', 'typert-gateway', 'session-controller']) {
@@ -43,7 +43,7 @@ describe('terminal profile', () => {
   })
 
   it('mounts no analytics or telemetry plugin', () => {
-    const telemetry = entries.filter(entry => /analytics|telemetry/iu.test(`${entry.id ?? ''} ${String(entry.name)}`))
+    const telemetry = entries.filter(entry => /analytics|telemetry/iu.test(`${entry.id ?? ''} ${entry.name}`))
     expect(telemetry.map(entry => entry.id)).toEqual(expect.arrayContaining(['desktop-product-telemetry', 'product-analytics', 'session-telemetry-otel']))
     expect(telemetry.filter(entry => entry.disabled !== true).map(entry => entry.id)).toEqual([])
   })

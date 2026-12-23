@@ -2,11 +2,19 @@ import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { findConcreteTermViolations, readTrackedSource } from './verify-concrete-terms.ts'
+import { findConcreteTermViolations, missingRepositoryAreas, readTrackedSource } from './verify-concrete-terms.ts'
 
 const blockedTerm = 'prove' + 'nance'
 
 describe('concrete terminology policy', () => {
+  it('names each repository area that the tracked files lack', () => {
+    const published = ['packages/a/README.md', 'docs/README.md', 'vendor/README.md']
+    expect(missingRepositoryAreas(published, false)).toEqual([])
+    expect(missingRepositoryAreas(published.slice(1), false)).toEqual(['packages/'])
+    expect(missingRepositoryAreas(published, true)).toEqual(['AGENTS.md', 'docs/decisions/archived/'])
+    expect(missingRepositoryAreas([...published, 'AGENTS.md', 'docs/decisions/archived/a.md'], true)).toEqual([])
+  })
+
   it('rejects case variants in paths, prose, and identifiers', () => {
     expect(findConcreteTermViolations(`docs/${blockedTerm}-notes.md`, [
       'origin metadata',

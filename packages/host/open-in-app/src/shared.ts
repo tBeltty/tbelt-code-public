@@ -3,7 +3,8 @@
  * browser package (`@deepseek-ai/dsh-client-ui-open-in-app`), published as
  * the `./shared` subpath. Browser-safe: constants and types only. Each route
  * carries the absolute pathname the Host registers beside the
- * document-relative form the browser addresses.
+ * document-relative form the browser addresses; see
+ * scripts/verify-client-route-resolution.ts.
  */
 
 /** GET route path serving the probed application ids. */

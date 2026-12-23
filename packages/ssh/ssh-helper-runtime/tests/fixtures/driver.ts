@@ -107,19 +107,32 @@ try {
   assert.deepEqual(result.value, { value: 'bridge', env: [], executable: hello.executable, cwd: root })
   assert(result.output.filter(block => block.type === 'text').map(block => block.text).join('').includes('worker-output'))
   assert.equal(await ctx.fs.readText(await ctx.fs.resolve(`${root}/ptc.txt`)), 'embedded')
-  const locked = await runtime.run(runtime.resolve({
-    program: 'const fs=await import("node:fs"); const {tryLockExclusive}=await import("@deepseek-ai/node-addon-system/flock"); const fd=fs.openSync("native-lock","w"); let lock; try { await tryLockExclusive(fd); lock="locked" } finally { fs.closeSync(fd) } '
-      + complete('lock'),
-    bindings: [], cwd: root, sandboxPolicy: policy, stateOwner,
-  }))
-  assert.equal(locked.error, undefined, JSON.stringify(locked))
-  assert.equal(locked.value, 'locked')
-  checks.push('native-flock')
   if (scoped) {
-    const retained = await runtime.run(runtime.resolve({ program: complete('lock'), bindings: [], cwd: root, sandboxPolicy: policy, stateOwner }))
+    // Scoped REPL imports resolve from the working directory, so its programs cannot name the executable's own packages.
+    const imported = await runtime.run(runtime.resolve({
+      program: 'const fs=await import("node:fs"); fs.mkdirSync("node_modules/workspace-module",{recursive:true}); '
+        + 'fs.writeFileSync("node_modules/workspace-module/package.json",JSON.stringify({type:"module",exports:"./index.js"})); '
+        + 'fs.writeFileSync("node_modules/workspace-module/index.js","export const answer = 42"); '
+        + 'const {answer}=await import("workspace-module"); '
+        + complete('answer'),
+      bindings: [], cwd: root, sandboxPolicy: policy, stateOwner,
+    }))
+    assert.equal(imported.error, undefined, JSON.stringify(imported))
+    assert.equal(imported.value, 42)
+    checks.push('scoped-repl-workspace-import')
+    const retained = await runtime.run(runtime.resolve({ program: complete('answer'), bindings: [], cwd: root, sandboxPolicy: policy, stateOwner }))
     assert.equal(retained.error, undefined, JSON.stringify(retained))
-    assert.equal(retained.value, 'locked')
+    assert.equal(retained.value, 42)
     checks.push('scoped-repl-retention')
+  } else {
+    const locked = await runtime.run(runtime.resolve({
+      program: 'const fs=await import("node:fs"); const {tryLockExclusive}=await import("@deepseek-ai/node-addon-system/flock"); const fd=fs.openSync("native-lock","w"); let lock; try { await tryLockExclusive(fd); lock="locked" } finally { fs.closeSync(fd) } '
+        + complete('lock'),
+      bindings: [], cwd: root, sandboxPolicy: policy, stateOwner,
+    }))
+    assert.equal(locked.error, undefined, JSON.stringify(locked))
+    assert.equal(locked.value, 'locked')
+    checks.push('native-flock')
   }
   await runtime.release(stateOwner)
   const timed = await runtime.run(runtime.resolve({ program: 'while(true){}', bindings: [], cwd: root, sandboxPolicy: policy, timeoutMs: 1500 }))

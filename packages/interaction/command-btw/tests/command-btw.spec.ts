@@ -154,7 +154,7 @@ describe('/btw questions', () => {
 
   it('rejects an empty command with the usage text', async () => {
     const test = await harness([])
-    expect(await run(test, '')).toEqual({ kind: 'error', text: commandBtw.BTW_USAGE })
+    expect(await run(test, '')).toEqual({ kind: 'error', text: 'Usage: /btw <question>, /btw --send, or /btw --reset' })
   })
 
   it('reports a session without a model route', async () => {

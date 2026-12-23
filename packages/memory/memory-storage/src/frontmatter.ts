@@ -15,6 +15,7 @@
  */
 
 import { Document, parseDocument, parse as parseYaml } from 'yaml'
+import { MemoryStorageError } from './errors.ts'
 
 const DELIMITER = '---'
 
@@ -112,11 +113,11 @@ export function renderFrontmatterDocument(fields: Readonly<Record<string, unknow
 export function patchFrontmatterFields(existingRaw: string, fields: Readonly<Record<string, unknown>>): string {
   const block = locateFrontmatterBlock(existingRaw)
   if (block === undefined) {
-    throw new Error('memory-storage: cannot patch frontmatter of a document without a valid frontmatter block')
+    throw new MemoryStorageError('memory-storage: cannot patch frontmatter of a document without a valid frontmatter block', 'MEMORY_FILE_CORRUPT')
   }
   const document = parseDocument(block.frontmatterText)
   if (document.errors.length > 0) {
-    throw new Error(`memory-storage: invalid frontmatter YAML: ${document.errors.map(error => error.message).join('; ')}`)
+    throw new MemoryStorageError(`memory-storage: invalid frontmatter YAML: ${document.errors.map(error => error.message).join('; ')}`, 'MEMORY_FILE_CORRUPT')
   }
   for (const [key, value] of Object.entries(fields)) {
     document.setIn([key], value)

@@ -7,6 +7,7 @@
 
 import { chmod, link, mkdir, rm, rmdir, stat } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
+import { WorktreeServiceError } from './errors.ts'
 
 /** Collects one command's stdout and rejects on a nonzero exit. */
 export type RunCommand = (argv: readonly string[]) => Promise<{ stdout: string }>
@@ -35,23 +36,23 @@ interface DarwinFilesystemInfo {
 export type DarwinFilesystemCache = Map<number, Promise<DarwinFilesystemInfo>>
 
 /** The clone cannot run here: different volumes or a non-APFS disk. The caller falls back to a real copy. */
-export class ApfsCloneUnavailableError extends Error {
+export class ApfsCloneUnavailableError extends WorktreeServiceError {
   /**
    * @param message - why the clone is unavailable.
    */
   constructor(message: string) {
-    super(message)
+    super(message, 'WORKTREE_CLONE_UNAVAILABLE')
     this.name = 'ApfsCloneUnavailableError'
   }
 }
 
 /** The target appeared after the caller's existence check; the copy leaves it untouched. */
-export class LinkedPathTargetExistsError extends Error {
+export class LinkedPathTargetExistsError extends WorktreeServiceError {
   /**
    * @param target - the path that already exists.
    */
   constructor(target: string) {
-    super(`Worktree linked path target already exists: ${target}`)
+    super(`Worktree linked path target already exists: ${target}`, 'WORKTREE_PATH_ALREADY_EXISTS')
     this.name = 'LinkedPathTargetExistsError'
   }
 }
@@ -65,7 +66,7 @@ function isAlreadyExistsError(error: unknown): boolean {
 async function getDarwinFilesystemInfo(path: string, deps: ApfsCloneDeps): Promise<DarwinFilesystemInfo> {
   const { stdout: dfOutput } = await deps.run(['/bin/df', '-P', path])
   const device = dfOutput.trim().split(/\r?\n/)[1]?.trim().split(/\s+/)[0]
-  if (!device) throw new Error(`Could not resolve filesystem device for ${path}`)
+  if (!device) throw new WorktreeServiceError(`Could not resolve filesystem device for ${path}`, 'WORKTREE_COMMAND_FAILED')
   const { stdout: diskutilOutput } = await deps.run(['/usr/sbin/diskutil', 'info', '-plist', device])
   const filesystemNameMatch = /<key>FilesystemName<\/key>\s*<string>([^<]+)<\/string>/u.exec(diskutilOutput)
   return { device, filesystemName: filesystemNameMatch?.[1] ?? '' }

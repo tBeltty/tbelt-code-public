@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { getCopyLocale, setCopyLocale } from '@deepseek-ai/dsh-terminal-views'
 import { loadSavedLanguage, runLanguage, savedLanguage } from '../../src/config/language.ts'
-import type { RemotePort } from '../../src/ports.ts'
-import { fakeNamespaces, scriptedUi } from '../fakes.ts'
+import { fakeNamespaces, remoteOver, scriptedUi } from '../fakes.ts'
 
 afterEach(() => { setCopyLocale('en') })
 
 function rig(namespaces: object[] = [{ ns: 'locale', schema: {}, value: {}, secrets: [], revision: 2 }]) {
   const n = fakeNamespaces()
   n.settings.describe.mockResolvedValue({ ok: true, value: { writable: true, namespaces: namespaces as never } })
-  return { n, remote: { ...n, session: {}, $on: () => () => {} } as unknown as RemotePort }
+  return { n, remote: remoteOver(n) }
 }
 const texts = (log: { kind: string; text: string }[], kind: string) => log.filter(entry => entry.kind === kind).map(entry => entry.text)
 

@@ -37,8 +37,11 @@ The builder requires Node 24, a C/C++ compiler and the development headers from 
 |---|---|---|
 | `node24-linux-x64` | `linux-x64` | glibc 2.28 |
 | `node24-linux-arm64` | `linux-arm64` | glibc 2.28 |
-| `node24-macos-x64` | `macos-x64` | macOS 14 deployment target |
 | `node24-macos-arm64` | `macos-arm64` | macOS 14 deployment target |
+
+<a id="intel-macs"></a>
+
+Intel Macs are not supported. The Node 24.24.0 binary for macOS x64 has no room in its Mach-O header for the packaged application, and macOS refuses to start the result ([nodejs/node#68460](https://github.com/nodejs/node/issues/68460), [nodejs/postject#111](https://github.com/nodejs/postject/issues/111)). Node 24.23.0 has the room but lacks the December 2026 security fixes, so the build does not use it. Restore the target when a Node 24 release fixes the header and the [artifact verifier](../../../scripts/verify-ssh-helper-artifact.ts) passes on an Intel Mac.
 
 Outputs live under `dist-exe/ssh-helper/`. Each `dsh-ssh-helper-<version>-<platform>-<arch>.tar.gz` has a companion `.sha256` file. The archive contains `dsh-ssh-helper`, `native/system/`, licenses and `manifest.json`; macOS also includes `dsh-ssh-helper-spawn-helper`. The manifest records the source commit, whether the source tree was dirty, embedded Node version, protocol and every payload file’s digest and permissions.
 
@@ -50,7 +53,7 @@ The [artifact verifier](../../../scripts/verify-ssh-helper-artifact.ts) accepts 
 
 The [OpenSSH verifier](../../../scripts/verify-ssh-helper-ssh.ts) accepts a Linux `--archive`. It creates a temporary glibc 2.28 SSH server with no Node installation, mounts only the release and a disposable public key, and exercises the production connection. Its portability lane makes no kernel-confinement claim; the native host lane owns that check. Test identities, host keys, ports and workspaces are private to the run.
 
-Ordinary PR and master CI run source and build-script checks without building SSH executables. For changes to helper startup, native dependencies or packaging, manually run the native workflow before merging; it accepts selected targets and defaults to all four. `CI master` also exposes the manual `ssh-helper` suite. Release (SSH helper) defaults to `publish=false`: it builds all four targets from the selected ref and validates complete same-commit evidence from clean builds. With `publish=true`, it requires the matching `dsh-v<version>` tag and attaches the tested archives and `SHA256SUMS` to that GitHub release; a missing release is created as a draft. Native validation remains mandatory before publication. Deployment-target inspection alone does not establish execution on the oldest macOS version.
+Ordinary PR and master CI run source and build-script checks without building SSH executables. For changes to helper startup, native dependencies or packaging, manually run the native workflow before merging; it accepts selected targets and defaults to every supported one. `CI master` also exposes the manual `ssh-helper` suite. Release (SSH helper) defaults to `publish=false`: it builds every supported target from the selected ref and validates complete same-commit evidence from clean builds. With `publish=true`, it requires the matching `dsh-v<version>` tag and attaches the tested archives and `SHA256SUMS` to that GitHub release; a missing release is created as a draft. Native validation remains mandatory before publication. Deployment-target inspection alone does not establish execution on the oldest macOS version.
 
 -----
 
@@ -73,7 +76,7 @@ The operating system must execute the Landlock and PTY launchers from real files
 
 - [SSH connection](../ssh/README.md) — authentication, invocation and lifecycle.
 - [PTC Node runtime](../../ptc-runtime/ptc-runtime-node/README.md) — explicit worker launch and execution limits.
-- SSH subsystem — remote execution coordinates.
+- [SSH subsystem](../../../docs/subsystems/ssh.md) — remote execution coordinates.
 
 -----
 

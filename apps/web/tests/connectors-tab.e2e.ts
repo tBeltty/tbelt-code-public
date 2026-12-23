@@ -1,8 +1,9 @@
 /**
- * The Connectors tab lists the official connectors, opens and switches an installed one, and installs a missing one in
- * the page's dialog.
+ * The Connectors section inside the Installed workspace lists official connectors before Experimental plugins,
+ * deduplicates installed connectors from the Installed group, switches an installed one, shows a missing one with its
+ * packed feature preview, and installs it at the running DSH version.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +16,150 @@ const BUNDLE = '@deepseek-ai/dsh-client-ui-connectors'
 const NOTION = '@deepseek-ai/dsh-notion'
 const LINEAR = '@deepseek-ai/dsh-linear'
 const EXPECTED = fileURLToPath(new URL('./expected/connectors-tab/connectors-tab.expected.md', import.meta.url))
+const EXPECTED_PAGE = fileURLToPath(new URL('./expected/connectors-tab/connector-page.expected.md', import.meta.url))
+
+it('keeps connector labels usable during a cold icon request and omits skeletons on cached panel return', async () => {
+  const scaffold = await launchWebScaffold({
+    profile: { packages: [], bundles: [BUNDLE] },
+    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
+  })
+  try {
+    const browser = await chromium.launch()
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: EN_BROWSER_LOCALE, reducedMotion: 'reduce' })
+      const release = Promise.withResolvers<undefined>()
+      try {
+        const page = await context.newPage()
+        const assets = await readdir(new URL('../../../packages/experimental/client-ui-connectors/lib/assets/', import.meta.url))
+        const notionAssets = assets.filter(name => /^notion-[a-f\d]{12}\.svg$/.test(name))
+        expect(notionAssets).toHaveLength(1)
+        const iconUrl = new URL(`plugins/${BUNDLE}/assets/${notionAssets[0]}`, `${scaffold.baseUrl}/`).href
+        const fetched = Promise.withResolvers<{ status: number; contentType: string | undefined }>()
+        let requests = 0
+        page.on('request', (request) => { if (request.url() === iconUrl) requests++ })
+        await context.route(iconUrl, async (route) => {
+          try {
+            const response = await route.fetch()
+            fetched.resolve({ status: response.status(), contentType: response.headers()['content-type'] })
+            await release.promise
+            await route.fulfill({ response })
+          } catch (error) {
+            fetched.reject(error)
+            throw error
+          }
+        }, { times: 1 })
+        await page.goto(scaffold.authenticatedUrl)
+        await connectFreshWorkspace(page, scaffold.workspaceCwd)
+        const navigation = page.getByRole('navigation', { name: 'Global panels' })
+        const plugins = navigation.getByRole('button', { name: 'Plugins', exact: true })
+        await plugins.click()
+        const response = await fetched.promise
+        expect(response.status).toBe(200)
+        expect(response.contentType).toContain('image/svg+xml')
+        const panel = page.locator('[data-plugin-panel]')
+        const section = panel.locator('[data-mine-group="connectors"]')
+        const notion = section.locator(`[data-plugin-package="${NOTION}"]`)
+        const button = notion.getByRole('button', { name: 'Notion', exact: true })
+        const skeleton = notion.locator('span[data-plugin-icon-skeleton]')
+        await skeleton.waitFor({ state: 'visible' })
+        expect(await button.isVisible()).toBe(true)
+        expect(await button.isEnabled()).toBe(true)
+        expect(await skeleton.evaluate((element) => {
+          const rect = element.getBoundingClientRect()
+          return { width: rect.width, height: rect.height }
+        })).toEqual({ width: 22, height: 22 })
+        expect(await notion.locator('img').evaluate((image: HTMLImageElement) => ({ complete: image.complete, width: image.naturalWidth })))
+          .toEqual({ complete: false, width: 0 })
+        const otherIcons = section.locator(`[data-plugin-package]:not([data-plugin-package="${NOTION}"]) img`)
+        await expect.poll(() => otherIcons.evaluateAll(images => images.length > 0 && images.every(image =>
+          image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+        ))).toBe(true)
+        expect(await section.locator(`[data-plugin-package]:not([data-plugin-package="${NOTION}"]) [data-plugin-icon-skeleton]`).count()).toBe(0)
+        await button.click()
+        await panel.locator('[data-connector-detail="notion"]').waitFor()
+        expect(await skeleton.isVisible()).toBe(true)
+        release.resolve(undefined)
+        await expect.poll(() => notion.locator('img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true)
+        await skeleton.waitFor({ state: 'detached' })
+        await context.unrouteAll({ behavior: 'wait' })
+        const coldRequests = requests
+        expect(coldRequests).toBe(1)
+        const originalImage = await notion.locator('img').elementHandle()
+        await navigation.getByRole('button', { name: 'Automation task', exact: true }).click()
+        await panel.waitFor({ state: 'detached' })
+        expect(await originalImage?.evaluate((image: HTMLImageElement) => image.isConnected)).toBe(false)
+        // A cached ref may remove a committed skeleton before paint; count only visible animation-frame samples.
+        const observation = await page.evaluateHandle((packageName) => {
+          const state = { skeletons: 0, cachedImages: 0 }
+          const frames = new Set<number>()
+          const rowSelector = `[data-mine-group="connectors"] [data-plugin-package="${packageName}"]`
+          const observer = new MutationObserver((records) => {
+            for (const record of records) for (const node of record.addedNodes) {
+              if (!(node instanceof Element)) continue
+              for (const image of [node, ...node.querySelectorAll('img')]) {
+                if (image instanceof HTMLImageElement && image.closest(rowSelector) !== null
+                  && image.complete && image.naturalWidth > 0) state.cachedImages++
+              }
+            }
+            const frame = requestAnimationFrame(() => {
+              frames.delete(frame)
+              for (const skeleton of document.querySelectorAll(`${rowSelector} [data-plugin-icon-skeleton]`)) {
+                const style = getComputedStyle(skeleton)
+                const rect = skeleton.getBoundingClientRect()
+                if (skeleton.isConnected && style.display !== 'none' && style.visibility !== 'hidden'
+                  && Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0) state.skeletons++
+              }
+            })
+            frames.add(frame)
+          })
+          observer.observe(document.documentElement, { childList: true, subtree: true })
+          return { state, observer, frames }
+        }, NOTION)
+        try {
+          await plugins.click()
+          await button.waitFor({ state: 'visible' })
+          const warmImage = await notion.locator('img').evaluate((image: HTMLImageElement) => ({ complete: image.complete, width: image.naturalWidth }))
+          const observed = await observation.evaluate(async ({ state }) => {
+            await new Promise<void>((resolve) => { requestAnimationFrame(() => { resolve() }) })
+            return state
+          })
+          const transfers = await page.evaluate(url => performance.getEntriesByName(url)
+            .filter(entry => entry instanceof PerformanceResourceTiming)
+            .map(entry => ({ transferSize: entry.transferSize, encodedBodySize: entry.encodedBodySize })), iconUrl)
+          const evidence = { coldRequests, warmRequests: requests - coldRequests, warmImage, observed, transfers }
+          expect(evidence, 'same-document image cache must avoid another request').toMatchObject({ warmRequests: 0, warmImage: { complete: true } })
+          expect(warmImage.width).toBeGreaterThan(0)
+          expect(observed.cachedImages, JSON.stringify(evidence)).toBeGreaterThan(0)
+          expect(observed.skeletons, JSON.stringify(evidence)).toBe(0)
+          expect(await skeleton.count()).toBe(0)
+          await compareOrRefreshGolden(
+            fileURLToPath(new URL('./expected/connectors-tab/icon-loading.expected.md', import.meta.url)),
+            [
+              '# Connector icon loading', '',
+              `Cold image requests: ${coldRequests}`,
+              `Warm image requests: ${evidence.warmRequests}`,
+              `Warm image complete: ${warmImage.complete}`,
+              `Warm image has pixels: ${warmImage.width > 0}`,
+              `Cached image observed on insertion: ${observed.cachedImages > 0}`,
+              `Warm visible skeleton frames: ${observed.skeletons}`,
+            ].join('\n'),
+            webSnapshotMode(),
+          )
+        } finally {
+          await observation.evaluate(({ observer, frames }) => {
+            observer.disconnect()
+            for (const frame of frames) cancelAnimationFrame(frame)
+            frames.clear()
+          })
+          await observation.dispose()
+        }
+      } finally {
+        release.resolve(undefined)
+        try { await context.unrouteAll({ behavior: 'wait' }) } finally { await context.close() }
+      }
+    } finally { await browser.close() }
+  } finally { await scaffold.close() }
+})
 
 /**
  * A stand-in connector bundle: its patch inserts its own row, an empty plugin. The workspace's connector package of the
@@ -26,7 +171,7 @@ const connectorFiles = (name: string, id: string, version: string) => ({
   'index.js': 'export function apply() {}\n',
 })
 
-it('lists the official connectors, opens and switches an installed one, and installs a missing one at the running tBelt Code version', async () => {
+it('lists official connectors in the Installed workspace section, switches an installed one, previews a missing one, and installs it at the running DSH version', async () => {
   const root = await mkdtemp(join(tmpdir(), 'connectors-tab-web-'))
   const owned: { scaffold?: WebScaffold; browser?: Browser } = {}
   onTestFinished(async () => {
@@ -63,48 +208,74 @@ it('lists the official connectors, opens and switches an installed one, and inst
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
   const panel = page.locator('[data-plugin-panel]')
-  const tab = panel.getByRole('tab', { name: 'Connectors', exact: true })
-  await tab.waitFor()
-  // An installed connector keeps its card on Installed.
-  await panel.locator(`[data-plugin-package="${NOTION}"]`).waitFor()
+  const connectorsSection = panel.locator('[data-mine-group="connectors"]')
+  await connectorsSection.waitFor()
+  // Connectors no longer registers a separate tab; it sits inside Installed before Experimental plugins.
+  expect(await panel.getByRole('tab', { name: 'Connectors', exact: true }).count()).toBe(0)
+  const groupIds = await panel.locator('[data-mine-group]').evaluateAll(elements =>
+    elements.map(element => element.getAttribute('data-mine-group')),
+  )
+  expect(groupIds.indexOf('connectors')).toBeGreaterThan(-1)
+  expect(groupIds.indexOf('connectors')).toBeLessThan(groupIds.indexOf('experimental'))
+  // Installed official connectors live in the Connectors section rather than duplicating in the Installed group.
+  expect(await panel.locator(`[data-mine-group="installed"] [data-plugin-package="${NOTION}"]`).count()).toBe(0)
 
-  await tab.click()
-  const notion = panel.locator('[data-connector="notion"]')
-  await notion.getByRole('button', { name: 'Open Notion', exact: true }).waitFor()
-  const notionSwitch = (checked: boolean) => notion.getByRole('switch', { name: 'Notion', exact: true, checked })
+  const notion = connectorsSection.locator(`[data-plugin-package="${NOTION}"]`)
+  await notion.waitFor()
+  await notion.hover()
+  const notionSwitch = (checked: boolean) => notion.getByRole('switch', { checked })
   await notionSwitch(true).waitFor()
-  await compareOrRefreshGolden(EXPECTED, await captureStableAria(page, '[data-connectors]', scaffold.workspaceCwd), webSnapshotMode())
-  // The switch changes the bundle and leaves the tab open; the row shows the state the Host answers after each change.
   await notionSwitch(true).click()
   await notionSwitch(false).waitFor()
   await notionSwitch(false).click()
   await notionSwitch(true).waitFor()
-  expect(await panel.locator(`[data-plugin-detail="${NOTION}"]`).count()).toBe(0)
-  // The row opens the page as an Installed card does: a click on its description reaches the name button.
-  const description = (await notion.getByText('Use Notion pages, databases, and other authorized content in conversations.').boundingBox())!
-  const rowBox = (await notion.boundingBox())!
-  const position = { x: description.x - rowBox.x + description.width / 2, y: description.y - rowBox.y + description.height / 2 }
-  await notion.click({ position })
+  // Selecting an installed connector opens its standard bundle detail page.
+  await notion.getByRole('button', { name: 'Notion', exact: true }).click()
   await panel.locator(`[data-plugin-detail="${NOTION}"]`).waitFor()
-  await panel.getByRole('button', { name: 'Back to plugins', exact: true }).click()
-  await notion.waitFor()
+  await panel.locator('[data-package-info]').waitFor()
 
-  // Install hands the page's dialog the connector at the running tBelt Code version; the dialog names it by the tab's title.
-  const linearRow = panel.locator('[data-connector="linear"]')
-  await linearRow.getByRole('button', { name: 'Install Linear', exact: true }).click()
+  // Selecting an uninstalled official connector shows its lightweight detail with its packed 16:9 feature preview and Install button.
+  await connectorsSection.getByRole('button', { name: 'Linear', exact: true }).click()
+  const linearDetail = panel.locator('[data-connector-detail="linear"]')
+  await linearDetail.waitFor()
+  expect(await linearDetail.locator('[data-plugin-versions]').count()).toBe(0)
+  const preview = linearDetail.getByRole('img', { name: 'Preview of Linear', exact: true })
+  await expect.poll(() => preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([640, 360])
+  await compareOrRefreshGolden(EXPECTED, await captureStableAria(page, '[data-mine-group="connectors"]', scaffold.workspaceCwd), webSnapshotMode())
+  await compareOrRefreshGolden(EXPECTED_PAGE, await captureStableAria(page, '[data-connector-detail="linear"]', scaffold.workspaceCwd), webSnapshotMode())
+
+  for (const width of [1920, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    if (!await linearDetail.isVisible()) await connectorsSection.getByRole('button', { name: 'Linear', exact: true }).click()
+    const geometry = await linearDetail.evaluate((element) => {
+      const detail = element.getBoundingClientRect()
+      const pane = element.closest('[class*="detailPane"]')!.getBoundingClientRect()
+      return { width: detail.width, paneWidth: pane.width, center: (detail.left + detail.right - pane.left - pane.right) / 2 }
+    })
+    expect(geometry.width).toBe(Math.min(960, geometry.paneWidth - (width === 390 ? 40 : 80)))
+    expect(Math.abs(geometry.center)).toBeLessThanOrEqual(0.5)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+  }
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await panel.evaluate((element) => { element.style.setProperty('--plugin-page-content-max', '840px') })
+  expect(await linearDetail.evaluate(element => element.getBoundingClientRect().width)).toBe(840)
+  await panel.evaluate((element) => { element.style.removeProperty('--plugin-page-content-max') })
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await linearDetail.getByRole('button', { name: 'Install Linear', exact: true }).click()
   const dialog = page.getByRole('dialog')
   const enableNow = dialog.getByRole('button', { name: 'Enable now', exact: true })
   await enableNow.waitFor({ timeout: 20_000 })
   await dialog.getByText('Linear', { exact: true }).waitFor()
   expect(JSON.parse(await readFile(join(profile, '.added'), 'utf8'))).toContain(`${LINEAR}@${version}`)
   await enableNow.click()
-  await linearRow.getByRole('button', { name: 'Open Linear', exact: true }).waitFor()
-  await linearRow.getByRole('switch', { name: 'Linear', exact: true, checked: true }).waitFor()
+  await panel.locator(`[data-plugin-detail="${LINEAR}"]`).waitFor()
 
-  // Switching the bundle off removes only the tab: the connectors stay installed and listed.
-  await panel.getByRole('tab', { name: 'Installed', exact: true }).click()
-  await panel.locator(`[data-plugin-package="${BUNDLE}"]`).getByRole('switch').click()
-  await tab.waitFor({ state: 'detached' })
-  expect(await panel.locator(`[data-plugin-package="${NOTION}"]`).count()).toBe(1)
-  expect(await panel.locator(`[data-plugin-package="${LINEAR}"]`).count()).toBe(1)
+  // Switching the Connectors bundle off removes only the section: the connectors stay installed in the Installed group.
+  const connectorBundle = panel.locator(`[data-plugin-package="${BUNDLE}"]`)
+  await connectorBundle.hover()
+  await connectorBundle.getByRole('switch').click()
+  await connectorsSection.waitFor({ state: 'detached' })
+  expect(await panel.locator(`[data-mine-group="installed"] [data-plugin-package="${NOTION}"]`).count()).toBe(1)
+  expect(await panel.locator(`[data-mine-group="installed"] [data-plugin-package="${LINEAR}"]`).count()).toBe(1)
 })

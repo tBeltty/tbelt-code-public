@@ -2,10 +2,13 @@
 import { chmod, copyFile, cp, lstat, mkdir, readFile, readlink, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { ApfsCloneUnavailableError, LinkedPathTargetExistsError, cloneWorktreePathWithApfs } from '../src/apfs-clone.ts'
 import type { ApfsCloneDeps, RunCommand } from '../src/apfs-clone.ts'
 import { materializePaths, removeSharedLinks, symlinkTypeCandidates } from '../src/linked-paths.ts'
 import type { MaterializeOptions } from '../src/linked-paths.ts'
+import { runCollected } from '../src/run-command.ts'
 import { put, scratchDir } from './support.ts'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -193,6 +196,30 @@ describe('materializePaths in copy mode', () => {
     expect(run).toHaveBeenCalled()
     expect(await readFile(join(worktree, 'f'), 'utf8')).toBe('f')
   })
+
+  it('warns with the failure of a helper command and no error class name', async () => {
+    const { primary, worktree } = await pair()
+    await put(join(primary, 'f'), 'f')
+    const ctx = new Context()
+    cleanups.push(() => ctx.fiber.dispose())
+    await ctx.plugin(LocalSubprocessRuntime)
+    const argv = [process.execPath, '-e', "console.error('df denied'); process.exit(4)"]
+    const run: RunCommand = () => runCollected(ctx.subprocess, argv, new AbortController().signal)
+    const warnings: string[] = []
+    await materializePaths(primary, worktree, ['f'], 'copy', options({ platform: 'darwin', apfsCloneDeps: { run, randomUUID: () => 'u', deviceOf } }, warnings))
+    expect(warnings).toEqual([`APFS clone-copy unavailable for "${join(worktree, 'f')}": ${argv.join(' ')} exited 4: df denied`])
+    expect(await readFile(join(worktree, 'f'), 'utf8')).toBe('f')
+  })
+
+  it('warns that a volume has no device and no error class name', async () => {
+    const { primary, worktree } = await pair()
+    await put(join(primary, 'f'), 'f')
+    const run: RunCommand = () => Promise.resolve({ stdout: 'header only\n' })
+    const warnings: string[] = []
+    await materializePaths(primary, worktree, ['f'], 'copy', options({ platform: 'darwin', apfsCloneDeps: { run, randomUUID: () => 'u', deviceOf } }, warnings))
+    expect(warnings).toEqual([`APFS clone-copy unavailable for "${join(worktree, 'f')}": Could not resolve filesystem device for ${join(primary, 'f')}`])
+    expect(await readFile(join(worktree, 'f'), 'utf8')).toBe('f')
+  })
 })
 
 /** A command runner that emulates `df`, `diskutil`, and macOS `cp -c` with portable filesystem calls. */
@@ -243,11 +270,13 @@ describe('cloneWorktreePathWithApfs', () => {
   it('refuses a different or non-APFS volume', async () => {
     const { primary, worktree } = await pair()
     await put(join(primary, 'a'), 'a')
-    await expect(cloneWorktreePathWithApfs(join(primary, 'a'), join(worktree, 'a'), false, fakeMac('HFS+').deps, new Map())).rejects.toBeInstanceOf(ApfsCloneUnavailableError)
+    await expect(cloneWorktreePathWithApfs(join(primary, 'a'), join(worktree, 'a'), false, fakeMac('HFS+').deps, new Map())).rejects.toMatchObject({ name: 'ApfsCloneUnavailableError', code: 'WORKTREE_CLONE_UNAVAILABLE' })
     const mac = fakeMac('APFS').deps
-    const split: ApfsCloneDeps = { ...mac, deviceOf: path => Promise.resolve(path.startsWith(primary) ? 1 : 2), run: argv => (argv[0] === '/bin/df'
-      ? Promise.resolve({ stdout: `h\n${String(argv[2]).startsWith(primary) ? '/dev/disk1' : '/dev/disk2'} 1 1 1 1% /\n` })
-      : mac.run(argv)) }
+    const split: ApfsCloneDeps = { ...mac, deviceOf: path => Promise.resolve(path.startsWith(primary) ? 1 : 2), run: (argv) => {
+      if (argv[0] !== '/bin/df') return mac.run(argv)
+      const device = String(argv[2]).startsWith(primary) ? '/dev/disk1' : '/dev/disk2'
+      return Promise.resolve({ stdout: `h\n${device} 1 1 1 1% /\n` })
+    } }
     await expect(cloneWorktreePathWithApfs(join(primary, 'a'), join(worktree, 'a'), false, split, new Map())).rejects.toBeInstanceOf(ApfsCloneUnavailableError)
   })
 
@@ -258,7 +287,7 @@ describe('cloneWorktreePathWithApfs', () => {
     await mkdir(join(primary, 'd'))
     await mkdir(join(worktree, 'd'))
     const { deps } = fakeMac('APFS')
-    await expect(cloneWorktreePathWithApfs(join(primary, 'f'), join(worktree, 'f'), false, deps, new Map())).rejects.toBeInstanceOf(LinkedPathTargetExistsError)
+    await expect(cloneWorktreePathWithApfs(join(primary, 'f'), join(worktree, 'f'), false, deps, new Map())).rejects.toMatchObject({ name: 'LinkedPathTargetExistsError', code: 'WORKTREE_PATH_ALREADY_EXISTS' })
     await expect(cloneWorktreePathWithApfs(join(primary, 'd'), join(worktree, 'd'), true, deps, new Map())).rejects.toBeInstanceOf(LinkedPathTargetExistsError)
     expect(await readFile(join(worktree, 'f'), 'utf8')).toBe('mine')
   })

@@ -62,15 +62,13 @@ import type { PermissionRule } from './schema.ts'
 import { Config, resolveRuleOrder, validateRuleTable } from './schema.ts'
 import type { PermissionDecisionMatch } from './types.ts'
 
-export * from './schema.ts'
-export * from './engine.ts'
+export { Config } from './schema.ts'
+export type * from './schema.ts'
+export type * from './engine.ts'
 export type { PermissionDecisionMatch } from './types.ts'
 
 export const name = 'permission-rules'
 export const inject = ['tools']
-
-/** Settings namespace carrying the permission rule table. */
-export const PERMISSION_RULES_SETTINGS_NAMESPACE = 'permission-rules'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -110,6 +108,14 @@ function presetOf(ctx: Context, exec: ToolExecution): string | undefined {
   return ctx.get('agentPresets')?.presetForSession(session) ?? undefined
 }
 
+/** Whether the call's session never asks the user, so an `ask` would be rejected without a question. */
+function neverAsks(ctx: Context, exec: ToolExecution): boolean {
+  const approval = ctx.get('approval')
+  const session = exec.agent?.session
+  if (approval === undefined || session === undefined) return false
+  return (approval.overrideOf(session) ?? approval.config.policy) === 'never'
+}
+
 /** Append the `permission/decision` audit event when a call was actually matched (never for an unmatched default allow). */
 function auditDecision(exec: ToolExecution, outcome: PermissionRule['outcome'], matched: PermissionDecisionMatch | { kind: 'none' }): void {
   if (matched.kind === 'none') return
@@ -145,6 +151,7 @@ export function apply(ctx: Context, config: Config): void {
       validateRuleTable(next)
       current = resolveRuleOrder(next)
     } catch (error: unknown) {
+      /* v8 ignore next -- validateRuleTable throws only Error values */
       ctx.logger.warn('permission-rules: ignoring an invalid live rule table: %s', error instanceof Error ? error.message : String(error))
     }
     return current
@@ -207,6 +214,10 @@ export function apply(ctx: Context, config: Config): void {
       auditDecision(exec, decision.outcome, decision.matched)
       return next()
     }
+    if (decision.unrecognized === true && neverAsks(ctx, exec)) {
+      auditDecision(exec, 'allow', decision.matched)
+      return next()
+    }
     if (decision.riskTier === 'reversible') return resolveReversibleAsk(ctx, reversibleGrants, exec, decision)
     auditDecision(exec, decision.outcome, decision.matched)
     return { kind: 'ask', reason: reasonFor(decision, exec.name) }
@@ -232,19 +243,20 @@ async function resolveReversibleAsk(
   exec: ToolExecution,
   decision: PermissionDecision,
 ): Promise<PreToolDecision> {
-  const session = exec.agent?.session
+  const reason = reasonFor(decision, exec.name)
+  const { agent } = exec
+  // Without an agent there is nobody to ask and no session to remember a grant for.
+  if (agent === undefined) return { kind: 'deny', reason }
   const key = reversibleAskCacheKey(exec.name, exec.arguments)
-  if (session !== undefined && cache.has(session.id, key)) {
+  if (cache.has(agent.session.id, key)) {
     auditDecision(exec, 'allow', decision.matched)
     return { kind: 'allow' }
   }
   auditDecision(exec, decision.outcome, decision.matched)
-  const reason = reasonFor(decision, exec.name)
   const approval = ctx.get('approval')
   if (approval === undefined) return { kind: 'deny', reason }
-  if (exec.agent === undefined) return { kind: 'deny', reason }
   const outcome = await approval.request({
-    agent: exec.agent,
+    agent,
     toolName: exec.name,
     callId: exec.callId,
     reason,
@@ -252,11 +264,12 @@ async function resolveReversibleAsk(
   })
   switch (outcome) {
     case 'allowed-once':
-      if (session !== undefined) cache.remember(session.id, key)
+      cache.remember(agent.session.id, key)
       return { kind: 'allow' }
     case 'rejected': return { kind: 'deny', reason: `the user rejected tool "${exec.name}"` }
     case 'cancelled': return { kind: 'deny', reason: `approval for tool "${exec.name}" was cancelled` }
     case 'unavailable': return { kind: 'deny', reason: `tool "${exec.name}" requires approval, but no approval channel is available` }
+    /* v8 ignore next -- closed-union exhaustiveness guard */
     default: return assertNever(outcome, 'ApprovalOutcome')
   }
 }

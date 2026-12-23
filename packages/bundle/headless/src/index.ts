@@ -19,7 +19,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { installModelSelection } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-fs'
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, HarnessError } from '@deepseek-ai/dsh-llm'
 import { APPROVAL_POLICIES, setApprovalPolicy, type ApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { SessionEvent, SessionId, SessionLogOffset, SessionOrigin } from '@deepseek-ai/dsh-session'
@@ -292,7 +292,7 @@ async function resolveAgent(
 async function resumeTarget(ctx: Context, spec: string): Promise<string> {
   const query = ctx.get('sessionQuery')
   if (query === undefined) {
-    throw new Error('headless --resume requires the sessionQuery service; dsh-base provides it')
+    throw new HarnessError('headless --resume requires the sessionQuery service; dsh-base provides it', 'HEADLESS_SERVICE_UNAVAILABLE')
   }
   return resolveResume(spec, (await query.listSessions()).map(record => record.header))
 }
@@ -306,7 +306,7 @@ async function resumeTarget(ctx: Context, spec: string): Promise<string> {
 async function modelSelection(ctx: Context, spec: string): Promise<ModelSelection> {
   const llm = ctx.get('llm')
   if (llm === undefined) {
-    throw new Error('headless --model requires the llm service; dsh-base provides it')
+    throw new HarnessError('headless --model requires the llm service; dsh-base provides it', 'HEADLESS_SERVICE_UNAVAILABLE')
   }
   return resolveModel(spec, llm)
 }
@@ -342,13 +342,13 @@ async function run(ctx: Context, config: Config, io: HeadlessIo): Promise<void> 
     throw new Error('headless-runner: sessionId must not be blank')
   }
   if (config.resume !== undefined && config.resume.trim() === '') {
-    throw new Error('headless-runner: resume must not be blank')
+    throw new HarnessError('headless-runner: resume must not be blank', 'HEADLESS_INVALID_CONFIG')
   }
   if (config.model !== undefined && config.model.trim() === '') {
-    throw new Error('headless-runner: model must not be blank')
+    throw new HarnessError('headless-runner: model must not be blank', 'HEADLESS_INVALID_CONFIG')
   }
   if (config.resume !== undefined && config.sessionId !== undefined) {
-    throw new Error('headless-runner: resume and sessionId name the same Session; set only one')
+    throw new HarnessError('headless-runner: resume and sessionId name the same Session; set only one', 'HEADLESS_INVALID_CONFIG')
   }
 
   const startup = ctx.get('headlessStartup')

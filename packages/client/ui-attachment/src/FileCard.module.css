@@ -35,7 +35,7 @@
   overflow: hidden;
   max-width: 100%;
   margin: 0 0 6px;
-  color: var(--dsw-alias-label-secondary, rgba(0, 0, 0, 0.65));
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
   line-height: 16px;
@@ -47,8 +47,8 @@
   grid-area: insert;
   justify-self: start;
   padding: 2px 8px;
-  border: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
-  border-radius: var(--dsw-radius-md, 6px);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -57,8 +57,10 @@
   cursor: pointer;
 }
 
-.insert:hover {
-  background: var(--dsw-alias-fill-hover, rgba(0, 0, 0, 0.06));
+@media (hover: hover) {
+  .insert:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .failed {

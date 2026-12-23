@@ -94,8 +94,6 @@ const TOOL_OWNED_TITLE_KEYS = {
   cordis_inspect_list: 'tool.title.inspectProviders',
   cordis_inspect_query: 'tool.title.queryRuntime',
   cordis_inspect_self: 'tool.title.inspectPlugins',
-  workflow: 'tool.title.workflow',
-  ralph: 'tool.title.ralph',
   session_event_read: 'tool.title.readEvent',
   session_event_search: 'tool.title.searchEvents',
   session_event_trace: 'tool.title.traceEvent',
@@ -349,9 +347,10 @@ function patchSummary(args: ToolArgs, cwd?: string, home?: string): PatchSummary
   const display = (path: string) => abbreviateHomePath(relativizeToCwd(path, cwd), home)
   const targets = operations.map((operation): ToolRowFileTarget => {
     const moveTo = operation.kind === 'update' ? operation.moveTo : undefined
-    return moveTo === undefined
-      ? { id: operation.lineNumber, label: display(operation.path), filePath: operation.kind === 'delete' ? undefined : operation.path }
-      : { id: operation.lineNumber, from: display(operation.path), label: display(moveTo), filePath: moveTo }
+    if (moveTo !== undefined) {
+      return { id: operation.lineNumber, from: display(operation.path), label: display(moveTo), filePath: moveTo }
+    }
+    return { id: operation.lineNumber, label: display(operation.path), filePath: operation.kind === 'delete' ? undefined : operation.path }
   })
   const summary = targets.map(target => target.from === undefined ? target.label
     : `${target.from}${FILE_TARGET_MOVE}${target.label}`).join(FILE_TARGET_SEPARATOR)
@@ -360,6 +359,18 @@ function patchSummary(args: ToolArgs, cwd?: string, home?: string): PatchSummary
     summary, targets,
     filePath: only?.kind === 'add' || only?.kind === 'update' && only.moveTo === undefined ? only.path : undefined,
   }
+}
+
+/** The raw argument text of a started or settled call; `null` while the call is still being prepared. */
+function recordedArguments(block: ToolCallBlock): string | null {
+  if ('kind' in block) return block.call?.argsRaw ?? ''
+  return block.phase === 'start' ? block.argsRaw : null
+}
+
+function rowState(block: ToolCallBlock, stopped: boolean): ToolRowState {
+  if (!('kind' in block)) return block.phase === 'preparing' ? 'preparing' : 'running'
+  if (block.error?.code === 'interrupted') return 'stopped'
+  return block.isError || stopped ? 'error' : 'ok'
 }
 
 function deriveFilePath(variant: ToolRowVariant, argsRaw: string): string | undefined {
@@ -405,7 +416,7 @@ export function toolRowModel(
   const variant = classifyTool(toolName)
   const titleKey = toolTitleKey(toolName)
   const done = 'kind' in block
-  const argsRaw = done ? block.call?.argsRaw ?? '' : block.phase === 'start' ? block.argsRaw : null
+  const argsRaw = recordedArguments(block)
   // Result metadata marks a settled call that did not finish every requested effect.
   const stopped = done && typeof block.meta === 'object' && block.meta !== null
     && !Array.isArray(block.meta) && (block.meta as Record<string, unknown>).stopped === true
@@ -421,16 +432,15 @@ export function toolRowModel(
     ? patch.targets.map(target => target.filePath === undefined || usableArgumentPath(target.filePath) ? target
       : { ...target, filePath: undefined })
     : undefined
-  const filePath = argumentPath === undefined ? undefined
-    : recordedPath ?? (canUseArgumentPath ? argumentPath : undefined)
-  const state: ToolRowState = !done ? block.phase === 'preparing' ? 'preparing' : 'running'
-    : block.error?.code === 'interrupted' ? 'stopped'
-      : block.isError || stopped ? 'error' : 'ok'
+  const linkedArgumentPath = canUseArgumentPath ? argumentPath : undefined
+  const filePath = argumentPath === undefined ? undefined : recordedPath ?? linkedArgumentPath
+  const state = rowState(block, stopped)
   // The argument view serves every stage; the raw text is the fallback when it carries nothing useful.
   // An incomplete patch keeps an empty summary instead of falling back to the raw patch text.
-  const base = toolName === 'apply_patch' || primary.summary !== '' || argsRaw === null ? primary.summary
-    : argsRaw === '' ? block.callId
-      : abbreviateHomePath(relativizeToCwd(deriveSummary(variant, argsRaw), cwd), home)
+  let base = primary.summary
+  if (toolName !== 'apply_patch' && base === '' && argsRaw !== null) {
+    base = argsRaw === '' ? block.callId : abbreviateHomePath(relativizeToCwd(deriveSummary(variant, argsRaw), cwd), home)
+  }
   const summary = [titleKey === 'tool.title.generic' ? toolName : '', base].filter(Boolean).join(' · ')
   // The empty string is "no text" for both derived result fields: a settled
   // call with blank content has nothing to expand, and a blank first line

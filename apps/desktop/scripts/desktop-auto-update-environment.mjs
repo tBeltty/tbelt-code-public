@@ -44,7 +44,10 @@ export function resolveDesktopAutoUpdateEnvironment(env) {
  * @returns {'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'} Update target directory.
  */
 export function resolveDesktopAutoUpdateTarget(platform, arch) {
-  const os = platform === 'darwin' ? 'mac' : platform === 'win32' ? 'win' : platform
+  /** @type {string} */
+  let os = platform
+  if (platform === 'darwin') os = 'mac'
+  else if (platform === 'win32') os = 'win'
   const target = `${os}-${arch}`
   if (!UPDATE_TARGETS.has(target)) {
     throw new Error(`desktop auto-update: unsupported target ${target}`)
@@ -77,7 +80,8 @@ export function desktopUpdateMetadataFilename(version, platform) {
   if (platform !== 'darwin' && platform !== 'win32' && platform !== 'linux') {
     throw new Error(`desktop auto-update: unsupported metadata platform ${platform}`)
   }
-  return `nightly${platform === 'darwin' ? '-mac' : platform === 'linux' ? '-linux' : ''}.yml`
+  if (platform === 'darwin') return 'nightly-mac.yml'
+  return platform === 'linux' ? 'nightly-linux.yml' : 'nightly.yml'
 }
 
 /**

@@ -13,7 +13,7 @@ import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { CommandDefinitionId } from '@deepseek-ai/dsh-commands'
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands'
-import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
+import { BlockAssembler, createUserMessage, LlmError } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, RequestMessage } from '@deepseek-ai/dsh-llm'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { renderTranscript } from './transcript.ts'
@@ -22,13 +22,12 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { renderTranscript } from './transcript.ts'
 
 export const name = 'command-btw'
 export const inject = ['commands', 'agents', 'llm']
 
 /** Usage text returned for a `/btw` without a question. */
-export const BTW_USAGE = 'Usage: /btw <question>, /btw --send, or /btw --reset'
+const BTW_USAGE = 'Usage: /btw <question>, /btw --send, or /btw --reset'
 
 /** Validated tunables of the side conversation. */
 export interface Config {
@@ -292,7 +291,7 @@ export class BtwService extends TypertRemoteService {
     const assembler = new BlockAssembler()
     for await (const chunk of this.ctx.llm.stream(options)) assembler.push(chunk)
     const { finish } = assembler
-    if (finish.kind === 'error' || finish.kind === 'aborted') throw new Error(finish.failure.message)
+    if (finish.kind === 'error' || finish.kind === 'aborted') throw LlmError.fromFailure(finish.failure)
     const text = assembler.blocks()
       .map(block => block.type === 'text' ? block.text : '')
       .join('')

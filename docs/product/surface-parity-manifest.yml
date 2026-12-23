@@ -1,0 +1,856 @@
+# Surface parity manifest: user capabilities of the GUI and the terminal client.
+#
+# One entry per user capability. Fields:
+#   id        Stable dotted name, `<area>.<capability>`.
+#   what      One-line description of the capability.
+#   domain    Package that owns the behavior.
+#   remote    `@Remote` methods (`namespace.method`) or Host events the GUI calls today.
+#   sdk       `dsh --profile sdk` JSON-RPC method that covers it, or `none`.
+#   acp       `dsh --profile acp` method that covers it, or `none`.
+#   headless  What `dsh --profile headless` offers, or `none`.
+#   presenter `presentation/<name>`: the pure package both surfaces call for the shared display facts; omitted until one exists, and the gate checks it exists.
+#             `presentation/tool-call` covers the tool row model, `presentation/tool-card` the shell, diff, read and search cards, `presentation/approval` approval prompts, `presentation/plan` plan documents and `presentation/settings` provider profiles, model entries and key checks; the web, image, todo and details card models are still in `ui-tool`.
+#   gui       `packages/client/ui-*` package that presents it, or `none`.
+#   terminal  Planned terminal view (`terminal/<name>`), `exempt`, or `pending` (waiting on a decision).
+#   cost      Work to close the terminal side once the Remote methods exist:
+#               S presentation only, M presentation plus client wiring, L new shared presenter or domain work.
+#   implemented  `true` once the terminal client ships the view; the gate then requires `packages/terminal-client/views/src/<name>.ts`.
+#   phase     Phase of the parity plan that closes it.
+#   reason    Required with `exempt` or `pending`.
+#   expires   Required with `exempt`: 2027-01-06, 90 days after this baseline; a later review renews or removes it.
+#
+# Baseline measured on 2026-10-08. Every `exempt` entry is a proposal until a maintainer reviews it.
+
+# --- Conversation ---
+- id: conversation.prompt
+  what: Send a prompt to the agent
+  domain: api/session-controller
+  remote: [session.prompt]
+  sdk: session/prompt
+  acp: session/prompt
+  headless: one task per process
+  gui: ui-chat, ui-conversation
+  terminal: terminal/composer
+  cost: S
+  phase: 2
+  implemented: true
+- id: conversation.stream
+  what: Follow a session live and page through its history
+  domain: api/session-controller
+  remote: [session.follow, session.page]
+  sdk: session.event
+  acp: session/update
+  headless: final text, or events with --json
+  gui: ui-chat
+  terminal: terminal/transcript
+  cost: M
+  phase: 2
+  implemented: true
+- id: conversation.interrupt
+  what: Cancel the running turn
+  domain: api/session-controller
+  remote: [session.cancel]
+  sdk: none
+  acp: session/cancel
+  headless: none
+  gui: ui-chat
+  terminal: terminal/composer
+  cost: S
+  phase: 2
+  implemented: true
+- id: conversation.queue
+  what: Queue, edit, remove and steer pending messages
+  domain: api/session-controller
+  remote: [session.updateQueue]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-conversation
+  terminal: terminal/queue
+  cost: S
+  phase: 3
+  implemented: true
+- id: conversation.images
+  what: Attach images to a prompt and see images in the transcript
+  domain: attachment
+  remote: [session.prompt, session.attachment]
+  sdk: session/prompt
+  acp: session/prompt
+  headless: none
+  gui: ui-attachment
+  terminal: terminal/images
+  cost: M
+  phase: 3
+  implemented: true
+- id: conversation.attachments
+  what: Attach files to a prompt
+  domain: attachment
+  remote: [fileUploads.upload]
+  sdk: session/prompt
+  acp: session/prompt
+  headless: none
+  gui: ui-attachment, ui-file-drag
+  terminal: terminal/attachments
+  cost: M
+  phase: 3
+  implemented: true
+- id: conversation.references
+  what: Reference files and other sessions with @
+  domain: context/session-reference
+  remote: [fileReferences.list, sessionReferenceResolver.candidates]
+  sdk: none
+  acp: session/prompt
+  headless: none
+  gui: ui-reference, ui-input-trigger
+  terminal: terminal/references
+  cost: S
+  phase: 3
+  implemented: true
+- id: conversation.tool-views
+  what: Show tool calls and results by tool kind (commands, diffs, reads, searches, web)
+  domain: client/ui-tool
+  remote: []
+  sdk: session.event
+  acp: session/update
+  headless: tool events with --json
+  presenter: presentation/tool-call, presentation/tool-card
+  gui: ui-tool, ui-primitives
+  terminal: terminal/tool-lines
+  cost: L
+  phase: 1
+  implemented: true
+- id: conversation.trajectory
+  what: Turn-aware event ledger with timing overview
+  domain: client/ui-trajectory
+  remote: [session.follow]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-trajectory
+  terminal: terminal/trajectory
+  cost: M
+  phase: 3
+  implemented: true
+- id: conversation.deliverables
+  what: Changed files and delivery cards at the end of a turn
+  domain: deliverables
+  remote: [session.follow]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-deliverables, ui-file-actions
+  terminal: terminal/deliverables
+  cost: S
+  phase: 3
+  implemented: true
+- id: conversation.workflow-runs
+  what: Workflow runs recorded before the workflow tool was removed, replayed from older Sessions
+  domain: core/session
+  remote: [session.follow]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-tool
+  terminal: terminal/workflow-run
+  cost: M
+  phase: 3
+  implemented: true
+- id: conversation.feedback
+  what: Rate an assistant message and send feedback
+  domain: feedback
+  remote: [messageFeedback.list, messageFeedback.put, messageFeedback.delete, sessionFeedback.record]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-message-feedback
+  terminal: terminal/feedback
+  cost: S
+  phase: 3
+  implemented: true
+- id: conversation.side-question
+  what: Ask a side question while the agent works and send the exchange to the main chat
+  domain: interaction/command-btw
+  remote: [btw.ask, btw.send, btw.reset, btw.get]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-btw
+  terminal: terminal/commands
+  cost: S
+  phase: 3
+  implemented: true
+- id: conversation.subagents
+  what: See, open and continue subagent conversations
+  domain: subagent
+  remote: [subagents.prompt, subagents.interruptByParent]
+  sdk: subagent.started, subagent.finished
+  acp: none
+  headless: none
+  gui: ui-subagent
+  terminal: terminal/subagent
+  cost: M
+  phase: 3
+  implemented: true
+
+# --- Sessions and workspaces ---
+- id: sessions.list-search
+  what: List and search sessions
+  domain: api/session-controller
+  remote: [session.list, session.search]
+  sdk: none
+  acp: session/list
+  headless: none
+  gui: ui-sidebar, ui-session, ui-session-status
+  terminal: terminal/session-picker
+  cost: S
+  phase: 3
+  implemented: true
+- id: sessions.create-resume
+  what: Start a session or resume a stored one
+  domain: api/session-controller
+  remote: [session.create]
+  sdk: initialize
+  acp: session/new, session/resume
+  headless: --session-id adopts a stored session, --resume opens one by id or id prefix
+  gui: ui-session
+  terminal: terminal/session-open
+  cost: S
+  phase: 2
+  implemented: true
+- id: sessions.rename
+  what: Rename a session
+  domain: api/session-controller
+  remote: [session.rename]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-workspace
+  terminal: terminal/session-picker
+  cost: S
+  phase: 3
+  implemented: true
+- id: sessions.fork
+  what: Fork a session at a turn
+  domain: api/session-controller
+  remote: [session.fork]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-chat
+  terminal: terminal/transcript
+  cost: S
+  phase: 3
+  implemented: true
+- id: sessions.organize
+  what: Archive, unarchive and pin sessions
+  domain: api/workspace-controller
+  remote: [workspace.archiveSession, workspace.unarchiveSession, workspace.pinSession, workspace.unpinSession]
+  sdk: none
+  acp: session/close
+  headless: none
+  gui: ui-workspace
+  terminal: terminal/session-picker
+  cost: S
+  phase: 3
+  implemented: true
+- id: sessions.projections
+  what: Read session status, inbox and title projections without activating the agent
+  domain: api/session-controller
+  remote: [session.projections, session.control]
+  sdk: session.status
+  acp: none
+  headless: none
+  gui: ui-session, ui-session-panel
+  terminal: terminal/status
+  cost: S
+  phase: 3
+  implemented: true
+- id: workspace.manage
+  what: Create, rename and delete workspaces
+  domain: api/workspace-controller
+  remote: [workspace.create, workspace.initializeDefault, workspace.rename, workspace.delete, workspace.follow]
+  sdk: none
+  acp: none
+  headless: invoking directory is the workspace
+  gui: ui-workspace
+  terminal: terminal/workspace
+  cost: S
+  phase: 3
+  implemented: true
+- id: workspace.reorder
+  what: Reorder workspaces and the sessions inside them
+  domain: api/workspace-controller
+  remote: [workspace.insertBefore, workspace.insertSessionBefore]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-workspace
+  terminal: exempt
+  reason: Drag ordering only changes the sidebar list, which the terminal does not draw; its session list sorts by recency.
+  expires: 2027-01-06
+  cost: S
+  phase: 3
+- id: workspace.directory-picker
+  what: Choose a workspace directory
+  domain: api/workspace-controller
+  remote: [directoryPicker.pick, directoryPicker.list, directoryPicker.createDirectory]
+  sdk: none
+  acp: session/new
+  headless: invoking directory
+  gui: ui-directory-picker-browse, ui-directory-picker-native
+  terminal: terminal/directory-input
+  cost: S
+  phase: 3
+  implemented: true
+- id: workspace.worktrees
+  what: Create, inspect and remove git worktrees for sessions
+  domain: api/workspace-controller
+  remote: [workspace.createWorktree, workspace.listWorktrees, workspace.inspectWorktree, workspace.removeWorktree]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-workspace
+  terminal: terminal/worktrees
+  cost: S
+  phase: 5
+  implemented: true
+- id: workspace.open-in-app
+  what: Open the workspace or a file in an external application
+  domain: api/session-controller
+  remote: [session.canOpenWorkspacePath, session.openWorkspacePath, session.workspacePathApplications]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-open-in-app, ui-file-actions
+  terminal: terminal/open
+  cost: S
+  phase: 3
+  implemented: true
+- id: workspace.file-tree
+  what: Browse the workspace file tree and watch changes
+  domain: api/workspace-files
+  remote: [workspaceFiles.list, workspaceFiles.stat, workspaceFiles.changes]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-sidebar-files
+  terminal: exempt
+  reason: The host terminal and the shell navigate files; changed files appear through conversation.deliverables.
+  expires: 2027-01-06
+  cost: M
+  phase: 3
+- id: workspace.document-preview
+  what: Preview Markdown, code, images, PDF, Office and HTML files
+  domain: api/workspace-files
+  remote: [workspaceFiles.read, workspaceFiles.readBytes, officeToPdf.render, officeToPdf.generation]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-sidebar-documentpreview
+  terminal: exempt
+  reason: Rendered Office, PDF and HTML previews need a graphics surface; open-in-app covers them.
+  expires: 2027-01-06
+  cost: L
+  phase: 3
+- id: workspace.terminal-tabs
+  what: Interactive shell tabs inside the application
+  domain: api/terminal-controller
+  remote: [terminal.environment, terminal.shells, terminal.list, terminal.create, terminal.follow, terminal.write, terminal.resize, terminal.rename, terminal.close]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-sidebar-terminal
+  terminal: exempt
+  reason: The terminal client already runs inside a terminal.
+  expires: 2027-01-06
+  cost: L
+  phase: 3
+- id: workspace.browser-tab
+  what: Browse sandboxed HTTP pages in a sidebar tab
+  domain: client/ui-sidebar-browser
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-sidebar-browser
+  terminal: exempt
+  reason: A terminal has no embedded page renderer; links open in the system browser.
+  expires: 2027-01-06
+  cost: L
+  phase: 3
+
+# --- Models, permissions and agent controls ---
+- id: model.select
+  what: Choose the model for the session
+  domain: api/session-controller
+  remote: [session.selectModel, session.modelCatalog]
+  sdk: initialize
+  acp: session/set_config_option
+  headless: --model provider/model
+  gui: ui-model-selection
+  terminal: terminal/model
+  cost: S
+  phase: 3
+  implemented: true
+- id: model.default
+  what: Choose the default model for new sessions
+  domain: api/session-controller
+  remote: [session.setDefaultModel, session.initializeDefaultModel]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-settings-models
+  terminal: terminal/model
+  cost: S
+  phase: 4
+  implemented: true
+- id: model.spend-budget
+  what: Show and set spend against a monthly budget
+  domain: guard/spend-budget
+  remote: [spendBudget.summary, spendBudget.month]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-model-selection, ui-settings-models
+  terminal: terminal/budget
+  cost: S
+  phase: 3
+  implemented: true
+- id: permissions.preset
+  what: Choose a permission preset for the session and as default
+  domain: interaction/permission-presets
+  remote: [permissionPresets.catalog, settings.mutate]
+  sdk: none
+  acp: none
+  headless: policy fixed by configuration
+  gui: ui-permission-presets
+  terminal: terminal/permission
+  cost: S
+  phase: 3
+  implemented: true
+- id: approvals.tool
+  what: Approve a tool action once or for the rest of the session, or reject it
+  domain: interaction/user-approval
+  remote: [approval/request]
+  sdk: none
+  acp: session/request_permission
+  headless: none
+  presenter: presentation/approval
+  gui: ui-approval
+  terminal: terminal/approval
+  cost: M
+  phase: 2
+  implemented: true
+- id: questions.ask-user
+  what: Answer the agent's questions and decide on a plan under review
+  domain: interaction/user-questions
+  remote: [user-questions/request]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-user-questions
+  terminal: terminal/question
+  cost: M
+  phase: 3
+  implemented: true
+- id: questions.timed-wait
+  what: Answer a question that has a countdown
+  domain: interaction/user-questions
+  remote: [userQuestions.answer, userQuestions.attachWait]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-user-questions
+  terminal: terminal/question
+  cost: M
+  phase: 3
+  implemented: true
+- id: plan.mode
+  what: Plan mode and plan cards
+  domain: plan/plan-mode
+  remote: [commands.execute, session.follow, session.page]
+  sdk: none
+  acp: none
+  headless: none
+  presenter: presentation/plan
+  gui: ui-plan
+  terminal: terminal/plan
+  cost: M
+  phase: 3
+  implemented: true
+- id: plan.review-comments
+  what: Comment on a selection of a plan before approving it
+  domain: plan/plan-mode
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  presenter: presentation/plan
+  gui: ui-plan
+  terminal: exempt
+  reason: Comments anchor to a text selection in the rendered plan; in the terminal the person answers the plan question with a note.
+  expires: 2027-01-06
+  cost: M
+  phase: 3
+- id: goals.manage
+  what: Show, create, edit, pause, resume, complete and clear a session goal
+  domain: goal/goal
+  remote: [goals.get, goals.create, goals.edit, goals.pause, goals.resume, goals.complete, goals.clear]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-goal
+  terminal: terminal/goal
+  cost: S
+  phase: 3
+  implemented: true
+- id: schedule.tasks
+  what: List, edit, delete and review scheduled follow-ups
+  domain: schedule/schedule
+  remote: [schedule.list, schedule.catalog, schedule.history, schedule.update, schedule.delete]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-schedule
+  terminal: terminal/schedule
+  cost: S
+  phase: 3
+  implemented: true
+- id: jobs.background
+  what: List, follow and kill background jobs
+  domain: api/job-controller
+  remote: [job.list, job.follow, job.kill]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-jobs
+  terminal: terminal/jobs
+  cost: S
+  phase: 3
+  implemented: true
+- id: skills.invoke
+  what: List and invoke user-invocable skills
+  domain: api/session-controller
+  remote: [skills.list]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-skill
+  terminal: terminal/skills
+  cost: S
+  phase: 3
+  implemented: true
+- id: commands.slash
+  what: Run host and client slash commands from one command table
+  domain: interaction/commands
+  remote: [commands.list, commands.execute, commands/change]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-commands, ui-input-trigger
+  terminal: terminal/commands
+  cost: M
+  phase: 3
+  implemented: true
+- id: agents.presets
+  what: List, inspect and select agent presets
+  domain: preset/agent-preset-registry
+  remote: [agentPresets.list, agentPresets.read, agentPresets.select]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-agent-preset
+  terminal: terminal/presets
+  cost: S
+  phase: 4
+  implemented: true
+- id: agents.files
+  what: Create, edit, save and delete the agent files of the authoring folder
+  domain: preset/agent-preset-registry
+  remote: [agentPresets.listFiles, agentPresets.readFile, agentPresets.writeFile, agentPresets.deleteFile]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-agent-preset
+  terminal: terminal/presets
+  cost: M
+  phase: 4
+  implemented: true
+# --- Settings and providers ---
+- id: settings.document
+  what: Read, validate, edit and replace the settings document
+  domain: api/settings-controller
+  remote: [settings.describe, settings.update, settings.replace, settings.mutate, settings.openSettingsDocument]
+  sdk: none
+  acp: none
+  headless: configuration files only
+  gui: ui-settings, ui-settings-general
+  terminal: terminal/settings
+  cost: M
+  phase: 4
+  implemented: true
+- id: settings.providers
+  what: Add, configure and discover models for LLM providers
+  domain: llm/llm
+  remote: [llm.listProviders, llm.listConfigurableProviders, llm.discoverModels]
+  sdk: none
+  acp: none
+  headless: configuration files only
+  presenter: presentation/settings
+  gui: ui-settings-models
+  terminal: terminal/providers
+  cost: M
+  phase: 4
+  implemented: true
+- id: settings.provider-sign-in
+  what: Sign in to a provider through the browser instead of typing an API key
+  domain: api/settings-controller
+  remote: [authorization.flows, authorization.begin, authorization.read, authorization.answer, authorization.cancel]
+  sdk: none
+  acp: none
+  headless: none
+  presenter: presentation/settings
+  gui: ui-settings-models
+  terminal: terminal/providers
+  cost: M
+  phase: 4
+  implemented: true
+- id: settings.credentials
+  what: Store, check and remove provider API keys
+  domain: api/settings-controller
+  remote: [credentials.describe, credentials.set, credentials.unset]
+  sdk: none
+  acp: none
+  headless: environment variables
+  presenter: presentation/settings
+  gui: ui-settings-models, ui-settings-web-search
+  terminal: terminal/credentials
+  cost: M
+  phase: 4
+  implemented: true
+- id: settings.web-search
+  what: Choose the web search provider and check its key
+  domain: web/web
+  remote: [web.searchProviders, web.checkSearchKey]
+  sdk: none
+  acp: none
+  headless: configuration files only
+  presenter: presentation/settings
+  gui: ui-settings-web-search
+  terminal: terminal/settings
+  cost: S
+  phase: 4
+  implemented: true
+- id: settings.agent-tuning
+  what: Agent loop, shell and subagent limits and allowed subagent models
+  domain: api/settings-controller
+  remote: [settings.describe, settings.mutate, session.modelCatalog]
+  sdk: none
+  acp: none
+  headless: configuration files only
+  gui: ui-settings-agent-loop, ui-settings-shell, ui-settings-subagent
+  terminal: terminal/settings
+  cost: S
+  phase: 4
+  implemented: true
+- id: settings.plugins
+  what: Install, enable, remove and inspect plugin bundles and plugin configuration
+  domain: boot/plugin-manager
+  remote: [pluginManager.listPlugins, pluginManager.listBundles, pluginManager.registries, pluginManager.inspect, pluginManager.setPluginEnabled, pluginManager.setBundleEnabled, pluginManager.installBundle, pluginManager.waitForInstall, pluginManager.cancelInstall, pluginManager.removeBundle, pluginInventory.list]
+  sdk: none
+  acp: none
+  headless: dsh plugin for non-desktop profiles
+  gui: ui-plugin-manager, ui-connector-account, ui-entry-customization
+  terminal: terminal/plugins
+  cost: M
+  phase: 4
+  implemented: true
+- id: settings.session-log-upload
+  what: Switch session-log upload with provider requests
+  domain: api/settings-controller
+  remote: [settings.mutate]
+  sdk: none
+  acp: none
+  headless: configuration files only
+  gui: ui-settings-session-log
+  terminal: terminal/settings
+  cost: S
+  phase: 4
+  implemented: true
+- id: product.analytics
+  what: Product analytics switch and reporting
+  domain: client/product-analytics
+  remote: [productAnalytics.enabled, productAnalytics.report]
+  sdk: none
+  acp: none
+  headless: none
+  gui: none
+  terminal: exempt
+  reason: The terminal client sends no telemetry or analytics of any kind and mounts none of the analytics plugins.
+  expires: 2027-01-06
+  cost: S
+  phase: 2
+- id: product.shortcuts
+  what: Browse available commands and key bindings
+  domain: client/shortcuts
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-shortcuts
+  terminal: terminal/help
+  cost: S
+  phase: 2
+  implemented: true
+- id: product.theme
+  what: Theme and content font size
+  domain: client/ui-theme
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-theme
+  terminal: exempt
+  reason: The terminal uses the emulator's colors and font; the client only honors no-color settings.
+  expires: 2027-01-06
+  cost: S
+  phase: 2
+- id: product.language
+  what: Choose the app language, or follow the system language
+  domain: client/locale
+  remote: [settings.describe, settings.mutate]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-settings-general
+  terminal: terminal/language
+  cost: S
+  phase: 4
+  implemented: true
+- id: product.window-chrome
+  what: Window layout, docking, slots, primitives, sidebar shell and branding
+  domain: client
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-layout, ui-dockkit, ui-slots, ui-renderer, ui-primitives, ui-sidebar, ui-sidebar-right, ui-brand-official, ui-context-menu, ui-react, ui-responsive, ui-device-info
+  terminal: exempt
+  reason: Rendering infrastructure of the GUI; it carries no user capability. Branding of the terminal client is covered by phase 6.
+  expires: 2027-01-06
+  cost: L
+  phase: 6
+- id: product.agent-panels
+  what: Agent-authored Cordis panels and inspection queries
+  domain: extensions/cordis-host-runner
+  remote: [dynamicCordisRunner.runHostHalf, dynamicCordisRunner.getClientCode, dynamicCordisRunner.invoke]
+  sdk: none
+  acp: none
+  headless: none
+  gui: none
+  terminal: exempt
+  reason: The client half of a panel is browser code; the host half is reachable through tools.
+  expires: 2027-01-06
+  cost: L
+  phase: 3
+- id: product.speech-to-text
+  what: Transcribe speech into the composer (experimental)
+  domain: experimental/api-speech-to-text
+  remote: [speech.catalog, speech.configure, speech.prepare, speech.cancelPreparation, speech.transcribe]
+  sdk: none
+  acp: none
+  headless: none
+  gui: none
+  terminal: exempt
+  reason: Experimental, and no GUI package consumes it today.
+  expires: 2027-01-06
+  cost: L
+  phase: 3
+- id: host.status
+  what: Tell the window around the terminal whether the agent works, waits or rests
+  domain: terminal-client/runtime
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: none
+  terminal: terminal/host-title
+  cost: S
+  phase: 5
+  implemented: true
+- id: settings.plugin-market
+  what: Search plugin market indexes and install a listed bundle
+  domain: boot/plugin-market
+  remote: [pluginMarket.listIndexes, pluginMarket.setIndexes, pluginMarket.search, pluginMarket.entry]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-plugin-market
+  terminal: exempt
+  reason: The terminal profile has no market browsing view; plugins are installed from the Web Plugins page.
+  expires: 2027-01-06
+  cost: L
+  phase: 4
+- id: conversation.secret-mask
+  what: Hide pasted credentials in sent messages until revealed
+  domain: client/ui-secret-mask
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-secret-mask
+  terminal: exempt
+  reason: The mask is a Web drawing effect with a per-value reveal control; the terminal prints sent text as typed.
+  expires: 2027-01-06
+  cost: S
+  phase: 4
+- id: product.context-menu
+  what: Plugin-contributed actions in right-click menus
+  domain: client/ui-context-menu
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-context-menu
+  terminal: exempt
+  reason: Right-click menus are a pointer interaction of the GUI; the terminal exposes the same actions as commands.
+  expires: 2027-01-06
+  cost: S
+  phase: 4
+- id: agents.team-board
+  what: Inspect the shared agent team task board
+  domain: client/ui-agent-team
+  remote: []
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-agent-team
+  terminal: exempt
+  reason: The task board is a Web conversation header view; the terminal reads team tasks through tools.
+  expires: 2027-01-06
+  cost: M
+  phase: 4
+- id: conversation.action-cards
+  what: Act on a card that an experiment proposes below a completed answer
+  domain: client/ui-action-cards
+  remote: [actionCards.act]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-action-cards, ui-creation-recommendations
+  terminal: pending
+  reason: The cards belong to experiments of the Web app; whether the terminal client offers them waits on a maintainer decision.
+  cost: M
+  phase: 4
+- id: product.plugin-recommendation
+  what: See one recommended plugin below a completed answer and enable it
+  domain: client/ui-plugin-recommendations
+  remote: [pluginRecommendations.describe]
+  sdk: none
+  acp: none
+  headless: none
+  gui: ui-plugin-recommendations
+  terminal: pending
+  reason: The recommendation opens the Plugins page, which the terminal client does not have; a terminal form waits on a maintainer decision.
+  cost: S
+  phase: 4

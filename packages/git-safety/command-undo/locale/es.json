@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Comando para deshacer",
+    "description": "Revierta con /undo los cambios de archivos del último turno."
+  }
+}

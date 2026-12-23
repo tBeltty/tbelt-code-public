@@ -10,9 +10,7 @@ import z from '@deepseek-ai/schemastery'
 import { DDG_DEFAULT_URL, DuckDuckGoSearchProvider } from './ddg.ts'
 import { EXA_FREE_DEFAULT_URL, ExaFreeSearchProvider } from './exa.ts'
 
-export { EXA_FREE_DEFAULT_URL, EXA_FREE_PROVIDER_ID, ExaFreeSearchProvider } from './exa.ts'
 export type { ExaFreeSearchProviderOptions } from './exa.ts'
-export { DDG_DEFAULT_URL, DDG_PROVIDER_ID, DuckDuckGoSearchProvider } from './ddg.ts'
 export type { DuckDuckGoSearchProviderOptions } from './ddg.ts'
 
 /** Cordis plugin name used by loader diagnostics. */

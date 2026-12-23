@@ -9,6 +9,7 @@
   ],
   "references": [
     { "path": "../../core/tools" },
-    { "path": "../memory-storage" }
+    { "path": "../memory-storage" },
+    { "path": "../../util/error" }
   ]
 }

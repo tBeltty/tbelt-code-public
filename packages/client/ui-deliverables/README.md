@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-This package renders the changed-files card a finished turn ends with — the files the turn changed, with the Host's line counts, each opening the turn's review tab on that file — plus cards for explicitly delivered files, an Artifacts page that lists both by Turn, and links matching inline-code references in the closing prose so a mentioned file opens in the right Sidebar. Listed and linked paths come from the recorded summary, successful mutations, and explicit deliveries, never from the prose. Only the shipped Web patch loads this package; removing its cordis.yml entry removes the guidance, cards, and prose links together.
+This package renders the changed-files card a finished turn ends with, listing each file with the Host's line counts and opening the turn's review tab on it. It also renders cards for explicitly delivered files, an Artifacts page that lists both by Turn, and links on matching inline-code references in the closing prose, which open the file in the right Sidebar. Listed and linked paths come from the recorded summary, successful mutations, and explicit deliveries, never from the prose. Only the shipped Web patch loads this package; removing its cordis.yml entry removes the guidance, cards, and prose links together.
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This package renders the changed-files card a finished turn ends with — the fi
 
 Mount this plugin alongside `ui-conversation` and the Host [workspace-changes](../../deliverables/workspace-changes/README.md) plugin; a finished turn then ends with the changed-files card between the closing message's body and its action footer. Without a served summary — a turn that changed no file, the plugin composed out, or a Host restarted since the turn ran — the card is absent and only deliveries and prose links remain; outside a git repository the summary lists file-tool edits only.
 
-Changed-file and delivery entry cards and hover previews follow the R16 preview-card rule; their file-icon tiles use the same rule’s R10 exception. Each retains the same contour on hover.
+Changed-file and delivery entry cards and hover previews follow the [R16 preview-card rule](../../../docs/ui-radius.md#radius-scale); their file-icon tiles use the same rule’s R10 exception. Each retains the same contour on hover.
 
 <a id="explicit-deliveries"></a>
 ### Explicit deliveries
@@ -81,13 +81,11 @@ Native opening uses an authenticated POST addressed by the viewed Session, event
 <a id="further-exploration"></a>
 ## Further Exploration
 
-Read these pages when the deliverables surface is not enough. They move from the card to the Host recorder, the turn-tail hole, and the decisions behind the vocabulary.
+Read these pages when the deliverables surface is not enough. They move from the card to the Host recorder, the turn-tail hole, and the right Sidebar that opens previews and comparisons.
 
 - [workspace-changes](../../deliverables/workspace-changes/README.md) — the Host plugin that records and serves the summary the card renders.
 - [ui-chat](../ui-chat/README.md) — declares the `conversation.chat.turnTail` hole and renders the closing prose.
-- historical Turn changed-files card — the decision behind git-recorded summaries replacing the mutation-call row.
-- historical Workspace file links — the decision behind the earlier produced-files row; its Host open path is superseded by the right Sidebar.
-- Inline file mentions — the decision behind clickable mentions in the closing prose.
+- [Right Sidebar subsystem](../../../docs/subsystems/sidebar-right.md) — the docking surface and tab-type registration behind previews and the `changes-review` tab.
 - [Client package map](../README.md) — adjacent browser UI packages.
 
 -----

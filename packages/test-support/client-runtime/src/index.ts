@@ -1,14 +1,7 @@
 /**
- * jsdom slot test runtime: a real small runtime — Cordis `Context`, the
- * renderer-owned `SlotRegistry`, the `ui-session` adapter, the
- * `ui-session-status` table, and the UI renderer — assembled around
- * test-owned session/workspace doubles and fail-loud file-upload and reading-mark stubs, so feature specs exercise
- * declaration, registration, scope, store, inject, rendering, updates, and
- * disposal without hand-building the machinery per suite.
- *
- * Not part of the product plugin graph (no `dsh.client`); feature packages
- * depend on it in devDependencies only. It copies no SlotCore/renderer/store
- * machinery — everything mounts the production implementations.
+ * Assembles the production slot registry and renderer around test-owned Session and workspace doubles in
+ * jsdom. Keep this runtime out of the product plugin graph.
+ * @see [Setting up a feature spec](../README.md#setting-up-a-feature-spec)
  * @module @deepseek-ai/dsh-client-test-runtime
  */
 /* oxlint-disable typescript/no-redundant-type-constituents --
@@ -142,6 +135,8 @@ export interface TestFileUpload {
   upload: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
   /** Test-supplied image upload behavior; the default rejects every call. */
   uploadImage: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
+  /** Test-supplied receipts for a refused message's files; the default rejects every call. */
+  restage: (sessionId: SessionId, ...args: unknown[]) => Promise<unknown>
 }
 
 /**
@@ -279,6 +274,7 @@ export class SlotTestRuntime {
     this.fileUpload = {
       upload: () => Promise.reject(new Error('client test runtime: file upload is not stubbed')),
       uploadImage: () => Promise.reject(new Error('client test runtime: image upload is not stubbed')),
+      restage: () => Promise.reject(new Error('client test runtime: file restaging is not stubbed')),
     }
     ctx.provide('sessions', this.sessions)
     ctx.provide('workspaces', this.workspaces)

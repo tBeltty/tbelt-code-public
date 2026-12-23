@@ -30,7 +30,7 @@ The workspace family lets a host product keep an ordered list of named projects 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- Workspace subsystem — the authoritative feature contract for projects and their sessions.
+- [Workspace subsystem](../../docs/subsystems/workspace.md) — the authoritative feature contract for projects and their sessions.
 - domain KV storage Decision Record — the storage design behind project records.
 - Workspace UI product-flow Decision Record — how the first start builds projects from session history and how the GUI orders them.
 - historical Workspace registration deletion decision — why removing a project never deletes its folder or sessions.

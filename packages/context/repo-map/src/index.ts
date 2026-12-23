@@ -10,12 +10,9 @@
  * @module @deepseek-ai/dsh-repo-map
  */
 
-export { RepoWalkError, resolveRgPath, walkRepoFiles, WALK_GRACE_MS, WALK_RAW_OUTPUT_MAX_BYTES, WALK_STDERR_MAX_BYTES } from './walk.ts'
+export { RepoWalkError } from './walk.ts'
 export type { RepoWalkErrorCode, WalkOptions } from './walk.ts'
-export { languageForPath, parseSource } from './tree-sitter.ts'
 export type { ParsedFile, ParseSkipped } from './tree-sitter.ts'
-export { extractSymbols } from './symbols.ts'
-export { extractFileSymbols } from './extract.ts'
 export type {
   RepoMapDiagnosticReason,
   RepoMapFileResult,
@@ -23,11 +20,8 @@ export type {
   RepoMapSymbol,
   RepoMapSymbolKind,
 } from './types.ts'
-export { orderFilesByRecency, renderRepoMap } from './render.ts'
 export type { RankedFile } from './render.ts'
 export { RepoMap, RepoMapError } from './plugin.ts'
-export { REPO_MAP_PLUGIN_SOURCE_NAME } from './plugin.ts'
 export type { Config, RepoMapErrorCode } from './plugin.ts'
-export { DEFAULT_MIN_REPO_MAP_BYTES, DEFAULT_REPO_MAP_CONTEXT_FRACTION } from './config.ts'
 
 export { RepoMap as default } from './plugin.ts'

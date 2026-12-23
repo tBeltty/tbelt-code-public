@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Límites de gasto",
+    "description": "Calcule el gasto en modelos con los precios de lista y rechace nuevas llamadas al modelo al alcanzar un límite de sesión o mensual."
+  }
+}

@@ -10,6 +10,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 
 /** Identity git commits use for checkpoint commits, independent of the user's own git config. */
 const CHECKPOINT_IDENTITY = {
@@ -23,9 +24,9 @@ const CHECKPOINT_IDENTITY = {
 export const CHECKPOINT_REF = 'refs/tbelt-code/checkpoints'
 
 /** Raised when a `git` invocation exits nonzero; carries the parsed stderr for diagnostics. */
-export class GitPlumbingError extends Error {
+export class GitPlumbingError extends HarnessError {
   constructor(args: readonly string[], exitCode: number | null, stderr: string) {
-    super(`git ${args.join(' ')} exited ${String(exitCode)}: ${stderr.trim()}`)
+    super(`git ${args.join(' ')} exited ${String(exitCode)}: ${stderr.trim()}`, 'GIT_SAFETY_NET_COMMAND_FAILED')
     this.name = 'GitPlumbingError'
   }
 }

@@ -4,7 +4,7 @@
  * menu. Registered by this package — the locale feature owns its own
  * settings surface.
  */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -39,6 +39,12 @@ export function LanguageRow({ t, setLocale, clearLocale, useStore }: LanguageRow
   const items = [{ id: AUTOMATIC, label: t('language.auto') }, ...options.map(o => ({ id: o.id, label: o.label }))]
   const selectedId = preference === undefined ? AUTOMATIC : preference
   const activeLabel = items.find(o => o.id === selectedId)?.label ?? selectedId
+  const closeMenu = useCallback(() => { setOpen(false) }, [])
+  const selectLocale = useCallback((id: string) => {
+    if (id === AUTOMATIC) clearLocale()
+    else setLocale(id)
+    setOpen(false)
+  }, [clearLocale, setLocale])
 
   return (
     <div className={css.row}>
@@ -47,14 +53,10 @@ export function LanguageRow({ t, setLocale, clearLocale, useStore }: LanguageRow
       </div>
       <Menu
         open={open}
-        onClose={() => { setOpen(false) }}
+        onClose={closeMenu}
         items={items}
         selectedId={selectedId}
-        onSelect={(id) => {
-          if (id === AUTOMATIC) clearLocale()
-          else setLocale(id)
-          setOpen(false)
-        }}
+        onSelect={selectLocale}
         align="end"
         portal
         anchor={(

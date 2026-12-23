@@ -41,10 +41,7 @@ export type {
   WebSearchResult,
   WebSearchSource,
 } from './types.ts'
-export { KEY_CHECK_QUERY, requireSearchKey, SearchApiKey, searchKeySource } from './api-key.ts'
-export { KeyedSearchProvider } from './keyed-provider.ts'
 export type { SearchKeySource } from './api-key.ts'
-export { errorDetail, providerFailureCode, requestProviderJson } from './provider-http.ts'
 export type { ProviderFailureCode, ProviderJsonRequest } from './provider-http.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -339,10 +336,14 @@ export class WebRuntime extends TypertRemoteService {
     } catch (error: unknown) {
       if (!(error instanceof WebError)) throw error
       if (error.code === 'WEB_ABORTED') throw error
-      const reason = error.code === 'WEB_PROVIDER_AUTH' ? 'auth' : error.code === 'WEB_PROVIDER_QUOTA' ? 'quota' : 'error'
-      return { ok: false, reason, message: error.message }
+      return { ok: false, reason: keyFailureReason(error), message: error.message }
     }
   }
+}
+
+function keyFailureReason(error: WebError): 'auth' | 'quota' | 'error' {
+  if (error.code === 'WEB_PROVIDER_AUTH') return 'auth'
+  return error.code === 'WEB_PROVIDER_QUOTA' ? 'quota' : 'error'
 }
 
 /** Project one provider to its picker entry, omitting an absent title or description. */

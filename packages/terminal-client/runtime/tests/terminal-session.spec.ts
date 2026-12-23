@@ -592,7 +592,7 @@ describe('TerminalSession pickers', () => {
     await flush()
     expect(visible(io.text)).not.toContain('Choose a model')
     const failing = fakeDeps()
-    failing.remote.modelCatalog.mockResolvedValueOnce({ ok: false, error: { code: 'x', message: 'late failure' } })
+    vi.mocked(failing.client.models.catalog).mockResolvedValueOnce({ ok: false, error: { code: 'x', message: 'late failure' } })
     const second = open({ deps: failing })
     second.terminal.handleInput('/model\r')
     second.terminal.dispose()
@@ -602,12 +602,12 @@ describe('TerminalSession pickers', () => {
 
   it('reports a model list or selection that fails, including a call that throws', async () => {
     const deps = fakeDeps()
-    deps.remote.modelCatalog.mockResolvedValueOnce({ ok: false, error: { code: 'x', message: 'no providers' } })
+    vi.mocked(deps.client.models.catalog).mockResolvedValueOnce({ ok: false, error: { code: 'x', message: 'no providers' } })
     const { terminal, io } = open({ deps })
     terminal.handleInput('/model\r')
     await flush()
     expect(visible(io.text)).toContain('Could not load the list: no providers')
-    deps.remote.modelCatalog.mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(deps.client.models.catalog).mockRejectedValueOnce(new Error('offline'))
     terminal.handleInput('/model\r')
     await flush()
     expect(visible(io.text)).toContain('Could not load the list: offline')
@@ -816,8 +816,8 @@ describe('TerminalSession configuration screens', () => {
 
   function screens(extra: (client: ReturnType<typeof fakeRemote>['remote']) => void = () => {}) {
     const { remote } = fakeRemote()
-    ;(remote.web.searchProviders as ReturnType<typeof vi.fn>).mockImplementation(() => ok([{ id: 'brave', credentialRef: 'BRAVE' }]))
-    ;(remote.settings.describe as ReturnType<typeof vi.fn>).mockImplementation(() => ok({
+    vi.mocked(remote.web.searchProviders).mockImplementation(() => ok([{ id: 'brave', credentialRef: 'BRAVE' }]))
+    vi.mocked(remote.settings.describe).mockImplementation(() => ok({
       writable: true,
       namespaces: [
         { ns: 'web', schema: {}, value: {}, secrets: [], revision: 1 },
@@ -850,7 +850,7 @@ describe('TerminalSession configuration screens', () => {
   it('stores a typed key through the Host and runs one screen at a time', async () => {
     let release: () => void = () => {}
     const { terminal, io, remote } = screens((client) => {
-      ;(client.web.searchProviders as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((resolve) => {
+      vi.mocked(client.web.searchProviders).mockImplementation(() => new Promise((resolve) => {
         release = () => { resolve({ ok: true, value: [{ id: 'brave', credentialRef: 'BRAVE' }] }) }
       }))
     })
@@ -871,8 +871,7 @@ describe('TerminalSession configuration screens', () => {
   })
 
   it('opens the default model list for /model default', async () => {
-    const { terminal, io, remote, deps } = screens()
-    ;(remote.session.modelCatalog as ReturnType<typeof vi.fn>).mockImplementation(() => deps.remote.modelCatalog())
+    const { terminal, io, remote } = screens()
     terminal.handleInput(`/model default${ENTER}`)
     await flush()
     expect(visible(io.text)).toContain('Choose the default model for new sessions')
@@ -884,11 +883,11 @@ describe('TerminalSession configuration screens', () => {
 
   it('ticks models in a list and continues with the ticked ones', async () => {
     const { terminal, io, remote } = screens((client) => {
-      ;(client.llm.listProviders as ReturnType<typeof vi.fn>).mockImplementation(() => ok([{ id: 'acme', name: 'Acme' }]))
-      ;(client.llm.listConfigurableProviders as ReturnType<typeof vi.fn>).mockImplementation(() => ok([
+      vi.mocked(client.llm.listProviders).mockImplementation(() => ok([{ id: 'acme', name: 'Acme' }]))
+      vi.mocked(client.llm.listConfigurableProviders).mockImplementation(() => ok([
         { provider: 'acme', displayName: 'Acme', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'acme'] },
       ]))
-      ;(client.llm.discoverModels as ReturnType<typeof vi.fn>).mockImplementation(() => ok([{ id: 'm1' }, { id: 'm2' }]))
+      vi.mocked(client.llm.discoverModels).mockImplementation(() => ok([{ id: 'm1' }, { id: 'm2' }]))
     })
     terminal.handleInput(`/providers${ENTER}`)
     await flush()
@@ -911,11 +910,11 @@ describe('TerminalSession configuration screens', () => {
 
   it('leaves a multiple choice with Escape', async () => {
     const { terminal, remote } = screens((client) => {
-      ;(client.llm.listProviders as ReturnType<typeof vi.fn>).mockImplementation(() => ok([{ id: 'acme', name: 'Acme' }]))
-      ;(client.llm.listConfigurableProviders as ReturnType<typeof vi.fn>).mockImplementation(() => ok([
+      vi.mocked(client.llm.listProviders).mockImplementation(() => ok([{ id: 'acme', name: 'Acme' }]))
+      vi.mocked(client.llm.listConfigurableProviders).mockImplementation(() => ok([
         { provider: 'acme', displayName: 'Acme', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'acme'] },
       ]))
-      ;(client.llm.discoverModels as ReturnType<typeof vi.fn>).mockImplementation(() => ok([{ id: 'm1' }]))
+      vi.mocked(client.llm.discoverModels).mockImplementation(() => ok([{ id: 'm1' }]))
     })
     terminal.handleInput(`/providers${ENTER}`)
     await flush()
@@ -947,7 +946,7 @@ describe('TerminalSession configuration screens', () => {
 
   it('switches the permission preset of the open session through its command', async () => {
     const { terminal, session, remote } = screens((client) => {
-      ;(client.permissionPresets.catalog as ReturnType<typeof vi.fn>).mockImplementation(() => ok({
+      vi.mocked(client.permissionPresets.catalog).mockImplementation(() => ok({
         options: [{ value: 'default', name: 'Default' }], defaultOptions: [], defaultPreset: 'default',
       }))
     })
@@ -962,7 +961,7 @@ describe('TerminalSession configuration screens', () => {
 
   it('prints a failure of the Host in red above the composer', async () => {
     const { terminal, io } = screens((client) => {
-      ;(client.web.searchProviders as ReturnType<typeof vi.fn>).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'host is down' } }))
+      vi.mocked(client.web.searchProviders).mockImplementation(() => Promise.resolve({ ok: false, error: { code: 'x', message: 'host is down' } }))
     })
     terminal.handleInput(`/web-search${ENTER}`)
     await flush()
@@ -972,7 +971,7 @@ describe('TerminalSession configuration screens', () => {
 
   it('reports a screen that stops with a thrown text', async () => {
     const { terminal, io } = screens((client) => {
-      ;(client.session.modelCatalog as ReturnType<typeof vi.fn>).mockImplementation(() => { throw 'plain text' })
+      vi.mocked(client.models.catalog).mockImplementation(() => { throw 'plain text' })
     })
     terminal.handleInput(`/providers${ENTER}`)
     await flush()
@@ -981,7 +980,7 @@ describe('TerminalSession configuration screens', () => {
 
   it('reports a screen that stops with an error', async () => {
     const { terminal, io } = screens((client) => {
-      ;(client.session.modelCatalog as ReturnType<typeof vi.fn>).mockImplementation(() => { throw new Error('boom') })
+      vi.mocked(client.models.catalog).mockImplementation(() => { throw new Error('boom') })
     })
     terminal.handleInput(`/providers${ENTER}`)
     await flush()
@@ -1007,7 +1006,7 @@ describe('TerminalSession configuration screens', () => {
 
     let finish: (models: { id: string }[]) => void = () => {}
     const late = screens((client) => {
-      ;(client.llm.discoverModels as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((resolve) => {
+      vi.mocked(client.llm.discoverModels).mockImplementation(() => new Promise((resolve) => {
         finish = (models) => { resolve({ ok: true, value: models }) }
       }))
     })
@@ -1029,7 +1028,7 @@ describe('TerminalSession configuration screens', () => {
 
     let finishEmpty: (models: { id: string }[]) => void = () => {}
     const lateTyped = screens((client) => {
-      ;(client.llm.discoverModels as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((resolve) => {
+      vi.mocked(client.llm.discoverModels).mockImplementation(() => new Promise((resolve) => {
         finishEmpty = (models) => { resolve({ ok: true, value: models }) }
       }))
     })
@@ -1053,7 +1052,7 @@ describe('TerminalSession configuration screens', () => {
   it('draws a single-choice question that arrives after the session closed as no answer', async () => {
     let release: () => void = () => {}
     const { terminal, remote } = screens((client) => {
-      ;(client.web.searchProviders as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((resolve) => {
+      vi.mocked(client.web.searchProviders).mockImplementation(() => new Promise((resolve) => {
         release = () => { resolve({ ok: false, error: { code: 'x', message: 'late failure' } }) }
       }))
     })
@@ -1067,7 +1066,7 @@ describe('TerminalSession configuration screens', () => {
   it('ignores a list the flow opens after the session closed', async () => {
     let release: () => void = () => {}
     const { terminal, remote } = screens((client) => {
-      ;(client.web.searchProviders as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise((resolve) => {
+      vi.mocked(client.web.searchProviders).mockImplementation(() => new Promise((resolve) => {
         release = () => { resolve({ ok: true, value: [{ id: 'brave', credentialRef: 'BRAVE' }] }) }
       }))
     })

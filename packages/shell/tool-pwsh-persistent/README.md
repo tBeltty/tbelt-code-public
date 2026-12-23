@@ -141,9 +141,11 @@ Append-only tool results follow the reusable request prefix.
 
 <a id="known-limitations-and-deferred-work"></a>
 
+
 These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
 
 - **The tool requires an owning Agent and a real terminal backend with a pwsh dialect** — Windows ConPTY or a POSIX pwsh.
+- **An approval covers one call** — the directory of the shell is unknown before a command runs, so a question about a call offers no answer for the session, and a `reversible` permission rule asks every time.
 - **Input echo is unavoidable** — PowerShell's PSReadLine renders submitted input back into the terminal stream, and there is no `stty -echo` equivalent. The marker-anchored extraction excludes the echo in complete results; the wrapper-source strip covers fallback paths, but a wrapper that wraps across the terminal width may leave a partial echo in partial-output results, bounded by `maxOutputChars`.
 - **Raw ESC characters inside model commands are unsupported** — PSReadLine consumes them before execution. The wrapper escapes the control bytes it needs (`[char]27`-built OSC markers, backtick escapes for the body).
 - **A model redefinition of the `prompt` function removes the readiness marker** — the shell then settles on the silence tier instead of the marker fast path.

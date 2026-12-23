@@ -37,6 +37,8 @@ Callers can inspect prompt assembly and scoped tool definitions after awaited Ag
 
 Browser tools and resource requests targeting this server use the same queue and require the calling Session's own connection; a call without a calling Agent fails with `ToolContextUnavailableError`. Other MCP servers remain usable. Inherited server instructions are omitted without ownership; the shared server-name inventory keeps its normal scope behavior.
 
+When a rule, a hook or Auto review asks about a browser tool that the server does not mark as read-only (`readOnlyHint`), the user can allow that call only: a click or a key acts on the page that is open at that moment, which can be another site where the user is signed in. An answer for the session about a read-only tool covers the same arguments.
+
 -----
 
 <a id="understand-the-implementation"></a>

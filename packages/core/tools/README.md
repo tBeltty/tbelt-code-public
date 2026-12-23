@@ -90,7 +90,9 @@ A provider whose tool depends on Agent state includes an `AgentToolRegistry` (ex
 
 ### Enforce policy on calls
 
-`ctx.tools.guard(guard)` registers a monotonic synchronous guard after the extensible `tools/pre-execute` waterfall: a returned reason denies the call, and no later listener can turn that denial back into permission. The pipeline's events give plugins more control — `tools/pre-execute` decides allow/deny/ask, `tools/execute` wraps dispatch for timeout or retry, `tools/post-execute` inspects or replaces the result, and `tools/result` observes the frozen final outcome.
+`ctx.tools.guard(guard)` registers a monotonic synchronous guard after the extensible `tools/pre-execute` waterfall: a returned reason denies the call, and no later listener can turn that denial back into permission. The pipeline's events give plugins more control — `tools/pre-execute` decides allow/deny/ask (a listener that asks combines its question with the later decisions through `askWithLater` from `@deepseek-ai/dsh-tools/pipeline`, and one that asks the user itself names the session permission with `callSessionGrant` from there), `tools/execute` wraps dispatch for timeout or retry, `tools/post-execute` inspects or replaces the result, and `tools/result` observes the frozen final outcome.
+
+When a listener returns `ask`, an answer for the session covers the same question about the same call: `ToolDefinition.approvalScope(args, exec)` gives the text that equal calls share, such as a command and its directory, and a tool without it is compared by all of its arguments and its directory. When the scope is unknown the user can allow one call only. A tool that limits only some of its calls returns `argumentScope(ctx, exec)` for the others. Every scope also belongs to one machine: on an execution host, to the text that `ToolHostTarget.identify()` returns, and with a filesystem on another machine, to its `connection`. A target without `identify` limits the answer to one call. A tool that asks for an approval itself passes its scope through `targetScope(ctx, exec, scope)`.
 
 A tool’s `projectContent` installs execution-prepared content before post-execute policies. Policies may still replace or block it; `finalizeContent` remains the final content transform after those policies.
 
@@ -127,7 +129,7 @@ The registry holds typed `ToolDefinition`s in scoped layers and projects them on
 - [`src/native-registry.ts`](src/native-registry.ts) — `NativeToolRegistry`, whose entries are model-callable tools.
 - [`src/pipeline.ts`](src/pipeline.ts) — Shared `prepare`, `dispatch`, and `complete` stages, their result types, and the batch entry point.
 - [`src/pre-decision.ts`](src/pre-decision.ts) — `askWithLater`, which combines a `tools/pre-execute` question with a later decision.
-- [`src/session-grant.ts`](src/session-grant.ts) — `callSessionGrant` and the scopes it is built from.
+- [`src/session-grant.ts`](src/session-grant.ts) — `callSessionGrant`, which names what an answer for the session covers, and the scopes it is built from.
 - [`src/batch.ts`](src/batch.ts) — Concurrency, ordered results and optional Session logging.
 - [`src/events.ts`](src/events.ts) — Shared execution policy events.
 - [`src/schema.ts`](src/schema.ts) — Typed tool definitions and model-facing schema projection.
@@ -199,6 +201,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
 
 These limits define when the registry needs special care. They are current package constraints, not a task backlog.
 

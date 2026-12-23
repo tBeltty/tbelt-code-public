@@ -18,7 +18,22 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 ### Changed
 
 - The app no longer loads skills from `~/.agents/skills` or `~/.claude/skills` in any mode, on your computer or on a remote host. To get one back, copy its folder to `~/.dsh/agents/skills` there.
-- The app may ask for your approval more often, and some requests offer only Allow once.
+- Allow for this session covers the same command in the same folder, or changes by the same tool to the same file. Another command, folder, file or justification asks again.
+- After you allow `rm -rf build`, `git push --force` or `git reset --hard` for the session, the app asks again when the command or its folder changes.
+- Allow for this session appears only when the app can tell which folder the action uses.
+- In a shell or terminal that stays open between commands, and for programs that keep their variables between runs, the app offers to allow an action once and not for the session.
+- You approve each action of the agent with your real mouse or keyboard, and each signal that it sends to a terminal. One approval no longer covers the rest of the session.
+- When a rule asks about clicks and text that the agent sends to an application without your real mouse or keyboard, allowing them for the session covers that application only.
+- When the agent reads, searches, presents, converts or looks up code, Allow for this session covers the real file behind a link. If the link later points to another file, the app asks again.
+- On a remote machine, allowing an action for the session covers that machine and user. If its SSH alias later reaches another one, the app asks again.
+- With the Playwright and Chrome DevTools browser plugins, when a rule asks about clicks, keys and other actions on a page, you approve each one. The app no longer reuses the answer on another site.
+- When you allow an action of an MCP server for the session, the app asks again if that name later reaches another server or account.
+- When Auto review, a hook and a permission rule have questions about the same action, one approval request gives all their reasons.
+- A permission rule marked `reversible` can ask in a request of its own, before the one from Auto review or a hook.
+- The app remembers your approval for a rule marked `reversible` only when the action goes ahead.
+- In a shared session, an action that a permission rule or a hook asks about runs after you approve it when its files are inside the shared folder.
+- A `PreToolUse` hook answers before the approval request appears, and an action that it blocks does not ask for approval.
+- In a permission rule that denies or asks, a `*` at the start of the command pattern also matches a command that starts with a dot, such as `./deploy`.
 
 ### Fixed
 

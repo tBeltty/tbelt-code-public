@@ -60,6 +60,8 @@ An existing Chromium browser must expose CDP and permit the Stagehand extension 
 
 Attachment allows one exact live Agent at a time. Another Session receives a reservation error until the owner is disposed. Profile configuration selects the connection; tool arguments cannot switch endpoints or models. Disposing an attached runtime leaves the externally owned browser running.
 
+When a permission rule, a hook or Auto review asks about `stagehand_act`, the user can allow that call only, because the same instruction acts on whatever page the tab shows at that moment.
+
 ### Verification
 
 The focused checks exercise native model configuration, lifetime, Loader composition, cancellation, and screenshot admission.

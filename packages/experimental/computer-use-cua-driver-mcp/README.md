@@ -52,6 +52,8 @@ The provider registers as `cua-driver-mcp` before connecting. A second computer-
 
 The model sees tools under the fixed `mcp__cua-driver-mcp__` namespace. Tool names, descriptions, input schemas, canonical results, and image admission follow the existing [MCP bridge](../../mcp/mcp-client/README.md). There is no additional DSH action catalog or provider-selection tool.
 
+When a permission rule, a hook or Auto review asks about a tool that the driver does not mark as read-only (`readOnlyHint`), the user can allow that call only, because the same input acts on whatever the desktop shows at that moment.
+
 -----
 
 <a id="understand-the-implementation"></a>

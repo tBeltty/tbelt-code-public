@@ -74,6 +74,11 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 
 Both tools declare `host: 'bound'`. A call whose `exec.host` names a non-local exec host runs the same ripgrep arguments on that machine: one self-contained function, run through the optional `ctx.execHosts` service (`@deepseek-ai/dsh-exec-host`, a development dependency imported only for types), starts the ripgrep executable the exec host's provider supplies (`host.ripgrep`) through `host.exec`, with `--no-config` and no sandbox policy, since ripgrep only reads. The originating dsh then interprets the exit status and parses the output with the same rules as a local search, and runs rendering, sampling, presentation metadata and formatted-result spill. Relative paths and displayed results resolve against the target's `cwd`, or the exec host's working directory when the target names none. Without `ctx.execHosts` the call fails with the tool runtime's `HOST_UNAVAILABLE`, and on a machine where no ripgrep is installed it fails with `SEARCH_FAILED`, naming that machine's platform. The exec host keeps at most `floor((maxMessageBytes - 4096) / 4)` bytes of ripgrep's output, about 16 MiB with the registry's defaults; output it discarded fails with `SEARCH_RAW_OUTPUT_OVERFLOW` before anything parses it, like raw output over `rawOutputMaxBytes`.
 
+<a id="session-approvals"></a>
+### Session approvals
+
+When a rule, a hook or Auto review asks about a search, an approval for the session covers the same arguments in the same directory on the same files. The searched path is compared by its real path, which a remote call reads from the exec host before it asks, so a link that points elsewhere asks again.
+
 ### Deployment requirement
 
 Node deployments receive the `@vscode/ripgrep` platform package on supported macOS, Linux, and Windows targets; Python SDK wheels copy the target-native binary beside the single-file runtime as a `-rg` sidecar. No carrier requires a host `rg`. Returned paths are displayed relative to the resolved workdir (the calling session's cwd when present) and are follow-up-readable with `read` only when that workdir and the filesystem root are the same workspace.
@@ -225,6 +230,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
 
 These limits define when the search tools are a poor fit or need special operational care. They are current package constraints, not a general search comparison or a task backlog.
 

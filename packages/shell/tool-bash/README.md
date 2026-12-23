@@ -132,6 +132,8 @@ This section explains the design decisions behind the tool and points at the cod
 
 The tool resolves the workdir before `ctx.shell.resolve()` runs: an explicit relative `workdir` is resolved against the Session's current directory, independently of the sandbox permission root. Sandbox policy resolves per call through `ctx.sandboxPolicy`; an escalation request goes through `ctx.approval` before the command executes, and the tool fails at load if the executor confines but no policy service is mounted. A remote call reuses that same resolution rather than deriving a mode of its own: the mode it resolves is the mode its target host enforces.
 
+An approval for the session covers the same command text in the same directory, for an escalation and for a question of a rule, a hook or Auto review. The directory is compared by its real path, which a remote call reads from the exec host before it asks, so a link that points elsewhere asks again. A remote call also belongs to the machine that the host name reaches at that moment. The command runs in the directory resolved before the approval. Files that the command reads, such as a script, are not compared.
+
 ### Rendering story
 
 The result text is stdout, then a marked `[stderr]` section, then conditional markers: truncation notice, sandbox denial (plus the same-turn escalation hint when the composition advertises escalation), timeout, signal, and exit code — each on its own line. The exit marker doubles as the UI card's exit-status pill: the shared `parseExitStatus` from `dsh-shell` consumes it from the output body, so replay shows the pill without duplicating the marker.
@@ -236,6 +238,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
 
 These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
 

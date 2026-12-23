@@ -47,6 +47,8 @@ The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-exper
 
 When configuring the system prompt's `toolOrder` for the whole process, leave browser tools under `<unlisted-tools>`. Explicitly listing browser tool names can make prompt assembly fail for Sessions without a browser connection.
 
+When a permission rule, a hook or Auto review asks about a browser action, such as a click or a key press, you approve that action only. The [shared runtime](../browser-use-runtime/README.md#use-this-package) decides which tools only read.
+
 -----
 
 <a id="understand-the-implementation"></a>

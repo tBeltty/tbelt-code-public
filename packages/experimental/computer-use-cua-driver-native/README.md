@@ -36,6 +36,8 @@ The provider has no configuration fields. It loads the exact Cua Driver npm vers
 
 Use an attachment store and a model route that explicitly declares image input to receive screenshots. The [MCP result adapter](../../mcp/mcp-client/README.md) owns image admission and diagnostic behavior; programmatic callers retain the canonical raw result when a model cannot receive its images. Calls use Cua Driver's upstream tool parameters and results.
 
+When a permission rule, a hook or Auto review asks about a tool that the driver does not mark as read-only (`readOnlyHint`), the user can allow that call only, because the same input acts on whatever the desktop shows at that moment.
+
 ### Host requirements
 
 The native dependency supplies platform binaries through npm optional dependencies. Keep optional dependencies enabled. Grant desktop permissions to the application that launches DSH; this provider neither installs a permission-owning app nor changes OS grants. The native runtime shares the host process, so native crashes can terminate that process. Use the [installed MCP provider](../computer-use-cua-driver-mcp/README.md) when the separate Cua Driver application should own permissions and execution.

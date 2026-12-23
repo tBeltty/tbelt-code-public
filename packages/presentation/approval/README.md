@@ -22,7 +22,7 @@ Gives the GUI and the terminal client one approval prompt. `approvalModel` retur
 
 The main sentence never carries a path, command or flag; those belong in the technical block, which a client shows collapsed. `approvalModel` classifies the tool with `dsh-presentation-tool-call`, so a tool added there as a shell, edit, read, search or code tool gets the matching sentence, and every other tool gets the generic one.
 
-A client keeps one `ApprovalGrants` per session. When the person picks Allow for this session, it calls `grant(model.scopeKey)` and answers the Host with `approvalOutcome(choice)`, which is a one-time `allowed-once`; later requests with the same key are answered with `allows(key)` and never shown. The Host and the session log see only one-time allows, so the grant cannot outlive the client or reach another session.
+`approvalScopeKey` names a permission: the same tool asking with the same `sessionGrant` is the same permission. The Host computes that text, which holds the question and the command and directory, or the file, that it is about. The reason alone never names a permission, because the model writes part of it. Without a `sessionGrant` the key is null and the model leaves out Allow for this session. A client keeps one `ApprovalGrants` per session. When the person picks Allow for this session, it calls `grant(model.scopeKey)` and answers the Host with `approvalOutcome(choice)`, which is a one-time `allowed-once`; later requests with the same key are answered with `allows(key)` and never shown. The Host and the session log see only one-time allows, so the grant cannot outlive the client or reach another session.
 
 -----
 
@@ -31,6 +31,7 @@ A client keeps one `ApprovalGrants` per session. When the person picks Allow for
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Grants live in the client** — closing the window or reloading forgets them, and a second client of the same session does not see them. Persisting them needs a session event so that the log can replay what the model was allowed to do.
+- **The prompt does not say what the session answer covers** — the choice reads Allow for this session for a command in one folder and for every change to one file.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -31,6 +31,8 @@ An agent uses `lsp` when textual matches are ambiguous or before a change that n
 
 `lsp` takes `operation` (`goToDefinition`, `findReferences`, `goToImplementation`, or `hover`), `file_path`, `line`, and `character`. `line` and `character` are positive one-based UTF-16 cursor coordinates; an off-symbol position may return no results. `findReferences` always includes the declaration, so impact analysis never misses the defining site. Provider choice, language id, workspace root, limits, timeout, and executable stay outside model input.
 
+When a rule, a hook or Auto review asks about a call, an approval for the session covers the same operation at the same position of the same file. The file and the workspace are compared by their real paths, so a link that points elsewhere asks again.
+
 ### What the model gets back
 
 Navigation returns `path:line:character` locations grouped by file (one-based); hover returns normalized text or a no-hover notice. Empty locations and no hover are successful no-result responses. Results are capped first by `maxLocations` and then by `maxResultChars`, with omission and truncation markers inside the complete cap; the caps affect only presentation, not the canonical result value.
@@ -159,6 +161,7 @@ None; UI presentation is outside the model request.
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
 
 These limits define when the tool is a poor fit. They are current package constraints, not a task backlog.
 

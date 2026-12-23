@@ -54,6 +54,8 @@ The [base](../../bundle/base/README.md) and standalone [sdk-minimal](../../bundl
 
 The first provider in a scope registers its shared tools; removing the last removes those local registrations, while inherited providers and tools remain visible. The resource service owns the shared tool effects independently of the first provider's plugin, so unloading that provider cannot remove tools needed by another server. Provider selection and the server-name prompt use the same scoped registry. Each call resolves its server before dispatch.
 
+When a rule or a hook asks about a call, an answer for the session covers the same arguments on the server and account that `McpResourceProvider.server()` names; while it names none, the user can allow that call only. If the name reaches another server before the user answers, the call fails as `ToolArgsError` without a request.
+
 Canonical results retain the complete JSON for programmatic callers. The pure text renderer adds server attribution and replaces string-valued `blob` fields with a description of their base64 length; URI, MIME type, and text fields remain in the rendered JSON. The tool pipeline owns recorded results. Server instructions belong to the MCP client and its logged system-prompt section.
 
 | Source | Responsibility |

@@ -139,11 +139,13 @@ Append-only tool results follow the reusable request prefix.
 
 <a id="known-limitations-and-deferred-work"></a>
 
+
 These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
 
 - **The tool requires an owning agent and a real PTY backend** — agent-less calls and backends that cannot start an interactive shell fail.
 - **An interactive foreground child returns early with partial output only where the subprocess provider proves its stdin wait** — elsewhere the call runs to `timeoutMs`.
 - **Explicit `exit` and timeout discard shell state** — cancellation also resets and discards the result, even when a complete status marker is already observable; the next call starts a fresh shell.
+- **An approval covers one call** — the directory of the shell is unknown before a command runs, so a question about a call offers no answer for the session, and a `reversible` permission rule asks every time.
 - **Environment facts such as network access and package mirrors belong in the configured `description`** — not this package's default.
 - **Raw control characters other than newline and carriage return reach readline as typed keys** — a literal TAB, ESC, or DEL in the command is consumed as an editing key, so content that needs them, such as a Makefile heredoc, should be written with a file tool or produced by `printf` escapes.
 

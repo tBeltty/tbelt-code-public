@@ -46,6 +46,8 @@ Call `preview` with `target` set to an existing regular file or an HTTP(S) URL w
 
 The file-count limit is validated at mount. The tool requires an agent Session with a workspace and an open turn. Delivery belongs to the calling Session; a parent must call `present` itself to declare files created by a subagent.
 
+When a rule, a hook or Auto review asks about a call, an approval for the session covers the same files with the same descriptions for `present`, and the same file or URL for `preview`. Files are compared by their real path, so a link that points elsewhere asks again.
+
 -----
 
 <a id="understand-the-implementation"></a>

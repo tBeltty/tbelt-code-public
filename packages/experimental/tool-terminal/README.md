@@ -38,6 +38,8 @@ Enable these tools when the composition mounts a terminal backend and the model 
 | `terminal_close` | Closes a session and waits for its process tree to end | Closed or already-closing outcome |
 | `terminal_list` | Lists the caller's live sessions | Owner-scoped session summaries; a line ends with `control=agent` or `control=user` when the backend reports who controls the session |
 
+When a rule, a hook or Auto review asks about a `terminal_send` or a `terminal_signal`, the user can allow that call only, because the same text can do something else in another state of the terminal, and the signal reaches the program that is in the foreground at that moment. A `reversible` permission rule asks every time.
+
 ### Composition
 
 ```yaml
@@ -165,6 +167,7 @@ Append-only; new results follow the reusable request prefix.
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
+
 
 These limits define the model-facing surface that is absent. They are current package constraints, not a task backlog.
 

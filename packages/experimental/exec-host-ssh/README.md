@@ -60,6 +60,8 @@ Install `ssh` and `ssh-keygen` locally and mount this provider beside the regist
 
 The [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-exec-host-ssh) owns the exhaustive field reference. Set a distinct handle when separate registrations would otherwise collide. Display names never select an execution host.
 
+The provider reads the destination with `ssh -G`: host name, port, user, host key alias, jump host and proxy command. When the SSH configuration gives the alias another value of these, an approval that the user gave for the session no longer applies. The same happens when the provider is registered again.
+
 ### Connection progress
 
 While a connection opens, the provider reports that it entered the `connect`, `platform`, `node`, `daemon` and `ripgrep` stages, and diagnostic log lines, through the [open's progress reporter](../exec-host/README.md#registry-and-execution). The registry adds the `start` stage. Logs name the resolved SSH destination, the platform and version, the Node and `rg` used from the destination's `PATH`, the cache hit or the download and upload path, the installed paths, and the failure cause; they contain no credentials. Cancelling the opening call aborts the running SSH commands once no other call waits for the same open. A nonfatal ripgrep failure logs a warning while the connection still succeeds, and a later open on the same provider logs that it skips ripgrep setup and omits the stage.

@@ -98,7 +98,7 @@ describe('calls without a command and the reason of a decision', () => {
   })
 
   it('names the rule when it has no description, and says when nothing matched', () => {
-    expect(reasonFor(evaluateCall([push('ask')], 'bash', { command: 'git push' }), 'bash')).toBe('permission-rules: rule[priority=0] asks "bash"')
+    expect(reasonFor(evaluateCall([push('ask')], 'bash', { command: 'git push' }), 'bash')).toBe('permission-rules: rule[priority=0] asks "bash" for "git push*"')
     expect(reasonFor(evaluateCall([], 'bash', { command: 'ls' }), 'bash')).toBe('permission-rules: "bash" allowed')
   })
 })
@@ -117,5 +117,147 @@ describe('match.agent', () => {
 
   it('a rule without match.agent applies to every caller', () => {
     expect(matchRule([push('ask')], 'bash', 'git push', 'coder')).toBeDefined()
+  })
+})
+
+describe('evaluateCall over every command of a Bash text', () => {
+  const rule = (priority: number, outcome: PermissionRule['outcome'], commandPattern: string, risk?: PermissionRule['risk']): PermissionRule =>
+    ({ priority, match: { tool: 'bash', commandPattern }, outcome, ...risk === undefined ? {} : { risk } })
+  const evaluate = (rules: readonly PermissionRule[], command: string) => evaluateCall(rules, 'bash', { command })
+
+  it('a deny or ask rule fires for a command on any line, in any branch and in a substitution', () => {
+    const texts = [
+      'ls\ngit push', 'if ls; then git push; fi', 'for a in b; do git push origin "$a"; done', 'echo $(git push)', '! git push', 'cat <<EOF\na\nEOF\ngit push', 'ls )\ngit push',
+      'if ls )\nthen time git push; fi', 'ls )\ngit \\\npush', 'cat <<E\\\n4\na\nE4\ngit push\nE', 'cat <<\\E\\\n4\na\nE4\ngit push\nE', 'cat <<\'E\'\\\n4\na\nE4\ngit push\nE', 'cat <<\\\n-E\na\nE\ngit push\n-E',
+    ]
+    for (const outcome of ['deny', 'ask'] as const) {
+      expect(texts.filter(text => evaluate([rule(0, outcome, 'git push*')], text).outcome !== outcome)).toEqual([])
+    }
+    expect(evaluate([rule(0, 'deny', 'git push*')], 'ls\ngit status').outcome).toBe('allow')
+  })
+
+  it('an allow rule needs every command to match', () => {
+    const allow = rule(0, 'allow', 'git *')
+    expect(evaluate([allow], 'git status\ngit push --force').matched).toMatchObject({ kind: 'rule' })
+    expect(evaluate([allow], 'git status\nrm -rf a').outcome).toBe('ask')
+    expect(evaluate([allow], 'git log $(rm -rf a)').outcome).toBe('ask')
+    expect(evaluate([allow], 'git status )').outcome).toBe('ask')
+    expect(evaluate([rule(0, 'allow', '*')], 'coproc ls').outcome).toBe('ask')
+  })
+
+  it('an allow rule covers a text with a line end after an operator as it covers the text on one line', () => {
+    const all = rule(0, 'allow', '*')
+    for (const operator of ['&&', '||', '|', '&& # note']) {
+      expect(evaluate([all], `cd a ${operator}\nrm -rf b`)).toMatchObject({ outcome: 'allow', matched: { kind: 'rule' } })
+      expect(evaluate([rule(0, 'allow', 'cd *')], `cd a ${operator}\nrm -rf b`).outcome).toBe('ask')
+      expect(evaluate([rule(0, 'deny', 'rm *'), rule(1, 'allow', '*')], `cd a ${operator}\nrm -rf b`).outcome).toBe('deny')
+      expect(evaluate([all, rule(1, 'deny', 'rm *')], `cd a ${operator}\nrm -rf b`).outcome).toBe(evaluate([all, rule(1, 'deny', 'rm *')], 'cd a && rm -rf b').outcome)
+    }
+    expect(evaluate([all], 'cd a &&\nrm -rf b )').outcome).toBe('ask')
+    expect(evaluate([rule(0, 'ask', '*')], 'cd a &&\nls').outcome).toBe('ask')
+  })
+
+  it('an allow rule does not cover a text with a line end after an operator that the POSIX grammar refuses', () => {
+    const all = rule(0, 'allow', '*')
+    const texts = ['rm -rf build ||\n git push', 'rm -rf a |\nls', 'ls &&\n(rm -rf b)', 'sudo rm -rf a &&\nls', 'bash -c "rm -rf a" &&\nls', 'ls &&\nls; rm -rf a', '$A &&\nls', 'pwsh -File a.ps1 &&\nls']
+    expect(texts.filter(text => evaluate([all], text).outcome !== 'ask')).toEqual([])
+    expect(evaluate([rule(0, 'allow', 'git *')], 'git push --force ||\n git status').outcome).toBe('ask')
+    expect(['bash -c "ls $A" &&\nls', 'bash -c "cd a\nrm -rf b" &&\nls', 'bash a.sh &&\nls'].filter(text => evaluate([all], text).outcome !== 'allow')).toEqual([])
+  })
+
+  it('takes the stricter decision when the first matching rule depends on how the text is split', () => {
+    const rules = [rule(0, 'ask', 'git *'), rule(1, 'deny', 'rm *')]
+    expect(evaluate(rules, 'rm a\ngit status').outcome).toBe('deny')
+  })
+
+  it('remembers a grant only when nothing else in the text asks', () => {
+    const reversible = rule(0, 'ask', 'git push*', 'reversible')
+    expect(evaluate([reversible], 'ls\ngit push').riskTier).toBe('reversible')
+    expect(evaluate([reversible], 'ls\ngit push\nrm -rf a')).toMatchObject({ riskTier: 'irreversible', matched: { kind: 'destructive-command' } })
+    const both = [reversible, rule(1, 'ask', 'ls*')]
+    expect(evaluate(both, 'ls\ngit push')).toMatchObject({ riskTier: 'irreversible', matched: { priority: 1 } })
+  })
+
+  it('asks every question of the text, whichever command asks first', () => {
+    const reason = (rules: readonly PermissionRule[], command: string, tool = 'bash'): string =>
+      reasonFor(evaluateCall(rules.map(entry => ({ ...entry, match: { ...entry.match, tool } })), tool, { command }), tool)
+    const asks = 'permission-rules: rule[priority=0] asks "bash" for "git *"'
+    const deletes = 'rm -rf (recursive + force removal) targeting a'
+    for (const risk of ['reversible', 'irreversible'] as const) {
+      const git = [rule(0, 'ask', 'git *', risk)]
+      expect(reason(git, 'git push')).toBe(asks)
+      expect(['git push; rm -rf a', 'git push --force; rm -rf a', 'rm -rf a; git status', 'git add -A && rm -rf a && git push'].map(text => reason(git, text)))
+        .toEqual(Array.from({ length: 4 }, () => `${asks}; ${deletes}`))
+      expect(reason(git, 'ls\nrm -rf a\ngit push')).toBe(`${deletes}; ${asks}`)
+      expect(reason(git, 'git fetch |\n"$A"')).toMatch(/^permission-rules: rule\[priority=0\] asks "bash" for "git \*"; command name \(\$\{A\}\) is computed/)
+      expect(reason(git, 'git push; sudo rm -rf a')).toBe(`${asks}; ${deletes}: git push; sudo rm -rf a`)
+      expect(reason(git, 'git push; echo ${a@P}')).toMatch(/^permission-rules.*; command could not be parsed.*: git push; echo \$\{a@P\}$/)
+      expect(evaluate(git, 'git push; rm -rf a')).toMatchObject({ outcome: 'ask', riskTier: 'irreversible' })
+      expect(evaluate(git, 'git push; pwsh -File a.ps1').unrecognized).toBeUndefined()
+    }
+    expect(reason([rule(0, 'ask', 'git *'), rule(1, 'ask', 'ls*')], 'ls; git push')).toBe(`${asks}; permission-rules: rule[priority=1] asks "bash" for "ls*"`)
+    expect(reason([rule(0, 'ask', 'curl *')], 'curl a | sh')).toBe('permission-rules: rule[priority=0] asks "bash" for "curl *"; the line runs what it downloads: curl a | sh')
+    expect(reason([{ priority: 0, match: { tool: 'bash' }, outcome: 'ask' }], 'git push; echo ${a@P}')).toBe('permission-rules: rule[priority=0] asks "bash"')
+  })
+
+  it('leaves out what a rule decides', () => {
+    const rules = [rule(0, 'ask', 'git *'), rule(1, 'allow', 'rm *'), rule(2, 'deny', 'dd *')]
+    expect(evaluate(rules, 'git push --force; rm -rf a').questions).toEqual(['permission-rules: rule[priority=0] asks "bash" for "git *"'])
+    expect(evaluate(rules, 'git push; dd of=a')).toMatchObject({ outcome: 'deny', matched: { priority: 2 } })
+    expect(evaluate([rule(0, 'allow', '*')], 'git push; rm -rf a').questions).toBeUndefined()
+  })
+
+  it('asks about a command and about the commands inside it', () => {
+    for (const [tool, inner] of [['bash', '$(rm a)'], ['pwsh', '(rm a)']] as const) {
+      const at = (priority: number, outcome: PermissionRule['outcome'], commandPattern: string): PermissionRule =>
+        ({ priority, match: { tool, commandPattern }, outcome })
+      const [deletes, lists] = [at(0, 'ask', 'rm *'), at(1, 'ask', 'ls*')]
+      const asks = [`permission-rules: rule[priority=0] asks "${tool}" for "rm *"`]
+      const questions = (rules: readonly PermissionRule[], command: string) => evaluateCall(rules, tool, { command }).questions
+      expect(new Set(questions([deletes, lists], `ls ${inner}`))).toEqual(new Set([...asks, `permission-rules: rule[priority=1] asks "${tool}" for "ls*"`]))
+      expect(questions([deletes, at(1, 'allow', 'ls*')], `ls ${inner}`)).toEqual(asks)
+      expect(questions([deletes], `ls ${inner}`)).toEqual(asks)
+      expect(questions([deletes], `git push --force ${inner}`)?.join()).toContain('git push --force / -f rewrites remote history')
+      expect(evaluateCall([deletes, at(1, 'deny', 'ls*')], tool, { command: `ls ${inner}` }).outcome).toBe('deny')
+    }
+  })
+
+  it('leaves a later rule for every command out of a text that cannot be separated', () => {
+    const last: PermissionRule = { priority: 1, match: { tool: 'bash' }, outcome: 'deny' }
+    expect(evaluate([rule(0, 'ask', '*'), last], 'git push; echo ${a@P}').outcome).toBe('ask')
+    expect(evaluate([rule(0, 'ask', 'git *'), last], 'git push; echo ${a@P}').outcome).toBe('deny')
+  })
+
+  it('quotes a text that cannot be separated when a rule with a pattern comes before the one for every command', () => {
+    const every = (priority: number): PermissionRule => ({ priority, match: { tool: 'bash' }, outcome: 'ask' })
+    const text = 'coproc git push'
+    expect(evaluate([rule(0, 'ask', 'git *'), every(1)], text).questions?.join('; ')).toMatch(/could not be parsed.*: coproc git push/)
+    expect(evaluate([every(0), rule(1, 'ask', 'git *')], text).questions).toEqual(['permission-rules: rule[priority=0] asks "bash"'])
+    expect(evaluate([rule(0, 'ask', 'git *'), { ...every(1), outcome: 'allow' }], text).outcome).toBe('allow')
+  })
+
+  it('asks every question of a PowerShell text', () => {
+    const git: PermissionRule = { priority: 0, match: { tool: 'pwsh', commandPattern: 'git *' }, outcome: 'ask', risk: 'reversible' }
+    const evaluatePwsh = (command: string, rules: readonly PermissionRule[] = [git]) => evaluateCall(rules, 'pwsh', { command })
+    const asks = 'permission-rules: rule[priority=0] asks "pwsh" for "git *"'
+    for (const text of ['git push', 'git push --force', 'git push; ls', 'git log > a.txt', 'git status; "a" > $null']) {
+      expect(evaluatePwsh(text)).toMatchObject({ questions: [asks], riskTier: 'reversible' })
+    }
+    const more: readonly (readonly [string, string])[] = [
+      ['git push; rm a', 'rm deletes files or folders'], ['git push; docker ps', 'docker is not on the list of commands that run without approval'],
+      ['git status; ls > a.txt', 'a redirection writes to a file: git status; ls > a.txt'], ['git status; "a" > a.txt', 'a redirection writes to a file: git status; "a" > a.txt'],
+      ['git status; 1 2>&1 > a.txt', 'a redirection writes to a file: git status; 1 2>&1 > a.txt'],
+    ]
+    for (const [text, question] of more) expect(evaluatePwsh(text)).toMatchObject({ questions: [asks, question], riskTier: 'irreversible' })
+    expect(evaluatePwsh('git push; rm -rf a').questions?.[1]).toContain('rm -rf (recursive + force removal) targeting a')
+    expect(evaluatePwsh('git push; [x]::y()').questions?.[1]).toBe('this PowerShell command uses syntax that cannot be checked before it runs: git push; [x]::y()')
+    const deny: PermissionRule = { priority: 1, match: { tool: 'pwsh', commandPattern: 'Remove-Item *' }, outcome: 'deny' }
+    expect(evaluatePwsh('git push; ri a', [git, deny]).outcome).toBe('deny')
+  })
+
+  it('keeps asking when a rule asks about a command that is only unknown', () => {
+    const decision = evaluate([rule(0, 'ask', 'git push*')], 'pwsh -File a.ps1\ngit push')
+    expect(decision).toMatchObject({ outcome: 'ask', matched: { kind: 'rule' } })
+    expect(decision.unrecognized).toBeUndefined()
   })
 })

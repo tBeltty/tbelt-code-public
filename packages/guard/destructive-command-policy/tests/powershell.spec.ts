@@ -64,7 +64,7 @@ describe('PowerShell commands that need approval', () => {
   it('names the effect of a known command and says when the text cannot be checked', () => {
     expect(classifyShellCommand('pwsh', 'ls; ri x').reason).toBe('ri deletes files or folders')
     expect(classifyShellCommand('pwsh', 'echo x > a').reason).toBe('a redirection writes to a file: echo x > a')
-    expect(classifyShellCommand('pwsh', 'npx x').reason).toBe('npx is not on the list of commands that run without approval')
+    expect(classifyShellCommand('pwsh', 'npx x').reason).toBe('npx is not on the list of commands that run without approval: npx x')
     expect(classifyShellCommand('pwsh', 'if (1) {').reason).toContain('cannot be checked before it runs: if (1) {')
   })
 
@@ -78,6 +78,19 @@ describe('PowerShell commands that need approval', () => {
       ['New-Item a -Force', 'New-Item b -Force'], ['wsl ls', 'wsl make'], ['pwsh -File a.ps1', 'pwsh -File b.ps1'], ['cmd /c git checkout a', 'cmd /c git clean -fd'],
     ]
     expect(other.filter(([first, second]) => reason(first as string) === reason(second as string))).toEqual([])
+    const wrapping = [
+      'ssh h ls', 'docker exec a ls', 'docker compose exec a ls', 'docker run a ls', 'kubectl exec a -- ls', 'npx a', 'eval ls', 'trap ls EXIT', 'su -c ls', 'watch ls', 'bash a.sh', 'mksh a.sh', 'a sudo ls', 'sudo ls',
+    ]
+    expect(wrapping.filter(command => reason(command)?.endsWith(`: ${command}`) !== true)).toEqual([])
+  })
+
+  it('decides a shell that is not on the list by the list, whatever its command is', () => {
+    const calls = ['ash -c \'cat .env\'', 'mksh -c \'ls\'', 'rbash -c \'ls\'', 'fish -c \'ls\'']
+    expect(calls.filter(command => !asks(command))).toEqual([])
+    expect(calls.filter(command => !isDestructiveCommand(`pwsh -Command "${command}"`).destructive)).toEqual([])
+    const refused = ['mksh -ec "Remove-Item a -Recurse"', 'ash -c \'rm -r x\'', 'rbash -c "rm -rf x"', 'ash -c "git push --force"']
+    expect(refused.map(command => classifyShellCommand('pwsh', command)).filter(({ destructive, unrecognized }) => !destructive || unrecognized === true)).toEqual([])
+    expect(isDestructiveCommand('pwsh -Command "ash -c \'rm -r x\'"').unrecognized).toBeUndefined()
   })
 })
 
@@ -100,7 +113,7 @@ describe('commands that start another shell', () => {
     ]
     expect(refused.filter(command => !isDestructiveCommand(command).destructive)).toEqual([])
     const allowed = [
-      'bash -c "ls | wc -l"', 'bash --norc -c "ls"', 'bash -c \'echo "$1"\' _ a', 'bash -c "cd $DIR && ls"', 'bash run.sh', 'bash -x run.sh', 'bash -s',
+      'bash -c "ls | wc -l"', 'bash --norc -c "ls"', 'bash -c \'echo "$1"\' _ a', 'bash run.sh', 'bash -x run.sh', 'bash -s',
       'powershell -NoProfile -Command "Get-ChildItem"', 'cmd.exe /c dir',
     ]
     expect(allowed.filter(command => isDestructiveCommand(command).destructive)).toEqual([])
@@ -169,7 +182,7 @@ describe('commands whose text does not show what runs', () => {
       expect(commands.filter(command => !classifyShellCommand(shell, command).destructive || unrecognized(shell, command))).toEqual([])
     }
     expect(classifyShellCommand('bash', 'powershell -c "$X"')).toEqual({
-      destructive: true, reason: 'the command that powershell would run cannot be read before it runs: powershell -c ${X}',
+      destructive: true, reason: 'the command that powershell would run cannot be read before it runs: powershell -c ${X}: powershell -c "$X"',
     })
   })
 
@@ -201,8 +214,21 @@ describe('destructive commands in every form', () => {
   it('refuses in PowerShell every line that the POSIX reading refuses', () => {
     const lines = [...NATIVE, ...POWERSHELL, ...LISTED, 'docker ps', 'Set-Content a (gc b)'].flatMap(command =>
       CARRIERS.map(carrier => carrier.replace('X', () => command)))
-    expect(lines.filter(command => refused('bash', command) && !refused('pwsh', command))).toEqual([])
+    // Bash's own syntax excludes a few ordinary PowerShell lines, such as one that calls `select`.
+    const onlyBash = (command: string): boolean => classifyShellCommand('bash', command).reason?.includes('(it cannot be separated into commands)') === true
+    expect(lines.filter(command => refused('bash', command) && !refused('pwsh', command) && !onlyBash(command))).toEqual([])
     expect(lines.filter(command => refused('bash', command)).length).toBeGreaterThan(1000)
+  })
+
+  it('refuses each command of a line that the POSIX rules refuse alone', () => {
+    const lines = NATIVE.flatMap(command => [`Get-Date\n${command}`, `Get-Date;\n${command}\nGet-Date`])
+    expect(lines.filter(command => !refused('pwsh', command))).toEqual([])
+    expect(refused('pwsh', 'curl a | bash')).toBe(true)
+  })
+
+  it('runs listed commands with a value in `$(…)` and with escapes', () => {
+    const lines = ['Write-Output $($a.Count)', 'Get-Content $($a.Path)', '"One`nTwo`nThree"', 'Write-Output "One`nTwo`nThree"', 'ls | select Name']
+    expect(lines.filter(asks)).toEqual([])
   })
 
   it('gives the reason of the POSIX rules when the PowerShell list has the command', () => {

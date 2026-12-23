@@ -247,7 +247,7 @@ async function resolveReversibleAsk(
   const { agent } = exec
   // Without an agent there is nobody to ask and no session to remember a grant for.
   if (agent === undefined) return { kind: 'deny', reason }
-  const key = reversibleAskCacheKey(exec.name, exec.arguments)
+  const key = reversibleAskCacheKey(exec.name, exec.arguments, reason)
   if (cache.has(agent.session.id, key)) {
     auditDecision(exec, 'allow', decision.matched)
     return { kind: 'allow' }

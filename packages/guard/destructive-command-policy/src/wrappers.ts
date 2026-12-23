@@ -62,6 +62,20 @@ const WRAPPERS: ReadonlyMap<string, WrapperOptions> = new Map<string, WrapperOpt
   }],
 ])
 
+/** Unix shells by program name. */
+export const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh', 'ash', 'mksh', 'rbash', 'fish', 'csh', 'tcsh'])
+/** Other programs whose arguments name a command, a script or code for another shell or machine. */
+const RUNNERS: ReadonlySet<string> = new Set([
+  'eval', 'source', '.', 'trap', 'alias', 'set-alias', 'new-alias', 'sal', 'nal',
+  'ssh', 'plink', 'mosh', 'psexec', 'winrs', 'su', 'runuser', 'pkexec', 'runas', 'gsudo', 'chroot', 'nsenter', 'unshare', 'systemd-run',
+  'npx', 'bunx', 'pnpx', 'uvx', 'watch', 'parallel', 'flock', 'script', 'expect', 'strace', 'entr', 'at', 'batch', 'forfiles',
+])
+/** Programs that run a command inside a container or another machine with one of {@link RUNNING_SUBCOMMANDS}. */
+const HOSTS: ReadonlySet<string> = new Set([
+  'docker', 'docker-compose', 'podman', 'nerdctl', 'kubectl', 'oc', 'lxc', 'incus', 'vagrant', 'multipass', 'limactl', 'flatpak', 'adb',
+])
+const RUNNING_SUBCOMMANDS: ReadonlySet<string> = new Set(['exec', 'run', 'create', 'debug', 'ssh', 'shell'])
+
 /** Stands for words that only exist when the command runs. */
 const RUNTIME_WORD: ShellToken = { text: '$(...)', hasExpansion: true }
 
@@ -130,4 +144,17 @@ export function wrappedCommands(tokens: readonly ShellToken[]): readonly (readon
   const command = args.slice(index + (options.operands ?? 0))
   if (command.length === 0) return []
   return [options.appendsInput === true ? [...command, RUNTIME_WORD] : command]
+}
+
+/**
+ * Whether a program runs another command that its arguments name, so that approving one call says nothing about the
+ * next one.
+ * @param tokens - the invocation, program name first.
+ * @returns `true` for wrappers, shells, remote shells and calls that start a command in a container.
+ */
+export function runsAnotherCommand(tokens: readonly ShellToken[]): boolean {
+  const [program, ...args] = tokens.map(token => programName(token.text)) as [string, ...string[]]
+  if (RUNNERS.has(program) || [program, ...args].some(name => WRAPPERS.has(name) || SHELLS.has(name))) return true
+  if (HOSTS.has(program) && args.some(name => RUNNING_SUBCOMMANDS.has(name))) return true
+  return wrappedCommands(tokens)?.length !== 0
 }

@@ -4,18 +4,27 @@
  * `tools/pre-execute` integration is a separate task (P3-T2) so classification
  * correctness can be reviewed and tested in isolation from plumbing.
  *
- * Tokenization and chain-splitting are shell-aware (`./tokenize.ts`, built on
- * `@yarnpkg/parsers`' real POSIX-shell grammar), not whitespace/regex-based.
+ * Every text is read twice, and the stricter verdict counts. `./bash.ts` lists
+ * each command that Bash can start and refuses what it cannot separate.
+ * `./tokenize.ts` splits the text with `@yarnpkg/parsers`' POSIX-shell grammar
+ * and sets the least that a text is held to.
  *
  * @module @deepseek-ai/dsh-destructive-command-policy
  */
 
+import { readBash } from './bash.ts'
+import { runsDownload } from './download.ts'
 import { classifyNested, programName } from './nested.ts'
-import { classifyPowerShell, classifyWindowsProgram } from './powershell-policy.ts'
+import {
+  classifyFileWrite, classifyPowerShell, classifyPowerShellCommand, classifyWindowsProgram, rebuiltCommand,
+} from './powershell-policy.ts'
+import { readPowerShell } from './powershell.ts'
 import type { ShellToken } from './tokenize.ts'
 import { tokenizeShellLine } from './tokenize.ts'
-import type { DestructiveClassification, ShellClassifiers } from './types.ts'
-import { HARMLESS, needsApproval, strictest } from './verdict.ts'
+import type {
+  BashCommand, ClassifiedCommand, DestructiveClassification, PowerShellCommand, ShellClassifiers, Verdict,
+} from './types.ts'
+import { finished, hidden, HARMLESS, needsApproval, quoting, strictest, wrapped } from './verdict.ts'
 import { wrappedCommands } from './wrappers.ts'
 
 /**
@@ -33,6 +42,11 @@ interface DestructivePattern {
 /** True when `token` looks like an `rm`/`chmod`/`chown` flag bundle, e.g. `-rf`, `-r`, `-f`, `--recursive`. */
 function isFlagToken(token: ShellToken): boolean {
   return token.text.startsWith('-')
+}
+
+/** True when a token holds a value that only exists when the command runs, other than the output of backquotes. */
+function isComputed(token: ShellToken): boolean {
+  return token.hasExpansion && token.backquoted !== true
 }
 
 /**
@@ -112,7 +126,7 @@ function matchDdToBlockDevice(tokens: ShellToken[]): string | undefined {
   const ofArg = tokens.find(t => t.text.startsWith('of='))
   if (!ofArg) return undefined
   const target = ofArg.text.slice('of='.length)
-  if (ofArg.hasExpansion) return `dd writing to a destination computed at runtime (${target}); cannot confirm it is not a block device`
+  if (isComputed(ofArg)) return `dd writing to a destination computed at runtime (${target}); cannot confirm it is not a block device`
   if (!target.startsWith('/dev/')) return undefined
   return `dd writing directly to block device ${target}`
 }
@@ -152,24 +166,25 @@ const PATTERNS: DestructivePattern[] = [
  * Classifies a shell command string as destructive-requires-confirmation or
  * not. Matches realistic command shapes an LLM would actually emit
  * (`rm -rf` variants, `git push --force`, `git reset --hard`, disk-format
- * commands, `dd` to a block device, recursive `chmod`/`chown` on `/`) against
- * a real POSIX-shell parse of the command string — see the package README's
- * "Known Limitations" section for what is deliberately not covered
- * (obfuscated/base64-encoded commands, for example).
+ * commands, `dd` to a block device, recursive `chmod`/`chown` on `/`) — see
+ * the package README's "Known Limitations" section for what is deliberately
+ * not covered.
  *
- * Command chaining (`;`, `&`, `&&`, `||`, `|`, `|&`, subshells, groups) is
- * resolved through the real grammar, and each resulting command is
- * classified independently, so a destructive command hidden after a benign
- * one — including behind a pipe — is still caught. A command name or a
- * pattern's target argument that depends on unresolved variable expansion or
- * command substitution is treated as destructive: this classifier runs
- * before the command does, so it cannot resolve `$(...)`, `` `...` ``, or
- * `$NAME` to know what they become, and a false "needs confirmation" is
- * preferable to letting a computed destructive target through unflagged.
+ * Every command of the text is classified as if it stood alone: on each line,
+ * in each branch, loop and function, and in each substitution. The strictest
+ * verdict counts. A text that cannot be separated into commands is treated as
+ * destructive. A command name or a pattern's target argument that depends on
+ * unresolved variable expansion or command substitution is treated as
+ * destructive too: this classifier runs before the command does, so it cannot
+ * resolve `$(...)`, `` `...` ``, or `$NAME` to know what they become, and a
+ * false "needs confirmation" is preferable to letting a computed destructive
+ * target through unflagged.
  *
  * A command that starts another shell is classified by the command it hands
- * over, in that shell's language. A command that runs its arguments, such as
- * `sudo`, `env`, `xargs` or `find -exec`, is classified by those arguments.
+ * over, in that shell's language, and code that a runtime value completes is
+ * destructive. A command that runs its arguments, such as `sudo`, `env`,
+ * `xargs` or `find -exec`, is classified by those arguments. A shell or
+ * interpreter that runs what the same line downloads is destructive.
  *
  * Errs toward over-flagging: a false "needs confirmation" costs one prompt, a
  * false negative is the actual safety failure.
@@ -179,28 +194,83 @@ const PATTERNS: DestructivePattern[] = [
  *   destructive command.
  */
 export function isDestructiveCommand(command: string): DestructiveClassification {
-  const trimmed = command.trim()
-  if (!trimmed) return HARMLESS
+  return finished(createClassifiers().posix(command), command)
+}
 
-  let commands: ShellToken[][]
-  try {
-    commands = tokenizeShellLine(trimmed)
-  } catch (error) {
-    // A string that fails to parse as POSIX shell syntax cannot be safely
-    // decomposed into commands; the same over-flagging bias applies.
-    /* v8 ignore next -- the parser throws only Error values */
-    const message = error instanceof Error ? error.message.split('\n')[0] : String(error)
-    return { destructive: true, reason: `command could not be parsed as shell syntax (${message}); treated as destructive out of caution: ${trimmed}` }
+/** Classify a POSIX shell text by both of its readings, with the reasons of both. */
+function classifyPosixText(command: string, shells: ShellClassifiers): Verdict {
+  const split = splitCommands(command)
+  const commands = readBash(command)
+  if (commands === undefined) {
+    const verdict = unparsed(command, split.cause ?? 'it cannot be separated into commands')
+    return strictest([verdict, classifySplit(split, command, shells)])
   }
+  const verdicts = commands.map(entry => classifyInvocation(entry.words, shells))
+  const refused = commands.filter((_, index) => isRecognized(verdicts[index] as Verdict)).map(entry => texts(entry.words))
+  // The grammar takes a line end as a blank and a comment as words. A refused command that only gains such words is the
+  // same command, and its reason is already there.
+  const rest = split.commands?.filter((tokens) => {
+    const words = texts(tokens)
+    return !refused.some(known => known.every((word, index) => word === words[index]))
+  })
+  return strictest([
+    ...verdicts,
+    ...commands.map(entry => classifyDownload(entry, command)),
+    classifySplit(rest === undefined ? split : { commands: rest }, command, shells),
+  ])
+}
 
-  return strictest(commands.map(classifyInvocation))
+/** The words of a command, with a line end or another blank inside a token taken as the end of a word. */
+function texts(tokens: readonly ShellToken[]): string[] {
+  return tokens.flatMap(token => token.text.split(/\s+/)).filter(word => word !== '')
+}
+
+/** Whether a verdict asks about a destructive command or hidden content, not only about an unknown command. */
+function isRecognized(verdict: Verdict): boolean {
+  return verdict.destructive && verdict.unrecognized !== true
+}
+
+/** Classify a command of a text by whether it runs what the text downloads. */
+function classifyDownload(entry: BashCommand, command: string): Verdict {
+  return runsDownload(entry) ? wrapped(hidden('the line runs what it downloads', command.trim())) : HARMLESS
+}
+
+/** Verdict for a text that a reading cannot decompose into commands. */
+function unparsed(command: string, cause: string): Verdict {
+  return hidden(`command could not be parsed as shell syntax (${cause}); treated as destructive out of caution`, command.trim())
+}
+
+/** The commands that the POSIX grammar splits a text into, or why the text is outside it. */
+type SplitText =
+  | { readonly commands: readonly (readonly ShellToken[])[]; readonly cause?: undefined }
+  | { readonly commands?: undefined; readonly cause: string }
+
+function splitCommands(command: string): SplitText {
+  const text = command.trim()
+  if (text === '') return { commands: [] }
+  try {
+    return { commands: tokenizeShellLine(text) }
+  } catch (syntaxError: unknown) {
+    /* v8 ignore next -- the parser throws only Error values */
+    const message = syntaxError instanceof Error ? syntaxError.message : String(syntaxError)
+    return { cause: message.split('\n', 1).join('') }
+  }
+}
+
+/**
+ * Classify a text by its commands in the POSIX grammar. The grammar covers less than Bash; a text outside it needs
+ * confirmation even when `readBash` reads it.
+ */
+function classifySplit(split: SplitText, command: string, shells: ShellClassifiers): Verdict {
+  if (split.commands === undefined) return unparsed(command, split.cause)
+  return strictest(split.commands.map(tokens => classifyInvocation(tokens, shells)))
 }
 
 /** Classify one command invocation, looking through wrappers and nested shells. */
-function classifyInvocation(tokens: readonly ShellToken[]): DestructiveClassification {
+function classifyInvocation(tokens: readonly ShellToken[], shells: ShellClassifiers): Verdict {
   const [name, ...args] = tokens
   if (name === undefined) return HARMLESS
-  if (name.hasExpansion) {
+  if (isComputed(name)) {
     const reason = `command name (${name.text}) is computed via unresolved variable expansion or command substitution; cannot classify safely`
     return { destructive: true, reason }
   }
@@ -211,14 +281,15 @@ function classifyInvocation(tokens: readonly ShellToken[]): DestructiveClassific
     const reason = pattern.test(invocation)
     if (reason) return { destructive: true, reason }
   }
-  if (program === 'eval') return isDestructiveCommand(args.map(token => token.text).join(' '))
-  const nested = classifyNested(name.text, args, SHELLS)
+  if (program === 'eval') return wrapped(shells.posix(args.map(token => token.text).join(' ')))
+  const nested = classifyNested(name.text, args, shells)
   if (nested !== undefined) return nested
-  const wrapped = wrappedCommands(tokens)
-  if (wrapped === undefined) {
-    return needsApproval(`${program} is called with an option that hides the command it runs`, tokens.map(token => token.text).join(' '))
+  const inner = wrappedCommands(tokens)
+  if (inner === undefined) {
+    const text = tokens.map(token => token.text).join(' ')
+    return wrapped(needsApproval(`${program} is called with an option that hides the command it runs`, text))
   }
-  return strictest(wrapped.map(classifyInvocation))
+  return wrapped(strictest(inner.map(words => classifyInvocation(words, shells))))
 }
 
 /** Drop the options between `git` and its subcommand, such as `-C <path>` and `--no-pager`. */
@@ -231,25 +302,108 @@ function withoutGitOptions(tokens: ShellToken[]): ShellToken[] {
   return [tokens[0], ...tokens.slice(index)]
 }
 
-/** Classifiers that a command starting another interpreter is handed to. */
-const SHELLS: ShellClassifiers = {
-  posix: isDestructiveCommand,
-  powershell: command => classifyPowerShell(command, SHELLS),
-  windowsProgram: classifyWindowsProgram,
+/**
+ * Create the classifiers for one text and the texts that its commands hand to a shell. Both readings find most of
+ * those texts, so each is classified once.
+ */
+function createClassifiers(): ShellClassifiers {
+  const verdicts = new Map<string, Verdict>()
+  const shells: ShellClassifiers = {
+    posix: (command) => {
+      const verdict = verdicts.get(command) ?? classifyPosixText(command, shells)
+      verdicts.set(command, verdict)
+      return verdict
+    },
+    powershell: command => classifyPowerShell(command, shells),
+    windowsProgram: classifyWindowsProgram,
+  }
+  return shells
 }
 
 /**
- * Classify the text of a PowerShell tool. The POSIX reading is the floor: text that it refuses is refused, and the
- * PowerShell policy can only add to that. The reason then holds both and quotes the command, because a client
- * remembers an approval by it.
+ * Classify a POSIX shell text by the POSIX grammar alone, which takes a line end as a blank. This is the least that
+ * {@link isDestructiveCommand} holds the text to.
+ * @param command - the raw shell command string.
+ * @returns the classification; a text outside the grammar is destructive.
+ */
+export function classifyByPosixGrammar(command: string): DestructiveClassification {
+  const shells: ShellClassifiers = {
+    posix: text => classifySplit(splitCommands(text), text, shells),
+    powershell: text => classifyPowerShell(text, shells),
+    windowsProgram: classifyWindowsProgram,
+    grammarOnly: true,
+  }
+  return finished(shells.posix(command), command)
+}
+
+/**
+ * Classify the text of a PowerShell tool. The POSIX rules are the floor, for the whole text and for each command in it:
+ * text that they refuse is refused, and the PowerShell policy can only add to that. The reason then holds both and
+ * quotes the command, because a client remembers an approval by it.
  */
 function classifyPowerShellTool(command: string): DestructiveClassification {
-  const posix = isDestructiveCommand(command)
-  const verdict = SHELLS.powershell(command)
-  if (!posix.destructive || posix.unrecognized === true) return verdict
-  const reason = strictest([verdict, posix]).reason as string
-  const text = command.trim()
-  return { destructive: true, reason: reason.endsWith(text) ? reason : `${reason}: ${text}` }
+  const shells = createClassifiers()
+  // `readBash` would misread `$(…)` around a value and the backquote, so PowerShell's own reader separates the commands.
+  const commands = readPowerShell(command)?.commands ?? []
+  return withPosixFloor(shells.powershell(command), [
+    classifySplit(splitCommands(command), command, shells),
+    ...commands.length < 2 ? [] : commands.map(entry => classifyInvocation(invocationOf(entry), shells)),
+    ...(readBash(command) ?? []).map(entry => classifyDownload(entry, command)),
+  ], command)
+}
+
+/** Words of a PowerShell command, its name first. */
+function invocationOf({ name, args }: PowerShellCommand): ShellToken[] {
+  return [{ text: name, hasExpansion: false }, ...args]
+}
+
+/** Combine the verdict of the PowerShell policy with those of the POSIX rules for the same text. */
+function withPosixFloor(policy: Verdict, rules: readonly Verdict[], command: string): DestructiveClassification {
+  const posix = finished(strictest(rules), command)
+  const verdict = finished(policy, command)
+  if (!posix.destructive || (posix.unrecognized === true && !verdict.destructive)) return verdict
+  // The quoted text stands for what the POSIX rules only do not know.
+  return quoting(posix.unrecognized === true ? verdict : strictest([verdict, posix]), command)
+}
+
+/**
+ * Classify each command of a text as if it stood alone, for a caller that decides some of them by other means.
+ * @param shell - `bash` or `pwsh`.
+ * @param command - the raw command text.
+ * @returns one entry per command, and one per PowerShell expression that writes a file; `undefined` for a text that
+ *   cannot be separated.
+ */
+export function classifyEachCommand(shell: string, command: string): readonly ClassifiedCommand[] | undefined {
+  const shells = createClassifiers()
+  if (shell !== 'pwsh') {
+    return readBash(command)?.map((entry) => {
+      const download = classifyDownload(entry, command)
+      return {
+        source: entry.source,
+        written: entry.words.map(token => token.text).join(' '),
+        classification: finished(strictest([shells.posix(entry.source), download]), command),
+        asks: strictest([classifyInvocation(entry.words, shells), download]).destructive,
+      }
+    })
+  }
+  const line = readPowerShell(command)
+  if (line === undefined) return undefined
+  return [
+    ...line.commands.map((entry) => {
+      const policy = strictest([...entry.writesFile ? [classifyFileWrite(command)] : [], classifyPowerShellCommand(entry, shells)])
+      const invocation = classifyInvocation(invocationOf(entry), shells)
+      const split = classifySplit(splitCommands(entry.source), entry.source, shells)
+      return {
+        source: entry.source,
+        ...rebuiltCommand(entry),
+        classification: withPosixFloor(policy, [split, invocation], command),
+        asks: policy.destructive || invocation.destructive,
+      }
+    }),
+    ...line.writingExpressions.map(source => (
+      { source, written: source, classification: finished(classifyFileWrite(command), command), asks: true }
+    )),
+  ]
 }
 
 /**

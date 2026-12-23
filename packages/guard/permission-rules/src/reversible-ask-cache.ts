@@ -15,17 +15,19 @@
 import type { SessionId } from '@deepseek-ai/dsh-session'
 
 /**
- * Build the cache key for one call shape: same tool, same arguments. Two
- * calls with the same tool name but different arguments (e.g. two different
- * shell commands both classified `reversible`) are deliberately distinct
- * entries — "the identical call" means identical arguments, not merely the
- * same matched rule.
+ * Build the cache key for one call shape: same tool, same arguments, same
+ * question. Two calls with the same tool name but different arguments (e.g.
+ * two different shell commands both classified `reversible`) are deliberately
+ * distinct entries — "the identical call" means identical arguments, not merely
+ * the same matched rule. A rule edited later asks another question, which an
+ * earlier grant does not answer.
  * @param toolName - the registry tool name of the pending call.
  * @param args - the pending call's raw arguments (losslessly JSON-serializable, per `ToolExecutionInput.arguments`'s own contract).
- * @returns a stable string key for this exact call shape.
+ * @param reason - the question that the user answers.
+ * @returns a stable string key for this exact call shape and question.
  */
-export function reversibleAskCacheKey(toolName: string, args: unknown): string {
-  return `${toolName} ${JSON.stringify(args)}`
+export function reversibleAskCacheKey(toolName: string, args: unknown, reason: string): string {
+  return JSON.stringify([toolName, args, reason])
 }
 
 /**

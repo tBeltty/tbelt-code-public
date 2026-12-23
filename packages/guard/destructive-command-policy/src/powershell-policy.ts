@@ -5,9 +5,10 @@
 
 import { classifyNested, isPowerShell, programName } from './nested.ts'
 import { readPowerShell } from './powershell.ts'
-import type { DestructiveClassification, PowerShellCommand, PowerShellToken, ShellClassifiers } from './types.ts'
-import { hidden, HARMLESS, needsApproval, strictest } from './verdict.ts'
+import type { PowerShellCommand, PowerShellToken, ShellClassifiers, Verdict } from './types.ts'
+import { hidden, HARMLESS, needsApproval, strictest, wrapped } from './verdict.ts'
 import { hasListEntry, isListedProgram } from './windows-programs.ts'
+import { runsAnotherCommand } from './wrappers.ts'
 
 /** Built-in aliases of the listed commands, and of the commands named in {@link CHANGES_DATA}. */
 const ALIASES: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -135,8 +136,22 @@ function deletesUnseenItems(canonical: string, { args, piped }: PowerShellComman
   return canonical === 'remove-item' && (piped || args.some(token => token.block || token.hasExpansion))
 }
 
-/** Classify one command: harmless only when it is on the closed list. */
-function classifyCommand(command: PowerShellCommand, shells: ShellClassifiers): DestructiveClassification {
+/**
+ * Classify a redirection to a file.
+ * @param command - the text that has it.
+ * @returns a verdict that asks.
+ */
+export function classifyFileWrite(command: string): Verdict {
+  return needsApproval('a redirection writes to a file', command)
+}
+
+/**
+ * Classify one command of a PowerShell text.
+ * @param command - a command that `readPowerShell` found.
+ * @param shells - classifiers for the interpreters a command can start.
+ * @returns `destructive: false` only when the command is on the closed list.
+ */
+export function classifyPowerShellCommand(command: PowerShellCommand, shells: ShellClassifiers): Verdict {
   const { name, args, piped } = command
   const canonical = canonicalName(name)
   if (READ_ONLY.has(canonical)) return HARMLESS
@@ -158,7 +173,8 @@ function classifyCommand(command: PowerShellCommand, shells: ShellClassifiers): 
   const unlisted = PARTLY_LISTED.has(canonical) || hasListEntry(canonical)
     ? needsApproval(`these arguments of ${name} are not on the list of commands that run without approval`, text)
     : needsApproval(`${name} is not on the list of commands that run without approval`, text, true)
-  return nested === undefined ? unlisted : strictest([nested, unlisted])
+  if (nested !== undefined) return strictest([nested, unlisted])
+  return runsAnotherCommand([{ text: name, hasExpansion: false }, ...args]) ? wrapped(unlisted) : unlisted
 }
 
 /**
@@ -168,11 +184,12 @@ function classifyCommand(command: PowerShellCommand, shells: ShellClassifiers): 
  * @returns `destructive: false` only when every command in the text is on the closed list; `unrecognized` when the
  *   text can be read and none of its commands off the list is a known destructive one.
  */
-export function classifyPowerShell(command: string, shells: ShellClassifiers): DestructiveClassification {
+export function classifyPowerShell(command: string, shells: ShellClassifiers): Verdict {
   const line = readPowerShell(command)
   if (line === undefined) return hidden('this PowerShell command uses syntax that cannot be checked before it runs', command)
-  const verdicts = line.commands.map(entry => classifyCommand(entry, shells))
-  return strictest(line.writesFile ? [needsApproval('a redirection writes to a file', command), ...verdicts] : verdicts)
+  const verdicts = line.commands.map(entry => classifyPowerShellCommand(entry, shells))
+  const writesFile = line.writingExpressions.length > 0 || line.commands.some(entry => entry.writesFile)
+  return strictest(writesFile ? [classifyFileWrite(command), ...verdicts] : verdicts)
 }
 
 /**
@@ -181,7 +198,7 @@ export function classifyPowerShell(command: string, shells: ShellClassifiers): D
  * @param args - literal arguments.
  * @returns `destructive: false` only when the call is on the list.
  */
-export function classifyWindowsProgram(name: string, args: readonly string[]): DestructiveClassification {
+export function classifyWindowsProgram(name: string, args: readonly string[]): Verdict {
   if (!isPath(name) && isListedProgram(programName(name), args, false)) return HARMLESS
   const reason = `${name} is not on the list of programs that run without approval`
   return needsApproval(reason, [name, ...args].join(' '), !hasListEntry(programName(name)))
@@ -195,8 +212,16 @@ export function classifyWindowsProgram(name: string, args: readonly string[]): D
 export function powerShellSegments(command: string): { readonly written: string; readonly resolved: string }[] | undefined {
   const line = readPowerShell(command)
   if (line === undefined || line.commands.length === 0) return undefined
-  return line.commands.map(({ name, args }) => {
-    const rest = args.map(token => ` ${token.text}`).join('')
-    return { written: `${name}${rest}`, resolved: `${canonicalName(name)}${rest}` }
-  })
+  return line.commands.map(entry => rebuiltCommand(entry))
+}
+
+/**
+ * Rebuild one PowerShell command from its words.
+ * @param command - a command that `readPowerShell` found.
+ * @returns its text as written and its text with the alias resolved.
+ */
+export function rebuiltCommand(command: PowerShellCommand): { readonly written: string; readonly resolved: string } {
+  const { name, args } = command
+  const rest = args.map(token => ` ${token.text}`).join('')
+  return { written: `${name}${rest}`, resolved: `${canonicalName(name)}${rest}` }
 }

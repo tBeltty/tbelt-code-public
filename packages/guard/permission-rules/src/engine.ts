@@ -9,7 +9,10 @@
  */
 
 import picomatch from 'picomatch'
-import { classifyShellCommand, powerShellSegments, tokenizeShellLine } from '@deepseek-ai/dsh-destructive-command-policy'
+import {
+  classifyByPosixGrammar, classifyEachCommand, classifyShellCommand, joinBashLines, powerShellSegments, tokenizeShellLine,
+} from '@deepseek-ai/dsh-destructive-command-policy'
+import type { ClassifiedCommand, DestructiveClassification } from '@deepseek-ai/dsh-destructive-command-policy'
 import type { PermissionRule, RiskTier, RuleOutcome } from './schema.ts'
 import type { PermissionDecisionMatch } from './types.ts'
 
@@ -59,6 +62,11 @@ function forCommandGlob(value: string): string {
   return value.replaceAll('/', SLASH_PLACEHOLDER)
 }
 
+/** Whether `pattern` matches a command text from its first to its last character. */
+function matchesText(pattern: string, text: string, nocase = false): boolean {
+  return picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern), { nocase })
+}
+
 /**
  * Split a shell line into one text per command invocation (`a && b | c`
  * yields `a`, `b`, `c`), each rebuilt by joining the command's parsed
@@ -85,8 +93,7 @@ export function commandSegments(command: string): string[] | undefined {
  * read the line as POSIX text: a match there is enough for `deny` and `ask`, and `allow` needs it too.
  */
 function powerShellMatches(rule: PermissionRule, pattern: string, command: string): boolean {
-  const matches = (text: string, nocase: boolean): boolean =>
-    picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern), { nocase })
+  const matches = (text: string, nocase: boolean): boolean => matchesText(pattern, text, nocase)
   const segments = powerShellSegments(command)
   if (rule.outcome === 'allow') {
     return segments !== undefined && matchesPosix(rule, pattern, command) && segments.every(segment => matches(segment.written, false))
@@ -103,7 +110,7 @@ function commandMatches(rule: PermissionRule, pattern: string, toolName: string,
 
 /** {@link commandMatches} for text read as a POSIX shell line. */
 function matchesPosix(rule: PermissionRule, pattern: string, command: string): boolean {
-  const matches = (text: string): boolean => picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern))
+  const matches = (text: string): boolean => matchesText(pattern, text)
   const segments = commandSegments(command)
   if (rule.outcome === 'allow') return segments !== undefined && matches(command) && segments.every(matches)
   return matches(command) || (segments?.some(matches) ?? false)
@@ -134,18 +141,38 @@ export function matchRule(
   command: string | undefined,
   agentPreset?: string,
 ): PermissionRule | undefined {
-  const firstMatch = (matches: typeof commandMatches): PermissionRule | undefined => rules.find((rule) => {
+  const firstMatch = (matches: (rule: PermissionRule, pattern: string, text: string) => boolean): PermissionRule | undefined =>
+    firstRule(rules, toolName, agentPreset, (rule, pattern) => command !== undefined && matches(rule, pattern, command))
+  // A `deny` that the POSIX reading finds first holds, whatever an earlier rule matches in the PowerShell reading.
+  const posix = toolName === 'pwsh' ? firstMatch(matchesPosix) : undefined
+  return posix?.outcome === 'deny' ? posix : firstMatch((rule, pattern, text) => commandMatches(rule, pattern, toolName, text))
+}
+
+/** The first rule for the tool and agent whose `commandPattern`, when it has one, passes `matches`. */
+function firstRule(
+  rules: readonly PermissionRule[], toolName: string, agentPreset: string | undefined,
+  matches: (rule: PermissionRule, pattern: string) => boolean,
+): PermissionRule | undefined {
+  return rules.find((rule) => {
     if (!picomatch.isMatch(toolName, rule.match.tool)) return false
     if (rule.match.agent !== undefined) {
       if (agentPreset === undefined || !picomatch.isMatch(agentPreset, rule.match.agent)) return false
     }
-    if (rule.match.commandPattern === undefined) return true
-    if (command === undefined) return false
-    return matches(rule, rule.match.commandPattern, toolName, command)
+    return rule.match.commandPattern === undefined || matches(rule, rule.match.commandPattern)
   })
-  // A `deny` that the POSIX reading finds first holds, whatever an earlier rule matches in the PowerShell reading.
-  const posix = toolName === 'pwsh' ? firstMatch((rule, pattern, _tool, text) => matchesPosix(rule, pattern, text)) : undefined
-  return posix?.outcome === 'deny' ? posix : firstMatch(commandMatches)
+}
+
+/**
+ * The first rule that matches a command itself. {@link matchRule} also matches the commands inside it, such as the one
+ * of a substitution, and those can hide this rule.
+ */
+function ownRule(
+  rules: readonly PermissionRule[], toolName: string, { source, written, resolved }: ClassifiedCommand,
+  agentPreset: string | undefined,
+): PermissionRule | undefined {
+  return firstRule(rules, toolName, agentPreset, (rule, pattern) => rule.outcome === 'allow'
+    ? [source, written].every(text => matchesText(pattern, text))
+    : [source, written, resolved ?? written].some(text => matchesText(pattern, text, toolName === 'pwsh')))
 }
 
 /** One resolved evaluation: the outcome to enforce and the fact that produced it. */
@@ -166,6 +193,11 @@ export interface PermissionDecision {
    */
   readonly riskTier?: RiskTier
   /**
+   * Present only when `outcome` is `'ask'`: what the user is asked, one entry for each rule or classifier reason that
+   * asks about a command of the call. `matched` holds one of them.
+   */
+  readonly questions?: readonly string[]
+  /**
    * The classifier asks only because the command is not known to be harmless.
    * PowerShell text that cannot be read does not have this mark.
    * `./index.ts` lets such a call run under the `never` approval policy, where
@@ -174,8 +206,30 @@ export interface PermissionDecision {
   readonly unrecognized?: true
 }
 
+const STRICTNESS: Readonly<Record<RuleOutcome, number>> = { allow: 0, ask: 1, deny: 2 }
+
+/**
+ * Combine two decisions about one call: the one that lets less run without a question, or both questions when both ask.
+ * A client remembers an approval by its reason, so no question is left out of it.
+ */
+function combined(first: PermissionDecision, second: PermissionDecision): PermissionDecision {
+  if (first.questions === undefined || second.questions === undefined) {
+    return STRICTNESS[first.outcome] >= STRICTNESS[second.outcome] ? first : second
+  }
+  const questions = [...new Set([...first.questions, ...second.questions])]
+  if (first.riskTier === second.riskTier && first.unrecognized === second.unrecognized) return { ...first, questions }
+  // A remembered grant or a session that never asks lets the call run only when both decisions do.
+  const { outcome, matched } = first.riskTier === 'reversible' || first.unrecognized === true ? second : first
+  return { outcome, matched, questions, riskTier: 'irreversible' }
+}
+
 /**
  * Resolve one pending tool call's full permission decision.
+ *
+ * With rules in the table, a shell text is decided as a whole and once per
+ * command as if that command stood alone. The strictest decision counts, and
+ * an `ask` carries the question of every command that asks. A `pwsh` text that
+ * does not ask as a whole keeps that decision.
  *
  * Precedence: an explicit rule-table match wins outright at whatever
  * outcome it declares — including `allow`, which is how an operator
@@ -208,38 +262,117 @@ export function evaluateCall(
   agentPreset?: string,
 ): PermissionDecision {
   const command = commandTextOf(toolName, args)
+  const written = decideText(rules, toolName, command, agentPreset)
+  if (command === undefined || rules.length === 0) return written
+  let whole = written
+  // A text that the POSIX grammar refuses as written keeps its decision.
+  if (toolName === 'bash' && !classifyByPosixGrammar(command).destructive) {
+    whole = allowedWhenJoined(written, decideText(rules, toolName, joinBashLines(command) ?? command, agentPreset))
+  }
+  // The PowerShell reading of a whole text already covers each of its commands unless a rule decides it.
+  if (toolName === 'pwsh' && whole.outcome !== 'ask') return whole
+  const decisions = classifyEachCommand(toolName, command)
+    ?.flatMap((entry) => {
+      const { source, classification, asks } = entry
+      return [
+        decideText(rules, toolName, source, agentPreset, () => classification),
+        decideBy(ownRule(rules, toolName, entry, agentPreset), toolName, asks ? classification : undefined),
+      ]
+    })
+    ?? decideParts(rules, toolName, command, agentPreset)
+  return decisions.filter(decision => !holds(whole, decision)).reduce(combined, whole)
+}
+
+/** Whether the classifier's reason for a whole text already holds its reason for one command of the text. */
+function holds(whole: PermissionDecision, command: PermissionDecision): boolean {
+  return whole.matched.kind === 'destructive-command' && command.matched.kind === 'destructive-command'
+    && (whole.unrecognized !== true || command.unrecognized === true)
+}
+
+/** Decide the parts of a text that cannot be separated into commands. */
+function decideParts(
+  rules: readonly PermissionRule[], toolName: string, command: string, agentPreset: string | undefined,
+): PermissionDecision[] {
+  // No `allow` rule covers such a text, and the other rules match its parts.
+  const restricting = rules.filter(rule => rule.outcome !== 'allow' || rule.match.commandPattern === undefined)
+  // Whether a backslash joins two lines depends on the part that cannot be read, so both readings count.
+  const parts = [command, command.replaceAll('\\\n', '')]
+    .flatMap(text => text.split(/[;|&(){}`\r\n]+/))
+    .map(part => part.replace(LEADING_KEYWORDS, '').trim())
+    .filter(part => part !== '')
+  // A rule with a pattern may cover one part only, so the rest of the text counts as unmatched. Nothing tells whether an
+  // `ask` rule with a pattern would match it, so a later `ask` rule for every command does not stand for that rule.
+  const asking = firstRule(rules, toolName, agentPreset, rule => rule.outcome === 'ask')
+  const general = rules.filter(({ match, outcome }) => match.commandPattern === undefined
+    && (outcome === 'allow' || (outcome === 'ask' && asking?.match.commandPattern === undefined)))
+  return [
+    decideText(general, toolName, command, agentPreset),
+    ...[command, ...parts]
+      .map(text => decideText(restricting, toolName, text, agentPreset))
+      .filter(({ matched }) => matched.kind === 'rule'),
+  ]
+}
+
+/**
+ * Let an `allow` rule cover a text with a line end after `&&`, `||` or `|`, as it covers the same text on one line.
+ * @param written - the decision for the text as written.
+ * @param joined - the decision for the text on one line.
+ * @returns `joined` when a rule allows it and no rule matches the text as written.
+ */
+function allowedWhenJoined(written: PermissionDecision, joined: PermissionDecision): PermissionDecision {
+  return written.matched.kind !== 'rule' && joined.matched.kind === 'rule' && joined.outcome === 'allow' ? joined : written
+}
+
+/** Bash keywords in front of a command. */
+const LEADING_KEYWORDS = /^\s*(?:(?:!|if|then|elif|else|while|until|do|time(?:\s+-p)?)\s+)+/
+
+/** Decide one text by the first rule that matches it, or by the classifier when none does. */
+function decideText(
+  rules: readonly PermissionRule[], toolName: string, command: string | undefined, agentPreset: string | undefined,
+  classify = (text: string): DestructiveClassification => classifyShellCommand(toolName, text),
+): PermissionDecision {
   const rule = matchRule(rules, toolName, command, agentPreset)
+  return decideBy(rule, toolName, rule !== undefined || command === undefined ? undefined : classify(command))
+}
+
+/** The decision of a rule, or of the classifier when no rule matches. */
+function decideBy(
+  rule: PermissionRule | undefined, toolName: string, classified: DestructiveClassification | undefined,
+): PermissionDecision {
   if (rule !== undefined) {
     return {
       outcome: rule.outcome,
       matched: { kind: 'rule', priority: rule.priority, ...rule.description !== undefined ? { description: rule.description } : {} },
-      ...rule.outcome === 'ask' ? { riskTier: rule.risk ?? 'irreversible' } : {},
+      ...rule.outcome === 'ask' ? { riskTier: rule.risk ?? 'irreversible', questions: [questionOf(rule, toolName)] } : {},
     }
   }
-  if (command !== undefined) {
-    const classified = classifyShellCommand(toolName, command)
-    if (classified.destructive) {
-      /* v8 ignore next -- every destructive classification carries a reason */
-      const reason = classified.reason ?? `"${toolName}" classified as destructive`
-      return {
-        outcome: 'ask',
-        matched: { kind: 'destructive-command', reason },
-        riskTier: 'irreversible',
-        ...classified.unrecognized === true ? { unrecognized: true as const } : {},
-      }
-    }
+  if (classified?.destructive !== true) return { outcome: 'allow', matched: { kind: 'none' } }
+  /* v8 ignore next -- every destructive classification carries a reason */
+  const reason = classified.reason ?? `"${toolName}" classified as destructive`
+  return {
+    outcome: 'ask',
+    matched: { kind: 'destructive-command', reason },
+    riskTier: 'irreversible',
+    questions: [reason],
+    ...classified.unrecognized === true ? { unrecognized: true as const } : {},
   }
-  return { outcome: 'allow', matched: { kind: 'none' } }
+}
+
+/** The question of an `ask` rule. Priorities repeat across contributions, so the pattern tells two rules apart. */
+function questionOf({ priority, description, match }: PermissionRule, toolName: string): string {
+  if (description !== undefined) return description
+  const question = `permission-rules: rule[priority=${priority}] asks "${toolName}"`
+  return match.commandPattern === undefined ? question : `${question} for "${match.commandPattern}"`
 }
 
 /**
  * Render a rule-table or classifier match into a model/UI-facing reason string.
  * @param decision - the resolved decision from {@link evaluateCall}.
  * @param toolName - the registry tool name of the pending call.
- * @returns the rule's `description`, the classifier's reason, or a fallback naming the rule's `priority` and outcome.
+ * @returns every question of an `ask`; otherwise the rule's `description`, or a fallback naming its `priority` and outcome.
  */
 export function reasonFor(decision: PermissionDecision, toolName: string): string {
-  if (decision.matched.kind === 'destructive-command') return decision.matched.reason
+  if (decision.questions !== undefined) return decision.questions.join('; ')
   if (decision.matched.kind === 'rule') {
     if (decision.matched.description !== undefined) return decision.matched.description
     return `permission-rules: rule[priority=${decision.matched.priority}] ${decision.outcome}s "${toolName}"`

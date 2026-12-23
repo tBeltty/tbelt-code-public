@@ -4,6 +4,16 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.3.0-rc.4.20261223.2] - 2026-12-23
+
+### Changed
+
+- When the agent runs several commands in one line or script, the app checks each one on its own, and the strictest result decides whether it needs your approval.
+- A line that runs what it downloads, such as `curl … | sh`, and `bash -c` with a variable in its command need your approval. A session with full access rejects them.
+- When several commands of a line need your approval, the question gives the reason of each one, including those that your own rules ask about.
+- Allowing a command for the session covers only that exact text when it runs another command, as `bash -c`, `sudo` and `ssh` do.
+- In PowerShell, when a rule of yours asks about commands with a wide pattern such as `*`, each line that the app cannot check asks for its own approval.
+
 ## [0.3.0-rc.4.20261223] - 2026-12-23
 
 ### Added
@@ -533,7 +543,8 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 - Downloads no longer return an older installer.
 - A key that ran out of credit or hit its spending limit is reported as a quota problem instead of an invalid API key.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223.2...HEAD
+[0.3.0-rc.4.20261223.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.2
 [0.3.0-rc.4.20261223]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223
 [0.2.3-alpha.3.20261128]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.3-alpha.3.20261128
 [0.2.2-rc.4.20261118]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.2-rc.4.20261118

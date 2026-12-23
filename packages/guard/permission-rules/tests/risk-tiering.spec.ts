@@ -223,6 +223,38 @@ describe('risk-tiered ask gating — real composition', () => {
     expect(answerer.calls).toBe(2)
   })
 
+  it('a reversible-tier grant does not answer the question of a rule that replaced the first one', async () => {
+    const ctx = await boot([])
+    const answerer = countingAnswerer(ctx)
+    const agent = await agentWithOpenTurn(ctx, 'reversible-edited-rule-session')
+    for (const description of ['first question', 'first question', 'second question']) {
+      const remove = ctx.permissionRules.contribute([{ ...REVERSIBLE_ASK_RULE, description }])
+      await call(ctx, { command: 'npm test a' }, agent)
+      remove()
+    }
+    expect(answerer.calls).toBe(2)
+  })
+
+  it('an approval that a client remembers by its reason answers only the questions it showed', async () => {
+    for (const risk of ['reversible', 'irreversible'] as const) {
+      const ctx = await boot([{ priority: 0, match: { tool: 'bash', commandPattern: 'git *' }, outcome: 'ask', risk }])
+      const asked: string[] = []
+      const granted = new Set<string | undefined>()
+      ctx.on('approval/request', (request) => {
+        if (!granted.has(request.reason)) asked.push(request.reason ?? '')
+        granted.add(request.reason)
+        return Promise.resolve<ApprovalOutcome>('allowed-once')
+      })
+      const agent = await agentWithOpenTurn(ctx, `remembered-${risk}-session`)
+      const commands = ['rm -rf a', 'git push; rm -rf a', 'git fetch; rm -rf a', 'rm -rf a; ls']
+      for (const command of commands) expect((await call(ctx, { command }, agent)).isError).toBe(false)
+      const deletes = 'rm -rf (recursive + force removal) targeting a'
+      expect(asked).toEqual([deletes, `permission-rules: rule[priority=0] asks "bash" for "git *"; ${deletes}`])
+      await ctx.fiber.dispose()
+      if (root !== undefined) await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('a reversible-tier grant does not leak across sessions', async () => {
     const ctx = await boot([REVERSIBLE_ASK_RULE])
     const answerer = countingAnswerer(ctx)

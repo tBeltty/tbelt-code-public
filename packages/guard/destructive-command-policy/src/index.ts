@@ -7,8 +7,9 @@
  * @module @deepseek-ai/dsh-destructive-command-policy
  */
 
+export { joinBashLines, readBash } from './bash.ts'
 export * from './classify.ts'
 export { powerShellSegments } from './powershell-policy.ts'
 export { tokenizeShellLine } from './tokenize.ts'
 export type { ShellToken } from './tokenize.ts'
-export type { DestructiveClassification } from './types.ts'
+export type { BashCommand, ClassifiedCommand, DestructiveClassification } from './types.ts'

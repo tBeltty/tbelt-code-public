@@ -1,10 +1,12 @@
 /** Classification of a command that starts another command interpreter. */
 
 import type { ShellToken } from './tokenize.ts'
-import type { DestructiveClassification, ShellClassifiers } from './types.ts'
-import { hidden, HARMLESS, needsApproval } from './verdict.ts'
+import type { ShellClassifiers, Verdict } from './types.ts'
+import { hidden, HARMLESS, needsApproval, strictest, wrapped } from './verdict.ts'
 
 const POSIX_SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'dash', 'zsh', 'ksh'])
+/** Shells for which `[[` and `((` are no keywords: they start a command named `[[` and nested subshells. */
+const PLAIN_SHELLS: ReadonlySet<string> = new Set(['sh', 'dash'])
 const POWERSHELLS: ReadonlySet<string> = new Set(['powershell', 'pwsh'])
 /** Interpreters whose input this package does not read. */
 const UNREAD_INTERPRETERS: ReadonlySet<string> = new Set(['wsl', 'wscript', 'cscript', 'mshta'])
@@ -38,7 +40,7 @@ export function isPowerShell(name: string): boolean {
   return POWERSHELLS.has(programName(name))
 }
 
-function unread(name: string, args: readonly ShellToken[], verdict = needsApproval): DestructiveClassification {
+function unread(name: string, args: readonly ShellToken[], verdict = needsApproval): Verdict {
   const text = [name, ...args.map(token => token.text)].join(' ')
   return verdict(`the command that ${name} would run cannot be read before it runs`, text)
 }
@@ -49,20 +51,69 @@ function literalText(tokens: readonly ShellToken[]): string | undefined {
   return tokens.map(token => token.text).join(' ')
 }
 
+/** Where a POSIX shell takes its commands from: a word, a script file, its input, or an option that is not known. */
+export type ShellSource =
+  | { readonly kind: 'command' | 'script'; readonly word: ShellToken }
+  | { readonly kind: 'input' | 'unread' }
+
 /**
- * Command text of `sh -c <command>`, with runtime values rendered as placeholders.
- * @returns the text; `null` when an option prevents reading it; `undefined` for a script file or the shell's own input.
+ * Find what a POSIX shell runs. The options of `-c` can follow it, and its command is the first word after them.
+ * @param args - arguments of the shell.
+ * @returns the source of its commands.
  */
-function posixCommand(args: readonly ShellToken[]): string | null | undefined {
+export function shellSource(args: readonly ShellToken[]): ShellSource {
+  let command = false
+  let input = false
+  let index = 0
+  for (; index < args.length; index++) {
+    const { text } = args[index] as ShellToken
+    if (/^[-+][a-z]+$/i.test(text)) {
+      command ||= text.includes('c')
+      input ||= text.includes('s')
+      // Each `o` names an option in a word of its own. Words after the command become its positional parameters.
+      index += text.replaceAll(/[^o]/gi, '').length
+    } else if (/^[-+]./.test(text) && text !== '--') {
+      if (!POSIX_SWITCHES.has(text)) return { kind: 'unread' }
+    } else if (!/^--?$/.test(text)) {
+      break
+    }
+  }
+  const word = args[index]
+  if (command) return word === undefined ? { kind: 'unread' } : { kind: 'command', word }
+  return word === undefined || input ? { kind: 'input' } : { kind: 'script', word }
+}
+
+/**
+ * Command of `sh -c <command>`, with runtime values rendered as placeholders.
+ * @returns the word; `null` when an option prevents reading it; `undefined` for a script file or the shell's own input.
+ */
+function posixCommand(args: readonly ShellToken[]): ShellToken | null | undefined {
   for (let index = 0; index < args.length; index++) {
     const { text } = args[index] as ShellToken
     if (/^[-+]o$/i.test(text)) index++
     // Words after the command become its positional parameters, which the classifier sees as variables.
-    else if (/^-[a-z]*c[a-z]*$/i.test(text)) return args[index + 1]?.text ?? null
+    else if (/^-[a-z]*c[a-z]*$/i.test(text)) return args[index + 1] ?? null
     else if (/^--./.test(text) && !POSIX_SWITCHES.has(text)) return null
     else if (!text.startsWith('-')) return undefined
   }
   return undefined
+}
+
+function classifyPosixShell(program: string, args: readonly ShellToken[], shells: ShellClassifiers): Verdict | undefined {
+  const command = posixCommand(args)
+  if (command === null) return unread(program, args)
+  if (shells.grammarOnly === true) return command === undefined ? undefined : shells.posix(command.text)
+  const verdicts: Verdict[] = []
+  if (command !== undefined) {
+    verdicts.push(shells.posix(command.text))
+    if (PLAIN_SHELLS.has(program) && /\[\[|(?<!\$)\(\(/.test(command.text)) {
+      verdicts.push(shells.posix(command.text.replaceAll('[[', '[').replaceAll(/(?<!\$)\(\(/g, '( (')))
+    }
+  }
+  const source = shellSource(args)
+  const written = source.kind === 'command' ? source.word : command
+  if (written?.hasExpansion === true) verdicts.push(hidden(`${program} runs code that is only complete at runtime`, written.text))
+  return verdicts.length === 0 ? undefined : strictest(verdicts)
 }
 
 /** PowerShell arguments from the first one that decides what runs. */
@@ -111,13 +162,13 @@ function cmdWords(args: readonly ShellToken[]): string[] | undefined {
  */
 export function classifyNested(
   name: string, args: readonly ShellToken[], shells: ShellClassifiers,
-): DestructiveClassification | undefined {
-  const program = programName(name)
-  if (POSIX_SHELLS.has(program)) {
-    const command = posixCommand(args)
-    if (command === undefined) return undefined
-    return command === null ? unread(program, args) : shells.posix(command)
-  }
+): Verdict | undefined {
+  const verdict = classifyInterpreterCall(programName(name), args, shells)
+  return verdict === undefined ? undefined : wrapped(verdict)
+}
+
+function classifyInterpreterCall(program: string, args: readonly ShellToken[], shells: ShellClassifiers): Verdict | undefined {
+  if (POSIX_SHELLS.has(program)) return classifyPosixShell(program, args, shells)
   if (isPowerShell(program)) {
     const operands = afterPowershellSwitches(args)
     const command = powershellCommand(operands)

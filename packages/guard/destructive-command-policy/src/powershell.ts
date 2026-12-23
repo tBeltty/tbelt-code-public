@@ -4,22 +4,15 @@
  * literal console writes. Every other construct is refused, so a caller treats the line as unknown.
  */
 
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { PowerShellCommand, PowerShellToken } from './types.ts'
-
-/** Raised inside the reader for a construct outside the supported subset. */
-class UnsupportedSyntax extends HarnessError {
-  constructor() {
-    super('PowerShell syntax outside the supported subset', 'UNSUPPORTED_SYNTAX')
-  }
-}
+import { UnsupportedSyntax } from './unsupported-syntax.ts'
 
 /** What the reader found in a line it understood. */
 export interface PowerShellLine {
   /** Every command the line can run, including those inside script blocks and parentheses. */
   readonly commands: readonly PowerShellCommand[]
-  /** A redirection writes to a file. */
-  readonly writesFile: boolean
+  /** Every expression, as written, whose output a redirection writes to a file. */
+  readonly writingExpressions: readonly string[]
 }
 
 /** Curly quotes, which PowerShell accepts in place of straight ones, even to close a string. */
@@ -49,7 +42,7 @@ const RESERVED_VARIABLE = /^(?:ps|confirm|whatif|ofs$|execution|output|home$|max
 /** Recursive-descent reader over one command text. */
 class Reader {
   readonly commands: PowerShellCommand[] = []
-  writesFile = false
+  readonly writingExpressions: string[] = []
   private at = 0
 
   constructor(private readonly source: string) {}
@@ -96,7 +89,7 @@ class Reader {
     while (true) {
       this.skip(true)
       if (this.ended) {
-        if (closer !== '') throw new UnsupportedSyntax()
+        if (closer !== '') throw new UnsupportedSyntax('PowerShell')
         return
       }
       if (this.char === closer) {
@@ -112,7 +105,7 @@ class Reader {
         this.skip(false)
       }
       if (this.char !== closer && !/^(?:[;\r\n]|$)/.test(this.char)) {
-        throw new UnsupportedSyntax()
+        throw new UnsupportedSyntax('PowerShell')
       }
     }
   }
@@ -122,7 +115,7 @@ class Reader {
     const variable = this.take(VARIABLE)
     if (variable !== undefined && this.take(ASSIGNMENT) !== undefined) {
       const name = variable.slice(1)
-      if (!/^[A-Za-z_]\w*$/.test(name) || RESERVED_VARIABLE.test(name)) throw new UnsupportedSyntax()
+      if (!/^[A-Za-z_]\w*$/.test(name) || RESERVED_VARIABLE.test(name)) throw new UnsupportedSyntax('PowerShell')
       this.skip(true)
       this.pipeline()
       return
@@ -139,45 +132,49 @@ class Reader {
 
   /** Read one pipeline stage: an expression, a literal console write, or a command. */
   private element(piped: boolean): void {
+    const start = this.at
     if (this.take(CONSOLE_WRITE) !== undefined) {
       this.skip(false)
       if (this.char !== ')') this.operand()
       this.skip(false)
-      if (this.take(/\)/y) === undefined) throw new UnsupportedSyntax()
-      this.redirections()
+      if (this.take(/\)/y) === undefined) throw new UnsupportedSyntax('PowerShell')
+      this.redirections(start)
       return
     }
     if (/["'$(@!\d-]/.test(this.char)) {
       this.expression()
-      this.redirections()
+      this.redirections(start)
       return
     }
     const called = this.take(/&(?!&)/y) !== undefined
     if (called) this.skip(false)
     const name = called && /["']/.test(this.char) ? this.literal() : this.take(COMMAND_NAME) ?? this.take(COMMAND_PATH)
     // `foreach` opens a loop statement unless a pipeline feeds it.
-    if (name === undefined || (!piped && !called && name.toLowerCase() === 'foreach')) throw new UnsupportedSyntax()
+    if (name === undefined || (!piped && !called && name.toLowerCase() === 'foreach')) throw new UnsupportedSyntax('PowerShell')
     const args: PowerShellToken[] = []
-    this.commands.push({ name, args, piped })
+    const command = { source: '', name, args, piped, writesFile: false }
+    this.commands.push(command)
     while (true) {
       this.skip(false)
-      if (this.ended || /[;|)}\r\n]/.test(this.char) || this.peek('&&')) return
-      if (this.redirection() || this.take(/,/y) !== undefined) continue
-      args.push(this.argument())
+      if (this.ended || /[;|)}\r\n]/.test(this.char) || this.peek('&&')) break
+      const target = this.redirection()
+      if (target === 'file') command.writesFile = true
+      if (target === undefined && this.take(/,/y) === undefined) args.push(this.argument())
     }
+    command.source = this.source.slice(start, this.at).trim()
   }
 
   /** A quoted command name; it must not contain a variable. */
   private literal(): string {
     const token = this.quotedWord()
-    if (token.hasExpansion) throw new UnsupportedSyntax()
+    if (token.hasExpansion) throw new UnsupportedSyntax('PowerShell')
     return token.text
   }
 
   /** A word that opens with a quote. PowerShell ends it at the closing quote, so adjoining text is refused. */
   private quotedWord(): PowerShellToken {
     const token = this.string()
-    if (!this.matches(WORD_END)) throw new UnsupportedSyntax()
+    if (!this.matches(WORD_END)) throw new UnsupportedSyntax('PowerShell')
     return token
   }
 
@@ -196,7 +193,7 @@ class Reader {
     if (/["']/.test(this.char)) {
       this.string()
     } else if (this.take(NUMBER) === undefined && !this.group() && !this.variable()) {
-      throw new UnsupportedSyntax()
+      throw new UnsupportedSyntax('PowerShell')
     }
   }
 
@@ -209,7 +206,7 @@ class Reader {
 
   private properties(): void {
     this.take(PROPERTY_PATH)
-    if (/[([{:]/.test(this.char)) throw new UnsupportedSyntax()
+    if (/[([{:]/.test(this.char)) throw new UnsupportedSyntax('PowerShell')
   }
 
   /** Read `(…)`, `$(…)` or `@(…)` with its properties. */
@@ -227,14 +224,14 @@ class Reader {
     let text = ''
     let hasExpansion = false
     while (true) {
-      if (this.ended) throw new UnsupportedSyntax()
+      if (this.ended) throw new UnsupportedSyntax('PowerShell')
       if (this.char === quote) {
         this.at++
         if (this.char !== quote) return { text, hasExpansion, block: false }
       } else if (quote === '"' && this.char === '`') {
         this.at++
       } else if (quote === '"' && this.char === '$') {
-        if (/[({]/.test(this.source.charAt(this.at + 1))) throw new UnsupportedSyntax()
+        if (/[({]/.test(this.source.charAt(this.at + 1))) throw new UnsupportedSyntax('PowerShell')
         hasExpansion = true
       }
       text += this.char
@@ -250,7 +247,7 @@ class Reader {
     }
     if (this.group()) return { text: '$(...)', hasExpansion: true, block: false }
     // `@name` passes hidden parameters, and `--%` hands the rest to a program unread.
-    if (this.char === '@' || this.peek('--%')) throw new UnsupportedSyntax()
+    if (this.char === '@' || this.peek('--%')) throw new UnsupportedSyntax('PowerShell')
     if (/["']/.test(this.char)) return this.quotedWord()
     let text = ''
     let hasExpansion = false
@@ -269,23 +266,29 @@ class Reader {
       } else if (text !== '' && this.matches(WORD_END)) {
         return { text, hasExpansion, block: false }
       } else {
-        throw new UnsupportedSyntax()
+        throw new UnsupportedSyntax('PowerShell')
       }
     }
   }
 
-  private redirections(): void {
-    do this.skip(false)
-    while (this.redirection())
+  /** Read the redirections of the expression that starts at `start`. */
+  private redirections(start: number): void {
+    let writesFile = false
+    while (true) {
+      this.skip(false)
+      const target = this.redirection()
+      if (target === undefined) break
+      writesFile ||= target === 'file'
+    }
+    if (writesFile) this.writingExpressions.push(this.source.slice(start, this.at).trim())
   }
 
-  /** Read one redirection and note whether it writes to a file. */
-  private redirection(): boolean {
-    if (this.take(REDIRECTION) === undefined) return false
-    if (this.take(MERGE) !== undefined) return true
+  /** Read one redirection and tell whether it writes to a file; `undefined` when there is none. */
+  private redirection(): 'file' | 'elsewhere' | undefined {
+    if (this.take(REDIRECTION) === undefined) return undefined
+    if (this.take(MERGE) !== undefined) return 'elsewhere'
     this.skip(false)
-    if (this.argument().text.toLowerCase() !== '$null') this.writesFile = true
-    return true
+    return this.argument().text.toLowerCase() === '$null' ? 'elsewhere' : 'file'
   }
 }
 
@@ -304,5 +307,5 @@ export function readPowerShell(source: string): PowerShellLine | undefined {
     if (!(error instanceof UnsupportedSyntax)) throw error
     return undefined
   }
-  return { commands: reader.commands, writesFile: reader.writesFile }
+  return { commands: reader.commands, writingExpressions: reader.writingExpressions }
 }

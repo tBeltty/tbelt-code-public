@@ -40,6 +40,11 @@ export interface ShellToken {
    * string alone.
    */
   hasExpansion: boolean
+  /**
+   * The value known only at runtime comes from backquotes alone. The POSIX grammar keeps those as literal text, so a
+   * command name or target made of them is not treated as computed.
+   */
+  backquoted?: true
 }
 
 /** Render one parsed argument into a token, tracking whether any segment can only be known at runtime. */

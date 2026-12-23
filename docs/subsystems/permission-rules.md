@@ -76,7 +76,7 @@ interface PermissionRule {
 
 ## Relationship to `destructive-command-policy`
 
-A rule's `commandPattern` is a picomatch glob. The engine splits a compound line into its commands with `destructive-command-policy`'s shell tokenizer, rebuilds each command's text by joining its parsed arguments with single spaces, and matches the pattern against the whole line and against each command. A `deny` or `ask` rule fires when the line or any one command matches, so `git push*` catches `git status && git push origin main`. An `allow` rule fires only when the line and every command match, so `git status*` never approves `git status && rm -rf build`. A line that is not valid shell syntax is matched as whole text, and no `allow` rule fires for it.
+A rule's `commandPattern` is a picomatch glob. The engine splits a text into its commands, on every line and inside every branch, loop and substitution, with the readers of `destructive-command-policy`, rebuilds each command's text by joining its parsed arguments with single spaces, and matches the pattern against the whole line and against each command. A `deny` or `ask` rule fires when the line or any one command matches, so `git push*` catches `git status && git push origin main`. An `allow` rule fires only when the line and every command match, so `git status*` never approves `git status && rm -rf build`. A `bash` text is decided as a whole and once for each command as if it stood alone, and the strictest decision counts. A text that cannot be separated into commands is matched as a whole and between its separators, and no `allow` rule fires for it.
 
 ## Per-agent rules
 

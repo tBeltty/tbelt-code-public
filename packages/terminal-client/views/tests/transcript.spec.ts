@@ -1,4 +1,6 @@
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { localMoment } from '@deepseek-ai/dsh-util-values'
+import { createStyle } from '../src/ansi.ts'
 import { setCopyLocale } from '../src/copy.ts'
 import { TranscriptRenderer } from '../src/transcript.ts'
 import {
@@ -199,19 +201,39 @@ describe('TranscriptRenderer turn ends', () => {
   })
 
   it.each([
-    ['en', 'Error: This session reached its spend limit: $5.02 spent of $5.00. Raise it with /budget <usd> or remove it with /budget off. '
-      + 'This month reached its spend limit: $20.00 spent of $20.00 (UTC calendar month). Raise it with /budget month <usd> or remove it with /budget month off.'],
-    ['es', 'Error: Esta sesión llegó a su límite de gasto: $5.02 de $5.00. Súbelo con /budget <monto> o quítalo con /budget off. '
-      + 'Este mes llegó a su límite de gasto: $20.00 de $20.00 (mes calendario en UTC). Súbelo con /budget month <monto> o quítalo con /budget month off.'],
-    ['fr', 'Erreur\u00a0: Cette session a atteint sa limite de dépenses\u00a0: $5.02 sur $5.00. Augmentez-la avec /budget <montant> ou supprimez-la avec /budget off. '
-      + 'Ce mois-ci a atteint sa limite de dépenses\u00a0: $20.00 sur $20.00 (mois calendaire UTC). Augmentez-la avec /budget month <montant> ou supprimez-la avec /budget month off.'],
-    ['el', 'Σφάλμα: Αυτή η συνεδρία έφτασε το όριο δαπανών της: $5.02 από $5.00. Αυξήστε το με /budget <ποσό> ή καταργήστε το με /budget off. '
-      + 'Αυτός ο μήνας έφτασε το όριο δαπανών του: $20.00 από $20.00 (ημερολογιακός μήνας UTC). Αυξήστε το με /budget month <ποσό> ή καταργήστε το με /budget month off.'],
-  ] as const)('states a reached spending limit in the language of the terminal (%s)', (locale, text) => {
-    onTestFinished(() => { setCopyLocale('en') })
+    ['en', 'Spend limit reached. This session: $5.02 of $5.00. Raise the limit with /budget <usd> or remove it with /budget off. '
+      + 'This month: $1,234.50 of $1,200.00.', 'Resets on {date} at {time}.',
+    'Raise the limit with /budget month <usd> or remove it with /budget month off.'],
+    ['es', 'Límite de gasto alcanzado. Esta sesión: $5,02 de $5,00. Sube el límite con /budget <monto> o quítalo con /budget off. '
+      + 'Este mes: $1234,50 de $1200,00.', 'Se reinicia el {date} a las {time}',
+    'Sube el límite con /budget month <monto> o quítalo con /budget month off.'],
+    ['fr', 'Limite de dépenses atteinte. Cette session\u00a0: $5,02 sur $5,00. Augmentez la limite avec /budget <montant> ou supprimez-la avec /budget off. '
+      + 'Ce mois-ci\u00a0: $1 234,50 sur $1 200,00.', 'Réinitialisation le {date} à {time}.',
+    'Augmentez la limite avec /budget month <montant> ou supprimez-la avec /budget month off.'],
+    ['el', 'Συμπληρώθηκε το όριο δαπανών. Αυτή η συνεδρία: $5,02 από $5,00. Αυξήστε το όριο με /budget <ποσό> ή καταργήστε το με /budget off. '
+      + 'Αυτός ο μήνας: $1.234,50 από $1.200,00.', 'Επαναφορά: {date}, {time}',
+    'Αυξήστε το όριο με /budget month <ποσό> ή καταργήστε το με /budget month off.'],
+  ] as const)('states a reached spending limit and its local reset in the language of the terminal (%s)', (locale, figures, resets, command) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 22) })
+    onTestFinished(() => { setCopyLocale('en'); vi.useRealTimers() })
     setCopyLocale(locale)
-    const spendLimits = [{ scope: 'session', spentUsd: 5.02, limitUsd: 5 }, { scope: 'month', spentUsd: 20, limitUsd: 20 }]
-    expect(end({ kind: 'error', error: { code: 'SPEND_LIMIT', message: 'limit reached', spendLimits } })).toBe(`${text}\n`)
+    const spendLimits = [{ scope: 'session', spentUsd: 5.02, limitUsd: 5 }, { scope: 'month', spentUsd: 1234.5, limitUsd: 1200 }]
+    const refused = { ...turnEnd({ kind: 'error', error: { code: 'SPEND_LIMIT', message: 'limit reached', spendLimits } } as never), time: Date.now() }
+    const { date, time, atOne } = localMoment(locale, Date.UTC(2027, 0, 1))
+    const reset = resets.replace('a las', atOne ? 'a la' : 'a las').replace('{date}', date).replace('{time}', time.replace(/\s/gu, ' '))
+    expect(render([refused])).toBe(`${figures} ${reset} ${command}\n`)
+    // Read again after the month started over, the refusal no longer announces a reset.
+    vi.setSystemTime(Date.UTC(2027, 0, 1))
+    expect(render([refused])).toBe(`${figures} ${command}\n`)
+  })
+
+  it('colors a reached spending limit as a warning and any other failure as an error', () => {
+    const color = createStyle(true)
+    const spendLimits = [{ scope: 'session', spentUsd: 5.02, limitUsd: 5 }]
+    expect(render([turnEnd({ kind: 'error', error: { code: 'SPEND_LIMIT', message: 'limit reached', spendLimits } } as never)], { style: color }))
+      .toBe(`${color.yellow('Spend limit reached. This session: $5.02 of $5.00. Raise the limit with /budget <usd> or remove it with /budget off.')}\n`)
+    expect(render([turnEnd({ kind: 'error', error: { code: 'AUTH', message: 'invalid key' } } as never)], { style: color }))
+      .toBe(`${color.red('Error: invalid key')}\n`)
   })
 
   it('closes an open streamed line first', () => {

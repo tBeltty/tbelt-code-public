@@ -147,7 +147,7 @@ export interface SpendPillInjected {
   read: () => Promise<SpendSummaryReading | undefined>
   /**
    * Call a listener whenever the figures may have changed: the Session starts
-   * or stops running, or the connection resets.
+   * or stops running, a limit or a setting changes, or the connection resets.
    * @param listener - refresh to run.
    * @returns the unsubscribe function.
    */

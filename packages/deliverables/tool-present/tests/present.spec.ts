@@ -2,7 +2,7 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { createUnpublishedSession, MemorySessionDataService, unsupportedModel, provideWorkingDirectoryFixture, unsupportedInbox, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { mkdtemp, rm, writeFile, symlink, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile, symlink, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,8 @@ import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION, type SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
+import ToolRuntime, { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import type { PresentedFile } from '../src/types.ts'
 import * as Present from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -95,6 +96,33 @@ describe('present', () => {
     expect(ctx.get('attachments')).toBeUndefined()
     await fiber.dispose()
     expect(ctx.tools.get('present', owner)).toBeUndefined()
+  })
+
+  it('gives one session permission to deliver the same files', async () => {
+    const { ctx, owner, root } = await setup()
+    const [real, other, link] = [join(root, 'real'), join(root, 'other'), join(root, 'link')]
+    for (const path of [real, other]) {
+      await mkdir(path)
+      await writeFile(join(path, 'a.pdf'), 'pdf')
+    }
+    await symlink(real, link, 'junction')
+    const grant = (files: object[], caller: Agent | undefined = owner) => callSessionGrant(ctx, {
+      definition: ctx.tools.get('present', owner), arguments: { files }, agent: caller, signal: new AbortController().signal,
+    } as never, 'Confirm')
+    const file = { path: 'link/a.pdf', description: 'Report' }
+    const first = await grant([file])
+    expect(first).toEqual(expect.any(String))
+    expect(await grant([{ ...file, path: join(real, 'a.pdf') }])).toBe(first)
+    const others = [await grant([{ ...file, description: 'Invoice' }]), await grant([file, { ...file, path: 'other/a.pdf' }])]
+    await rename(link, join(root, 'old'))
+    await symlink(other, link, 'junction')
+    others.push(await grant([file]))
+    for (const value of others) {
+      expect(value).toEqual(expect.any(String))
+      expect(value).not.toBe(first)
+    }
+    const present = ctx.tools.get('present', owner)!
+    expect(await present.approvalScope!({ files: [file] }, { signal: new AbortController().signal } as ToolExecution)).toBeUndefined()
   })
 
   it('ignores a different present definition in the calling agent scope', async () => {

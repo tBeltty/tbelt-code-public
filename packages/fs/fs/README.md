@@ -35,6 +35,8 @@ Through `ctx.fs`, resolve paths, read text or bounded bytes, list direct childre
 
 `watch(target, changed, signal)` reports invalidations for one file or a directory's direct entries. It resolves once observation is ready with an asynchronous close function that the caller must await. The signal cancels initialization; unsupported providers reject without polling.
 
+`connection` identifies the connection of a provider whose files are on another machine; it is undefined for local files.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -106,7 +108,6 @@ No direct invalidation; the named consumer owns any request-prefix changes.
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
-
 
 These limits define when the contract is a poor fit or needs special operational care. They are current package constraints, not a general filesystem comparison or a task backlog.
 

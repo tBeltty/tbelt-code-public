@@ -15,6 +15,7 @@ import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import * as Provider from '../src/index.ts'
 import { fixture, nativeModel, resetFixture } from './fixtures/stagehand.ts'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 
 const acquisition = vi.hoisted(() => ({
   signal: undefined as AbortSignal | undefined, warning: undefined as string | undefined,
@@ -144,6 +145,15 @@ it('reads non-object arguments as an empty request, as the MCP bridge does', asy
   const result = await execute(first, 'screenshot', null)
   expect(result.isError).toBe(false)
   expect(fixture.browsers).toHaveLength(1)
+})
+
+it('names no session permission for an action, whose effect depends on the page', async () => {
+  await ctx.plugin(Provider, { model: nativeModel, mode: 'launch' })
+  const grant = (method: string) => callSessionGrant(ctx, {
+    arguments: { instruction: 'Click the first button' }, definition: ctx.tools.get(`stagehand_${method}`), host: { id: 'build', identify: () => Promise.resolve('machine') },
+  } as never, 'Confirm')
+  expect(await grant('observe')).toBeDefined()
+  expect(await grant('act')).toBeUndefined()
 })
 
 it('uses its independent model for actions, observations, and a caller-selected extraction schema', async () => {

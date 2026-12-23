@@ -121,6 +121,17 @@ interface ToolDefinition extends ToolSchema {
    */
   isConcurrencySafe?(args: unknown): boolean
   /**
+   * What an approval "for this session" of this call covers: text that is equal only for calls with the same effect in
+   * the same place, such as a command and the directory it runs in. It is read before the user is asked and before
+   * `execute`, so it must change nothing. A definition without it is compared by its whole arguments, its target and
+   * the Session's directory.
+   * @param args - snapshotted call arguments.
+   * @param exec - identity, target and cancellation of the call.
+   * @returns the text; undefined when it cannot be known, so the user can approve one call only. A rejection counts
+   *   as undefined.
+   */
+  approvalScope?(args: unknown, exec: Readonly<ToolExecution>): Promise<string | undefined>
+  /**
    * Optional: how to present the PENDING state of one call in a UI, derived from
    * the call's `args` (parsed arguments, `unknown` — the tool validates/narrows
    * its own input). Returns a {@link ToolCallView} (a `card`-tagged render intent),
@@ -630,7 +641,9 @@ Each interception waterfall returns a typed **Decision** (the idiom shared with 
  * the canonical cancellation result without presenting a policy denial; `ask`
  * runs only after an approval service returns `allowed-once` and otherwise
  * denies; its `reason` is the audited approval reason and its optional
- * `displayReason` is the localized prompt text. Input rewriting is excluded because arguments are already logged and
+ * `displayReason` is the localized prompt text. An answer that covers the
+ * session covers this reason for calls with the same
+ * {@link ToolDefinition.approvalScope} only. Input rewriting is excluded because arguments are already logged and
  * presented.
  */
 type PreToolDecision =

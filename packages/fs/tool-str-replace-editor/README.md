@@ -129,7 +129,6 @@ Append-only tool results follow the reusable request prefix.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
 These limits define when the editor tool is a poor fit or needs special operational care. They are current package constraints, not a general editor comparison or a task backlog.
 
 - **Operations target UTF-8 text** — binary files are unsupported.

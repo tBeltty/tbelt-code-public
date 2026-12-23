@@ -9,7 +9,7 @@ import type { InProcessTransport } from '../src/carrier.ts'
 
 let dir: string
 let transport: InProcessTransport
-const globals = globalThis as { __DSH_TRANSPORT__?: unknown; __DSH_FILE_UPLOAD__?: unknown }
+const globals = globalThis as { __DSH_FILE_UPLOAD__?: unknown }
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'terminal-tree-'))
@@ -18,13 +18,11 @@ beforeEach(() => {
     openStream: async function* () { /* never opened */ },
     ownsHost: true,
   }
-  globals.__DSH_TRANSPORT__ = 'previous-transport'
   globals.__DSH_FILE_UPLOAD__ = 'previous-upload'
 })
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
-  delete globals.__DSH_TRANSPORT__
   delete globals.__DSH_FILE_UPLOAD__
   vi.useRealTimers()
 })
@@ -61,31 +59,100 @@ function sources(states: readonly string[], extra: Partial<ClientTreeSources> = 
     }`)],
     ['@t/sessions', plugin('@t/sessions', `{
       name: 'sessions',
-      apply(ctx) { ctx.provide('sessions', { kind: 'sessions' }); ctx.provide('remote', { kind: 'remote' }) },
+      apply(ctx) { for (const kind of ['sessions', 'remote', 'jobs', 'workspaces']) ctx.provide(kind, { kind }) },
+    }`)],
+    // Mounts later than the others, as a plugin that waits for its Remote namespace does.
+    ['@t/upload', plugin('@t/upload', `{
+      name: 'upload',
+      apply(ctx) { setTimeout(() => ctx.provide('fileUpload', { kind: 'fileUpload' }), 5) },
     }`)],
   ])
   return {
     cordis,
     store: {},
-    roster: ['@t/connection', '@t/sessions'],
+    zod: {},
+    roster: ['@t/connection', '@t/sessions', '@t/upload'],
     bundleFile: specifier => files.get(specifier)!,
     ...extra,
   }
 }
 
 describe('client tree', () => {
-  it('connects, exposes the Session and Remote services, and withdraws the transport on dispose', async () => {
+  it('connects, waits for every service of the terminal, and withdraws the upload hook on dispose', async () => {
     const tree = await bootClientTree(transport, sources(['connecting', 'connected']))
-    expect(tree.services).toEqual({ sessions: { kind: 'sessions' }, remote: { kind: 'remote' } })
-    expect(globals.__DSH_TRANSPORT__).toBe(transport)
+    expect(tree.services).toEqual({
+      sessions: { kind: 'sessions' }, remote: { kind: 'remote' }, jobs: { kind: 'jobs' },
+      workspaces: { kind: 'workspaces' }, fileUpload: { kind: 'fileUpload' },
+    })
     expect(globals.__DSH_FILE_UPLOAD__).toEqual({ fetch: transport.fetch })
     await tree.dispose()
-    expect(globals.__DSH_TRANSPORT__).toBe('previous-transport')
     expect(globals.__DSH_FILE_UPLOAD__).toBe('previous-upload')
+  })
+
+  it('installs the Connection over the in-process transport and answers Host events', async () => {
+    const id = '@deepseek-ai/dsh-client-connection'
+    const connection = plugin(id, `{
+      apply() { throw new Error('the page entry was mounted') },
+      installConnection(ctx, options) {
+        require('@deepseek-ai/dsh-client-store').options = options
+        ctx.provide('connection', { state: { getSnapshot: () => 'connected', subscribe: () => () => {} } })
+      },
+    }`)
+    const base = sources([])
+    const tree = await bootClientTree(transport, {
+      ...base,
+      roster: [id, '@t/sessions', '@t/upload'],
+      bundleFile: specifier => specifier === id ? connection : base.bundleFile(specifier),
+    })
+    expect(base.store).toEqual({ options: { transport, interactions: 'answer' } })
+    await tree.dispose()
+  })
+
+  it('gives the bundles the Client store and Zod modules', async () => {
+    const base = sources([], {}, 'connected')
+    const reader = plugin('@t/reader', `{
+      name: 'reader',
+      apply() { require('@deepseek-ai/dsh-client-store').zod = require('zod') },
+    }`)
+    const tree = await bootClientTree(transport, {
+      ...base,
+      roster: [...base.roster, '@t/reader'],
+      bundleFile: specifier => specifier === '@t/reader' ? reader : base.bundleFile(specifier),
+    })
+    expect((base.store as { zod?: unknown }).zod).toBe(base.zod)
+    await tree.dispose()
   })
 
   it('continues at once when the Connection is already connected', async () => {
     const tree = await bootClientTree(transport, sources([], {}, 'connected'))
+    await tree.dispose()
+  })
+
+  it('waits for the Connection when every service exists before it connects', async () => {
+    const base = sources([])
+    // Its state changes only once somebody listens, so the services are always there first.
+    const connection = plugin('@t/late-connection', `{
+      name: 'connection',
+      apply(ctx) {
+        const seen = require('@deepseek-ai/dsh-client-store').seen = []
+        let current
+        ctx.provide('connection', { state: {
+          getSnapshot: () => current,
+          subscribe(listener) {
+            queueMicrotask(() => {
+              for (current of ['connecting', 'connected']) { seen.push(current); listener() }
+            })
+            return () => { seen.push('unsubscribed') }
+          },
+        } })
+      },
+    }`)
+    const tree = await bootClientTree(transport, {
+      ...base,
+      roster: ['@t/late-connection', '@t/sessions', '@t/upload'],
+      bundleFile: specifier => specifier === '@t/late-connection' ? connection : base.bundleFile(specifier),
+    })
+    expect(base.store).toEqual({ seen: ['connecting', 'connected', 'unsubscribed'] })
     await tree.dispose()
   })
 
@@ -94,7 +161,7 @@ describe('client tree', () => {
     const booting = bootClientTree(transport, sources([])).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(30_001)
     expect(await booting).toMatchObject({ code: 'TERMINAL_CLIENT_CONNECTION_TIMEOUT', message: expect.stringContaining('no connection to the Host within 30 seconds') as string })
-    expect(globals.__DSH_TRANSPORT__).toBe('previous-transport')
+    expect(globals.__DSH_FILE_UPLOAD__).toBe('previous-upload')
   })
 
   it('names the bundle that was not built', async () => {
@@ -106,9 +173,22 @@ describe('client tree', () => {
     }))
   })
 
+  it('picks the browser bundle of a package that also ships an ESM build for Node', async () => {
+    const { bundleFile } = await installedSources()
+    const found = (): string => {
+      try {
+        return bundleFile('@deepseek-ai/dsh-client-connection')
+      } catch (error) {
+        // A checkout without built artifacts names the file it looked for.
+        return String((error as Error).cause)
+      }
+    }
+    expect(found()).toContain('client.browser.js')
+  })
+
   it('reports a bundle that fails to load before touching the globals', async () => {
     const failing = sources(['connected'], { bundleFile: () => { throw new Error('bundle missing') } })
     await expect(bootClientTree(transport, failing)).rejects.toThrow('bundle missing')
-    expect(globals.__DSH_TRANSPORT__).toBe('previous-transport')
+    expect(globals.__DSH_FILE_UPLOAD__).toBe('previous-upload')
   })
 })

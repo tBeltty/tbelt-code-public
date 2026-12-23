@@ -10,6 +10,7 @@ import Loader from '@deepseek-ai/cordis-plugin-loader'
 import type { SessionId, SessionEvent } from '@deepseek-ai/dsh-session'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { PreToolDecision } from '@deepseek-ai/dsh-tools'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { LocalBashExecutor } from '@deepseek-ai/dsh-bash-local'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
@@ -279,6 +280,46 @@ describe('hooks-claude-code bridge — PostToolUse', () => {
     const result = events(agent).find(e => e.type === 'tool/result')
     expect(result?.type === 'tool/result' && result.data.message.isError).toBe(true)
     expect(result?.type === 'tool/result' && result.data.message.content.some(b => b.type === 'text' && b.text.includes('needs approval'))).toBe(true)
+  })
+
+  it('a PreToolUse ask gives one session permission to the same call', async () => {
+    const ask = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'needs approval' } }
+    const dir = writeConfig({ PreToolUse: [{ hooks: [{ type: 'command', command: `echo '${JSON.stringify(ask)}'` }] }] })
+    const calls = ['a', 'a', 'b'].map((text, index) => toolCallResponse(`c${index}`, 'echo', { text }))
+    const ctx = await harness(dir, new MockAdapter([...calls, textResponse('done')]))
+    const grants: unknown[] = []
+    ctx.provide('approval', { request: (request: { sessionGrant?: string }) => { grants.push(request.sessionGrant); return Promise.resolve('rejected') } } as never)
+    ctx.tools.register(defineContentToolFixture({ name: 'echo', description: 'e', parameters: { text: { type: 'string' } }, async execute() { return [] } }))
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx, agent)
+
+    expect(grants).toHaveLength(3)
+    expect(grants[0]).toEqual(expect.any(String))
+    expect(grants[1]).toBe(grants[0])
+    expect(grants[2]).not.toBe(grants[0])
+  })
+
+  it.each([
+    { later: { kind: 'allow' }, text: 'needs approval' },
+    { later: { kind: 'ask', reason: 'rule question' }, text: 'needs approval; rule question' },
+    { later: { kind: 'deny', reason: 'rule denial' }, text: 'rule denial' },
+  ] satisfies { later: PreToolDecision; text: string }[])('a PreToolUse ask is combined with a later $later.kind', async ({ later, text }) => {
+    const ask = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'needs approval' } }
+    const dir = writeConfig({ PreToolUse: [{ hooks: [{ type: 'command', command: `echo '${JSON.stringify(ask)}'` }] }] })
+    const adapter = new MockAdapter([toolCallResponse('c1', 'echo', {}), textResponse('done')])
+    const ctx = await harness(dir, adapter)
+    ctx.on('tools/pre-execute', () => Promise.resolve(later))
+    let ran = false
+    ctx.tools.register(defineContentToolFixture({ name: 'echo', description: 'e', parameters: {}, async execute() { ran = true; return [{ type: 'text', text: 'x' }] } }))
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
+    agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
+    await waitForIdle(ctx, agent)
+
+    // Without an approval service, the result of an `ask` gives its reason.
+    expect(ran).toBe(false)
+    const result = events(agent).find(e => e.type === 'tool/result')
+    expect(result?.type === 'tool/result' && result.data.message.content).toEqual([{ type: 'text', text: `Error: ${text}` }])
   })
 })
 

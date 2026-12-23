@@ -9,6 +9,7 @@
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import schema from '@deepseek-ai/schemastery'
+import { createHmac, randomBytes } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
@@ -188,6 +189,8 @@ interface Entry {
 
 interface Registration extends ExecHostInfo {
   readonly transport: ExecHostTransport
+  /** Random key of {@link ExecHostRegistry.identity}, so no other registration of the handle has an equal identity. */
+  readonly identityKey: Buffer
   readonly lifetime: AbortController
 }
 
@@ -271,7 +274,7 @@ export class ExecHostRegistry extends Service {
   register(info: ExecHostInfo, transport: ExecHostTransport): () => void {
     const { handle, displayName } = info
     if (this.registrations.has(handle)) throw new Error(`Execution host "${handle}" is already registered`)
-    const registration: Registration = { handle, displayName, transport, lifetime: new AbortController() }
+    const registration: Registration = { handle, displayName, transport, identityKey: randomBytes(32), lifetime: new AbortController() }
     this.registrations.set(handle, registration)
     this.changed()
     return () => {
@@ -324,6 +327,31 @@ export class ExecHostRegistry extends Service {
   get(handle: ExecHostHandle): ExecHostInfo {
     const { displayName } = this.registration(handle)
     return { handle, displayName }
+  }
+
+  /**
+   * Identify the machine and the account that a handle names now: its registration, and the destination that the open
+   * connection reached or, without one, that the transport resolves at this moment.
+   * @param handle - provider-owned execution host identifier.
+   * @param signal - cancellation of the lookup.
+   * @returns text that only the same registration with the same destination shares, without the destination's settings;
+   * undefined when the handle is not registered or its destination cannot be resolved. It never rejects.
+   */
+  async identity(handle: ExecHostHandle, signal: AbortSignal): Promise<string | undefined> {
+    const registration = this.registrations.get(handle)
+    if (registration === undefined) return undefined
+    const entry = this.connections.get(handle)
+    let destination: string | undefined
+    try {
+      destination = entry === undefined
+        ? await registration.transport.destination?.(signal)
+        : (await abortable(entry.connection, signal)).channel.destination
+    } catch (_unknownDestination: unknown) {
+      // The call that needs this machine reports the failure itself.
+      return undefined
+    }
+    if (this.registrations.get(handle) !== registration) return undefined
+    return createHmac('sha256', registration.identityKey).update(destination ?? '').digest('hex')
   }
 
   /**

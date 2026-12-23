@@ -90,6 +90,8 @@ jobs:
             command: pnpm run check:ci:build
           - lane: snapshot
             command: pnpm run check:ci:snapshot
+          - lane: expected outputs
+            command: pnpm run check:ci:expected
     name: Quality gate (${{ matrix.lane }})
     if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
     runs-on: ubuntu-24.04
@@ -148,9 +150,9 @@ jobs:
   packaged:
     # The gate above reads the source tree and built workspaces, where a preset can
     # name a plugin path that the installed packages do not export. This job packs
-    # and installs the Desktop runtime, boots it, loads every agent preset it ships
-    # and reopens a stored Session under each. Desktop release runs the same check
-    # before it builds an installer.
+    # and installs the Desktop runtime, opens `dsh terminal` in it, boots its Host,
+    # loads every agent preset it ships and reopens a stored Session under each.
+    # Desktop release runs the same check before it builds an installer.
     name: Packaged runtime and agent presets
     if: ${{ github.event_name == 'workflow_dispatch' && !github.event.repository.private }}
     runs-on: ubuntu-24.04

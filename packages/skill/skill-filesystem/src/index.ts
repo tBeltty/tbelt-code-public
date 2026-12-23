@@ -20,7 +20,7 @@ import type Schema from '@deepseek-ai/schemastery'
 import { parse as parseYaml } from 'yaml'
 import type { FileSystem, FsTarget } from '@deepseek-ai/dsh-fs'
 import { errorMessage } from '@deepseek-ai/dsh-error'
-import { AGENTS_HOME_DIR_NAME, canonicalizeWatchPath, DSH_HOME_DIR_NAME, resolveAgentsHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { AGENTS_HOME_ENV, canonicalizeWatchPath, defaultAgentsHome, defaultDshHome, DSH_HOME_DIR_NAME, resolveAgentsHome, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import {
   BUNDLED_SKILL_RANK,
   isSkillName,
@@ -78,7 +78,7 @@ export interface Config {
   includeDefaultRoots?: boolean
   /** tBelt Code config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
-  /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
+  /** Root of the second user `skills` directory. Defaults to `$DSH_AGENTS_HOME` or `~/.dsh/agents`. */
   agentsHome?: string
   /**
    * Claude Code config root whose `skills` directory is scanned with the user roots.
@@ -199,7 +199,7 @@ export class FileSystemSkillProvider implements SkillProvider {
     this.name = config.providerName ?? 'filesystem'
     this.includeDefaultRoots = config.includeDefaultRoots ?? true
     this.dshHome = resolveDshHome(config.dshHome)
-    this.agentsHome = resolveAgentsHome(config.agentsHome)
+    this.agentsHome = resolveSkillAgentsHome(config.agentsHome)
     const claudeHome = config.claudeHome ?? process.env.DSH_CLAUDE_HOME
     this.claudeHome = claudeHome === undefined ? undefined : resolve(claudeHome)
     this.customSkillDirs = (config.customSkillDirs ?? []).map(root => resolve(root))
@@ -344,10 +344,11 @@ export class FileSystemSkillProvider implements SkillProvider {
     try {
       const handle = execHostFiles.execHosts.handle(host)
       const control = { signal: signal ?? new AbortController().signal }
-      let roots: SkillDiscoveryRootSpec[] | undefined
       // The home directory comes from the connection's handshake, which the discovery run needs anyway.
-      if (includeHomeRoots) roots = execHostHomeRoots(await execHostFiles.execHosts.capabilities(handle, control))
-      result = await execHostFiles.discoverProjectSkills(handle, { projectCwd: cwd, roots }, control)
+      const capabilities = await execHostFiles.execHosts.capabilities(handle, control)
+      const roots = includeHomeRoots ? execHostHomeRoots(capabilities) : undefined
+      // The configuration names directories of this machine, never the `~/.agents` or `~/.claude` of the execution host.
+      result = await execHostFiles.discoverProjectSkills(handle, { projectCwd: cwd, home: capabilities.home, roots }, control)
     } catch (error) {
       signal?.throwIfAborted()
       this.logSkippedExecHostFallbackRoots(cwd, host, errorMessage(error))
@@ -367,8 +368,13 @@ export class FileSystemSkillProvider implements SkillProvider {
   private async roots(cwd: string | undefined, signal?: AbortSignal): Promise<SkillRoot[]> {
     const roots: SkillRoot[] = []
     if (this.includeDefaultRoots && cwd !== undefined) {
+      const home = dirname(defaultAgentsHome())
+      const namedInHome = [
+        ...this.agentsHome === defaultAgentsHome() ? ['project-agents' as const] : [],
+        ...this.claudeHome === join(home, '.claude') ? ['project-claude' as const] : [],
+      ]
       const resolved = await scanSkillRoots(
-        { projectCwd: resolve(cwd), resolveOnly: true },
+        { projectCwd: resolve(cwd), home, namedInHome, resolveOnly: true },
         this.hostDiscoveryHost(false, signal),
       )
       for (const root of resolved.roots) {
@@ -964,8 +970,22 @@ function directoryBase(locator: LocalLocator): SkillResourceBase {
   return { kind: 'directory', path: locator.directory, host: locator.host }
 }
 
+/** Directory under the product's own home that holds the second user skill root. */
+const SKILL_AGENTS_DIR_NAME = 'agents'
+
 /**
- * The user roots in an execution host's home: `.dsh/skills`, without its `.system` child, and `.agents/skills`.
+ * Resolve the root of the second user skill directory. Skills in `~/.agents` are written for any agent tool, so that
+ * directory is not a default.
+ * @param configured - explicit root, which has highest precedence.
+ * @returns the normalized absolute root: the explicit one, `$DSH_AGENTS_HOME` when it is not blank, or `~/.dsh/agents`.
+ */
+function resolveSkillAgentsHome(configured: string | undefined): string {
+  const named = configured !== undefined || Boolean(process.env[AGENTS_HOME_ENV]?.trim())
+  return resolveAgentsHome(named ? configured : join(defaultDshHome(), SKILL_AGENTS_DIR_NAME))
+}
+
+/**
+ * The user roots in an execution host's home: `.dsh/skills`, without its `.system` child, and `.dsh/agents/skills`.
  * @param capabilities - the daemon's home directory and platform.
  * @returns the two root specs, joined in the daemon platform's path flavor.
  */
@@ -973,7 +993,7 @@ function execHostHomeRoots(capabilities: { readonly home: string; readonly platf
   const path = capabilities.platform === 'win32' ? win32 : posix
   return [
     { source: 'user-dsh', path: path.join(capabilities.home, DSH_HOME_DIR_NAME, 'skills'), skipSystem: true },
-    { source: 'user-agents', path: path.join(capabilities.home, AGENTS_HOME_DIR_NAME, 'skills') },
+    { source: 'user-agents', path: path.join(capabilities.home, DSH_HOME_DIR_NAME, SKILL_AGENTS_DIR_NAME, 'skills') },
   ]
 }
 

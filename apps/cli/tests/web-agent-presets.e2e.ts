@@ -1142,7 +1142,8 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-      }).toEqual({ utf8Bytes: 715, codePoints: 715, heuristicTokens: 179 })
+        // The meter rounds each catalog up to whole tokens, so the difference depends on the length of the baseline.
+      }).toEqual({ utf8Bytes: 745, codePoints: 745, heuristicTokens: withBadge ? 186 : 187 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)

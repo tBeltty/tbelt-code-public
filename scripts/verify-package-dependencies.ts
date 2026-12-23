@@ -99,6 +99,8 @@ export interface PackageDependencyFacts {
   readonly peerRequiredHostDependencies: ReadonlySet<string>
   readonly configurationOnlyDevDependencies: ReadonlySet<string>
   readonly bundledHostImports: ReadonlySet<string>
+  /** Imports of a static Client library that Node also resolves, from {@link PackageDependencyPolicy}. */
+  readonly nodeLoadedStaticImports?: ReadonlySet<string>
   readonly clientInject: ReadonlySet<string>
   /** Packages other than this one whose plugin rows its `dsh.bundle.patch` files declare. */
   readonly bundlePlugins: ReadonlySet<string>
@@ -562,6 +564,12 @@ export async function readPackageDependencyFacts(
       throw new Error(`${pkg.manifestPath}: requiredServicePeers must name a referenced workspace package: ${name}`)
     }
   }
+  const nodeLoadedStaticImports = policy.nodeLoadedStaticImports?.[pkg.name] ?? []
+  for (const name of nodeLoadedStaticImports) {
+    if (!allSourceUses.has(name)) {
+      throw new Error(`${pkg.manifestPath}: nodeLoadedStaticImports must name an imported package: ${name}`)
+    }
+  }
   return {
     manifestPath: pkg.manifestPath,
     role,
@@ -580,6 +588,7 @@ export async function readPackageDependencyFacts(
       policy.configurationOnlyDevDependencies[pkg.manifest.name ?? ''] ?? [],
     ),
     bundledHostImports: new Set(policy.bundledHostImports[pkg.manifest.name ?? ''] ?? []),
+    nodeLoadedStaticImports: new Set(nodeLoadedStaticImports),
     clientInject: new Set(inject.map(packageNameOf).filter(name => name !== undefined)),
     bundlePlugins: readBundlePlugins(root, pkg),
   }
@@ -706,7 +715,7 @@ export async function readPackageDependencyState(
     policyViolations: [
       ...discovered.violations,
       ...collectHostDependencyExportPolicyViolations(facts, workspaceNames, policy),
-      ...(['configurationOnlyDevDependencies', 'requiredServicePeers'] as const).flatMap(field =>
+      ...(['configurationOnlyDevDependencies', 'requiredServicePeers', 'nodeLoadedStaticImports'] as const).flatMap(field =>
         Object.keys(policy[field] ?? {})
           .filter(name => !selectedNames.has(name))
           .map(name => `${field} names unmanaged package ${name}`)),
@@ -872,6 +881,9 @@ export function expectedPackageDependencies(
   }
   for (const name of facts.configurationOnlyDevDependencies) {
     if (facts.workspaceNames.has(name)) add(name, 'devDependencies', 'configured development-only relationship')
+  }
+  for (const name of facts.nodeLoadedStaticImports ?? []) {
+    add(name, 'dependencies', 'static library import that Node resolves')
   }
   for (const name of Object.keys(facts.manifest.peerDependencies ?? {})) {
     if (name !== CORDIS) add(name, 'devDependencies', 'existing non-Cordis peer')

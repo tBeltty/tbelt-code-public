@@ -15,6 +15,7 @@ import { SearchError, classifySearchRun, previewLine, retainGrepMatches, runRipg
 import { grepSearchMeta, searchViewFromMeta } from './presentation.ts'
 import { acceptedDirectCallValue } from './direct-call.ts'
 import { createExecHostSearch } from './exec-host.ts'
+import { createSearchScope } from './search-scope.ts'
 
 /**
  * Default cap on flat matches retained inline by one `grep` call (the
@@ -277,6 +278,7 @@ export function presentGrepResult(
  */
 export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
   const searchExecHost = createExecHostSearch(ctx)
+  const searchScope = createSearchScope(ctx)
   const tool = defineTool({
     name: 'grep',
     guidance: {
@@ -331,6 +333,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
       presentationMeta: (_args, value) =>
         grepSearchMeta(retainGrepMatches(value.matches, caps.maxMatches, caps.maxLineBytes), caps.maxMetaBytes),
     },
+    approvalScope: searchScope,
     async execute(args, exec) {
       const input = parseGrepArgs(args)
       const argv = buildGrepCommand(input)

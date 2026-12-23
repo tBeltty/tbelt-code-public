@@ -45,7 +45,7 @@ Computer Use actions have four levels of disruption:
 
 Use the least disruptive action that can complete the task. Start in the background. When a control in the current accessibility tree has the default action you need, prefer invoke(id) over click(id) or a coordinate click. invoke usually does not require activating the app. It never moves the pointer. If a minimized window must be visible, use window.show() to restore it in the background (level 3) and check its state. Use app.activate() only when the operation needs the foreground (level 2); explain the focus change first.
 
-System keyboard or mouse input is the most disruptive option (level 1). Pass useSystemInput: true only when less disruptive actions cannot complete the task. Omitting the option or passing false uses the provider default. When approval is enabled, the first explicit system input requests permission; otherwise it executes immediately. The approval question interrupts the user; approval or refusal lasts until this session closes or tBelt Code restarts. Approval does not change later calls: pass true on each system operation. If the user dismisses the request, ask again only if they request it. Wait for an outstanding request to finish. Subagents cannot request system input.
+System keyboard or mouse input is the most disruptive option (level 1). Pass useSystemInput: true only when less disruptive actions cannot complete the task. Omitting the option or passing false uses the provider default. When approval is enabled, each explicit system input asks the user, which interrupts them, and an approval covers that action only; otherwise it executes immediately. Releasing a key or a mouse button that an approved action pressed does not ask. A refusal lasts until this session closes or tBelt Code restarts. Pass true on each system operation. If the user dismisses the request, ask again only if they request it. Wait for an outstanding request to finish. Subagents cannot request system input.
 
 Call inspect(...values) to display selected observation results.
 
@@ -634,6 +634,7 @@ interface ToolOutputMap {
       publishedAt?: string;
     }[];
     truncated: boolean;
+    providers: string[];
   };
   write: {
     /** Canonical absolute path in the filesystem execution world. */

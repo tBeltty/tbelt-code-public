@@ -926,6 +926,42 @@ describe('sandbox escalation through the generic task producer', () => {
     expect(bash.modes).toEqual(['workspace-write', 'workspace-write'])
   })
 
+  it('gives one session permission to the same command in the same directory', async () => {
+    const { ctx } = await setupSandboxed(true)
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    const agent = await sandboxAgent()
+    const grant = async (args: Record<string, unknown>) => {
+      expect((await call(ctx, 'bash', { command: 'make install', description: 'test', ...args }, agent)).isError).toBe(false)
+      return grants.at(-1)
+    }
+    /** Every call that differs from the first one in what it runs, where or why. */
+    const differing = async (args: Record<string, unknown>) => {
+      const values = [await grant({ ...args, command: 'make clean' }), await grant({ ...args, workdir: tmpdir() })]
+      vi.spyOn(ctx.workingDirectory, 'ensure').mockResolvedValueOnce(tmpdir())
+      values.push(await grant(args))
+      // The path stays and the directory that it leads to changes.
+      vi.spyOn(ctx.workingDirectory, 'canonical').mockResolvedValueOnce('/moved')
+      values.push(await grant(args))
+      return values
+    }
+    const wider = { sandbox_permissions: 'workspace-write', justification: 'the command needs workspace writes' }
+    const escalated = await grant(wider)
+    expect(escalated).toEqual(expect.any(String))
+    expect(await grant({ ...wider, description: 'again', workdir: process.cwd() })).toBe(escalated)
+    for (const value of await differing(wider)) expect(value).not.toBe(escalated)
+    expect(await grant({ ...wider, justification: 'another reason' })).not.toBe(escalated)
+    expect(await grant({ ...wider, sandbox_permissions: 'danger-full-access' })).not.toBe(escalated)
+    vi.spyOn(ctx.workingDirectory, 'canonical').mockResolvedValueOnce(undefined)
+    expect(await grant(wider)).toBeUndefined()
+
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    const confirmed = await grant({})
+    expect(confirmed).toEqual(expect.any(String))
+    expect(await grant({ description: 'again', workdir: process.cwd() })).toBe(confirmed)
+    for (const value of await differing({})) expect(value).not.toBe(confirmed)
+  })
+
   it('does not publish detached work when cancellation follows the escalation grant', async () => {
     const { ctx, bash } = await setupSandboxed(true)
     const controller = new AbortController()

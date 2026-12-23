@@ -213,6 +213,8 @@ function answerApprovals(outcome: ApprovalOutcome): Asked[] {
 
 const agent = sessionAgent('/local/project')
 let callCounter = 0
+/** The machine that `build-host` names; a test that changes it restores it. */
+let machine = 'one'
 
 /**
  * Run one file-tool call bound to `build-host`.
@@ -228,7 +230,7 @@ function callOnExecHost(
 ): Promise<ToolExecutionResult> {
   const tool = context.tools.get(name)
   if (tool === undefined) throw new Error(`${name} is not registered`)
-  const target: ToolHostTarget = { id: buildHost, ...cwd !== undefined ? { cwd } : {} }
+  const target: ToolHostTarget = { id: buildHost, ...cwd !== undefined ? { cwd } : {}, identify: () => Promise.resolve(machine) }
   return executeDefinitionFixture(context, { ...tool, resolveHost: () => target }, {
     signal: new AbortController().signal,
     callId: brandString<ToolCallId>(`exec-host-fs-sandbox-${++callCounter}`),
@@ -361,7 +363,7 @@ describe('file tools on a confined exec host', () => {
       toolName: 'write',
       reason: `escalate sandbox to workspace-write on Build host in ${dir}: the build writes its cache`,
       prompt: `Allow this operation on Build host in ${dir} with workspace-write permissions: the build writes its cache`,
-      runsBefore: 0,
+      runsBefore: 1,
     }])
     expect(runs()).toEqual(writeRuns({ mode: 'workspace-write', workspaceRoot: dir }))
     expect(await readdir(dir)).toEqual(['a.txt'])
@@ -379,7 +381,39 @@ describe('file tools on a confined exec host', () => {
     expect(await readdir(dir)).toEqual(['a.txt'])
   })
 
-  it('fails a rejected escalation before anything reaches the exec host', async () => {
+  it('gives one session permission to the same operation on the same file of the same exec host', async () => {
+    await setup({ mode: 'read-only', approval: true })
+    const context = ctx as Context
+    const link = path.join(dir, 'link')
+    for (const name of ['one', 'two']) await fsPromises.mkdir(path.join(dir, name))
+    await fsPromises.symlink(path.join(dir, 'one'), link)
+    const grants: (string | undefined)[] = []
+    context.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    const grant = async (name: string, file: string, cwd = dir) => {
+      const asked = grants.length
+      await callOnExecHost(context, name, {
+        ...name === 'write' ? { content: 'x' } : { old_string: 'x', new_string: 'y' }, file_path: file,
+        sandbox_permissions: 'danger-full-access', justification: 'the build writes its cache',
+      }, cwd, sessionAgent('/local/project'))
+      expect(grants).toHaveLength(asked + 1)
+      return grants.at(-1)
+    }
+    for (const name of ['write', 'edit']) {
+      const first = await grant(name, 'link/a.txt')
+      expect(first).toEqual(expect.any(String))
+      expect(await grant(name, 'link/a.txt')).toBe(first)
+      expect(await grant(name, 'link/b.txt')).not.toBe(first)
+      machine = 'two'
+      expect(await grant(name, 'link/a.txt')).not.toBe(first)
+      machine = 'one'
+      expect(await grant(name, 'link/a.txt', path.join(dir, 'two'))).not.toBe(first)
+      await fsPromises.unlink(link)
+      await fsPromises.symlink(path.join(dir, name === 'write' ? 'two' : 'one'), link)
+      expect(await grant(name, 'link/a.txt')).not.toBe(first)
+    }
+  })
+
+  it('fails a rejected escalation after only the path was resolved on the exec host', async () => {
     await setup({ mode: 'read-only', approval: true })
     const asked = answerApprovals('rejected')
     const result = await callOnExecHost(ctx as Context, 'write', {
@@ -387,7 +421,7 @@ describe('file tools on a confined exec host', () => {
     }, dir, sessionAgent('/local/project'))
     expect(result.error).toMatchObject({ info: { name: 'SandboxEscalationError', code: 'SANDBOX_ESCALATION_REJECTED' } })
     expect(asked).toHaveLength(1)
-    expect(runs()).toEqual([])
+    expect(runs()).toEqual([{ op: 'resolve', sandbox: undefined }])
     expect(await readdir(dir)).toEqual([])
   })
 

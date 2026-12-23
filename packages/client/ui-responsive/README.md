@@ -28,7 +28,7 @@ The Web application bundle mounts this Client plugin without configuration field
 ### Choose a prop or CSS
 
 - `useMediaQuery(query)` returns whether the CSS media query matches in the page window, and the component rerenders when the answer changes. Use it when the answer selects rendered structure or behavior, such as skipping an entrance under `(prefers-reduced-motion: reduce)`. Keep a style-only difference in a CSS `@media` rule.
-- `useMobile()` returns the `isMobileDevice()` answer of [ui-primitives](../ui-primitives/README.md): phones and tablets recognized from the user agent, including an iPad in desktop mode. The answer stays fixed for the page lifetime. Use it only for behavior such as automatic focus and the soft keyboard; layouts select their breaks with width media queries, as the responsive rules require.
+- `useMobile()` returns the `isMobileDevice()` answer of [ui-primitives](../ui-primitives/README.md): phones and tablets recognized from the user agent, including an iPad in desktop mode. The answer stays fixed for the page lifetime. Use it only for behavior such as automatic focus and the soft keyboard; layouts select their breaks with width media queries.
 
 ### Compose and test
 

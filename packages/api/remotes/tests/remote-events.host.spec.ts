@@ -145,6 +145,14 @@ describe('Remote event Host source', () => {
       value: { event: 'web/providers-changed', args: [] },
     })
 
+    emitRaw(ctx, 'spend-budget/session-limits-changed', [])
+    for (const client of [first, second]) {
+      await expect(client.next()).resolves.toEqual({
+        done: false,
+        value: { event: 'spend-budget/session-limits-changed', args: [] },
+      })
+    }
+
     const firstDone = first.next()
     firstAbort.abort(new Error('first Client disconnected'))
     emitRaw(ctx, 'commands/change', [])

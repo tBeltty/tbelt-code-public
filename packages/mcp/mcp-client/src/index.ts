@@ -16,13 +16,14 @@ import { registerServerContext } from './server-context.ts'
 import { registerStatusCell } from './status.ts'
 import { McpOAuthCredentials } from './oauth-credentials.ts'
 import type { McpOAuthConfig } from './oauth-options.ts'
+import type { McpServerOptions } from './tools.ts'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@deepseek-ai/dsh-tools'
 
 export { createMcpToolDefinition } from './tools.ts'
 export { McpLocalError, McpToolError } from './diagnostic.ts'
 export type { McpLocalErrorCode, McpToolErrorCode } from './diagnostic.ts'
-export type { McpResult, McpToolDefinitionOptions } from './tools.ts'
+export type { McpResult, McpServerOptions, McpToolDefinitionOptions } from './tools.ts'
 export type { ReconnectConfig, ResolvedReconnectPolicy } from './connection.ts'
 export type { ConfigInput } from './config.ts'
 export { McpClientHost } from './host.ts'
@@ -136,9 +137,10 @@ export const Config = z.union([StdioSchema, StreamableHttpSchema]) as z<ConfigIn
  * ordinary function as a constructor, whose returned Promise is not startup work.
  * @param ctx - plugin context carrying the tool registry.
  * @param config - resolved transport and server namespace configuration.
+ * @param options - what a plugin that mounts its own server knows about the server's tools; the Loader passes none.
  * @returns startup readiness after connection and initial tool discovery settle.
  */
-export async function apply(ctx: Context, config: Config): Promise<void> {
+export async function apply(ctx: Context, config: Config, options: McpServerOptions = {}): Promise<void> {
   if (hasOAuthWithAuthorizationHeader(config)) {
     throw new Error('MCP OAuth and an Authorization header cannot be configured together')
   }
@@ -182,7 +184,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   if (!status.closure().closeConfirmed || status.closure().cleanupError !== undefined) {
     throw new Error(`mcp-client(${config.serverName}): previous connection cleanup is incomplete; restart the Host`)
   }
-  const connection = startConnection(ctx, config, reconnect, status, oauth)
+  const connection = startConnection(ctx, config, reconnect, status, oauth, options)
   let stopping: Promise<void> | undefined
   const dispose = (): Promise<void> => stopping ??= connection.dispose()
   // Cordis announces unload before awaiting an unfinished apply(). Closing

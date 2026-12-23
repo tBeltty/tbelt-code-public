@@ -100,11 +100,11 @@ it('uses the original question cancellation and refuses late approval', async ()
   await expect(card.onAllow()).rejects.toThrow('no channel accepts an answer yet')
 })
 
-it('shows the mouse interruption and expiry with only session approval and refusal', () => {
+it('shows the mouse interruption with only one approval and refusal', () => {
   const display = {
     question: { en: 'Move pointer?', es: '¿Mover el puntero?' },
-    detail: { en: 'Until restart', es: 'Hasta reiniciar' },
-    approve: { en: 'Allow for this session', es: 'Permitir en esta sesión' },
+    detail: { en: 'For one action', es: 'Para una acción' },
+    approve: { en: 'Allow once', es: 'Permitir una vez' },
   }
   const pending = new PendingQuestion('s1' as SessionId, [{ id: 'cua-system-input', question: display.question.en,
     detail: display.detail.en, intent: { kind: 'approval', approve: display.approve.en, reject: 'Deny', display } }])

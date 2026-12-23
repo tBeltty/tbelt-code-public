@@ -47,6 +47,58 @@ describe('commandPattern over compound command lines', () => {
   })
 })
 
+describe('commandPattern wildcards and dots', () => {
+  const rule = (priority: number, outcome: PermissionRule['outcome'], commandPattern: string, risk?: PermissionRule['risk']): PermissionRule =>
+    ({ priority, match: { tool: '*', commandPattern }, outcome, description: `${outcome} ${commandPattern}`, ...risk === undefined ? {} : { risk } })
+  const decide = (rules: PermissionRule[], command: string, tool = 'bash') => evaluateCall(rules, tool, { command })
+  const matched = (tool: string, outcome: PermissionRule['outcome'], pattern: string, command: string): boolean => {
+    const decision = decide([rule(0, outcome, pattern)], command, tool)
+    return decision.outcome === outcome && decision.matched.kind === 'rule'
+  }
+
+  it('a leading wildcard of a deny or ask rule matches a dot', () => {
+    for (const tool of ['bash', 'pwsh']) {
+      for (const outcome of ['deny', 'ask'] as const) {
+        for (const command of ['deploy now', './deploy now', './scripts/deploy', '../deploy', '.tools/deploy', 'cd app; ./deploy now']) {
+          for (const pattern of ['*deploy*', '*']) expect(matched(tool, outcome, pattern, command), `${tool} ${outcome} ${pattern} ${command}`).toBe(true)
+        }
+        expect(matched(tool, outcome, '?/deploy', './deploy')).toBe(true)
+        expect(matched(tool, outcome, '*deploy*', './build now')).toBe(false)
+        expect(matched(tool, outcome, 'deploy*', './deploy now')).toBe(false)
+      }
+    }
+    expect(matched('bash', 'deny', '*deploy*', '. deploy.env')).toBe(true)
+    expect(matched('pwsh', 'deny', '*deploy*', '.\\deploy.ps1 now')).toBe(true)
+  })
+
+  it('an allow rule matches a leading dot only when its pattern writes it', () => {
+    for (const tool of ['bash', 'pwsh']) {
+      for (const pattern of ['*deploy*', '*', '?/deploy*']) expect(matched(tool, 'allow', pattern, './deploy now'), `${tool} ${pattern}`).toBe(false)
+      expect(matched(tool, 'allow', './deploy*', './deploy now')).toBe(true)
+      expect(matched(tool, 'allow', '*deploy*', 'make .deploy')).toBe(true)
+    }
+    expect(decide([rule(0, 'allow', '*')], '../bin/rm -rf /')).toMatchObject({ outcome: 'ask', matched: { kind: 'destructive-command' } })
+  })
+
+  it('a match through a leading dot keeps a stricter decision of the rules after it', () => {
+    expect(decide([rule(0, 'ask', '*'), rule(1, 'deny', './deploy*')], './deploy now')).toMatchObject({ outcome: 'deny', matched: { priority: 1 } })
+    expect(decide([rule(0, 'ask', '*', 'reversible'), rule(1, 'ask', './deploy*')], './deploy now'))
+      .toMatchObject({ outcome: 'ask', riskTier: 'irreversible', questions: ['ask *', 'ask ./deploy*'] })
+  })
+
+  it('a match through a leading dot keeps the question of the classifier', () => {
+    const command = './run; rm -rf /'
+    const [reason] = decide([], command).questions ?? []
+    const decision = decide([rule(0, 'ask', './*', 'reversible'), rule(1, 'ask', '*run*', 'reversible')], command)
+    expect(decision).toMatchObject({ outcome: 'ask', riskTier: 'irreversible' })
+    expect(decision.questions).toContain(reason)
+  })
+
+  it('an allow rule with a lower priority exempts a command from a wide rule', () => {
+    expect(decide([rule(0, 'allow', './deploy*'), rule(1, 'ask', '*'), rule(2, 'deny', '*deploy*')], './deploy now').outcome).toBe('allow')
+  })
+})
+
 describe('commandPattern over PowerShell lines', () => {
   const rule = (outcome: PermissionRule['outcome'], commandPattern: string): PermissionRule =>
     ({ priority: 0, match: { tool: 'pwsh', commandPattern }, outcome })

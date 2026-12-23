@@ -4489,7 +4489,7 @@ export interface Config {
   includeDefaultRoots?: boolean
   /** tBelt Code config root. Defaults to `$DSH_HOME` or `~/.dsh`. */
   dshHome?: string
-  /** Shared agent config root. Defaults to `$DSH_AGENTS_HOME` or `~/.agents`. */
+  /** Root of the second user `skills` directory. Defaults to `$DSH_AGENTS_HOME` or `~/.dsh/agents`. */
   agentsHome?: string
   /**
    * Claude Code config root whose `skills` directory is scanned with the user roots.
@@ -5980,8 +5980,9 @@ Source: [`packages/interaction/user-approval/src/index.ts`](../packages/interact
  */
 export interface WebRuntimeConfig {
   /**
-   * Explicit search provider id. Omitted = the usable DeepSeek provider assigned to the route of the model
-   * request, and otherwise the search chain that `search()` tries.
+   * Explicit search provider id, or `free` for the search providers that need no key. Omitted = the usable
+   * DeepSeek provider assigned to the route of the model request, and otherwise the search chain that
+   * `search()` tries.
    */
   readonly searchProvider?: Volatile<string | undefined>
   /** Explicit fetch provider id. Omitted = auto-select when exactly one usable. */

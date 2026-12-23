@@ -99,7 +99,7 @@ internal static class ActivityChecks
         var empty = JsonSerializer.SerializeToElement(new { });
         check(policies.For("show", empty) == policies.Show && policies.For("launchApp", empty) == policies.Activate, "Launch uses the activation policy because Windows may bring the app forward");
         check(policies.For("activate", empty) == policies.Activate, "Foreground requests use the activation policy");
-        foreach (var method in new[] { "typeText", "paste", "scroll" }) check(policies.For(method, empty) == policies.UseSystemInput, "Implicit Windows system routes are protected");
+        foreach (var method in new[] { "typeText", "paste", "scroll" }) check(policies.For(method, empty) == policies.UseSystemInput, "Text, paste and scrolling wait for the system input gap without a route option");
         foreach (var method in new[] { "sendKeyEvent", "toggleMouse" })
         {
             check(policies.For(method, JsonSerializer.SerializeToElement(new { direction = "up", useSystemInput = true })) is null, "Explicit releases bypass input protection");

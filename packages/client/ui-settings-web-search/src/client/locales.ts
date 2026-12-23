@@ -5,8 +5,8 @@ import type { SettingsFormLabels } from '@deepseek-ai/dsh-client-ui-primitives/c
 /** Locale keys the page renders. */
 export type WebSearchSettingsLocaleKey =
   | 'title' | 'description'
-  | 'provider' | 'providerHint' | 'noProviders'
-  | 'providerExa' | 'providerPerplexity' | 'providerBrave' | 'providerTavily'
+  | 'provider' | 'providerHint'
+  | 'providerFree' | 'providerExa' | 'providerPerplexity' | 'providerBrave' | 'providerTavily'
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'apiKeyPlaceholder' | 'apiKeyReplace' | 'apiKeyKeep'
   | 'checking' | 'keyMissing' | 'keyRejected' | 'keyQuota' | 'keyError'
   | 'readOnly' | 'unavailable' | 'save' | 'saving' | 'saveFailed'
@@ -16,8 +16,8 @@ export const en = {
   title: 'Web search',
   description: 'Search works without setup. Choose a provider and add its key to use it instead.',
   provider: 'Search provider',
-  providerHint: 'With no key stored, searches go to a free service that needs no account. With a key, the agent searches only through that provider, and the key goes nowhere else.',
-  noProviders: 'No search provider is installed.',
+  providerHint: 'The agent searches only with the option you choose.',
+  providerFree: 'Free, no key (Exa and DuckDuckGo)',
   providerExa: 'Exa',
   providerPerplexity: 'Perplexity',
   providerBrave: 'Brave',
@@ -63,8 +63,8 @@ export const es = {
   title: 'Búsqueda web',
   description: 'La búsqueda funciona sin configurar nada. Elige un proveedor y añade su clave para usarlo en su lugar.',
   provider: 'Proveedor de búsqueda',
-  providerHint: 'Sin clave guardada, las búsquedas van a un servicio gratuito que no pide cuenta. Con clave, el agente busca solo con ese proveedor y la clave no se envía a ningún otro sitio.',
-  noProviders: 'No hay ningún proveedor de búsqueda instalado.',
+  providerHint: 'El agente busca solo con la opción que elijas.',
+  providerFree: 'Gratis, sin clave (Exa y DuckDuckGo)',
   providerExa: 'Exa',
   providerPerplexity: 'Perplexity',
   providerBrave: 'Brave',
@@ -93,8 +93,8 @@ export const el = {
   title: 'Αναζήτηση στο διαδίκτυο',
   description: 'Η αναζήτηση λειτουργεί χωρίς ρύθμιση. Επιλέξτε έναν πάροχο και προσθέστε το κλειδί του για να τον χρησιμοποιείτε αντί γι’ αυτήν.',
   provider: 'Πάροχος αναζήτησης',
-  providerHint: 'Χωρίς αποθηκευμένο κλειδί, οι αναζητήσεις πηγαίνουν σε μια δωρεάν υπηρεσία που δεν απαιτεί λογαριασμό. Με κλειδί, ο πράκτορας αναζητά μόνο μέσω αυτού του παρόχου και το κλειδί δεν στέλνεται πουθενά αλλού.',
-  noProviders: 'Δεν είναι εγκατεστημένος κανένας πάροχος αναζήτησης.',
+  providerHint: 'Ο πράκτορας αναζητά μόνο με την επιλογή σας.',
+  providerFree: 'Δωρεάν, χωρίς κλειδί (Exa και DuckDuckGo)',
   providerExa: 'Exa',
   providerPerplexity: 'Perplexity',
   providerBrave: 'Brave',
@@ -123,8 +123,8 @@ export const fr = {
   title: 'Recherche web',
   description: 'La recherche fonctionne sans configuration. Choisissez un fournisseur et ajoutez sa clé pour l’utiliser à la place.',
   provider: 'Fournisseur de recherche',
-  providerHint: 'Sans clé enregistrée, les recherches passent par un service gratuit qui ne demande pas de compte. Avec une clé, l’agent ne recherche que via ce fournisseur, et la clé n’est envoyée nulle part ailleurs.',
-  noProviders: 'Aucun fournisseur de recherche n’est installé.',
+  providerHint: 'L’agent recherche uniquement avec l’option choisie.',
+  providerFree: 'Gratuit, sans clé (Exa et DuckDuckGo)',
   providerExa: 'Exa',
   providerPerplexity: 'Perplexity',
   providerBrave: 'Brave',

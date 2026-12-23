@@ -474,6 +474,9 @@ function registerStrReplaceEditor(ctx: Context, config: ResolvedConfig): void {
       schema: { type: 'string' },
       render: (_args, value) => [{ type: 'text', text: value }],
     },
+    async approvalScope(args, exec) {
+      return JSON.stringify([args.command, (await resolveTarget(ctx, args.path, exec.signal)).targetKey])
+    },
     async execute(args, exec) {
       switch (args.command) {
         case 'view':

@@ -92,6 +92,12 @@ interface McpResourceProvider {
    * @returns the protocol result as lossless JSON.
    */
   request(request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue>
+  /**
+   * Identify the server and account that requests reach now, without revealing a secret. An approval of a resource
+   * call covers this identity only.
+   * @returns text that changes with the server or the account; undefined while disconnected.
+   */
+  server(): string | undefined
 }
 ```
 
@@ -162,9 +168,10 @@ validate(input: ConfigInput, path: readonly string[]): Config
 /**
  * Mount one server instance below the host. The instance registers its tools and holds its `serverName` until disposed.
  * @param config - resolved server configuration, usually from {@link McpClientHost.validate}.
+ * @param options - what the caller knows about the server's tools; a server that the user configured gets none.
  * @returns the instance's activation and disposal.
  */
-mount(config: Config): McpServerInstance
+mount(config: Config, options?: McpServerOptions): McpServerInstance
 
 /**
  * Probe a server without mounting it: resolve its templates, connect, list its tools, and close.

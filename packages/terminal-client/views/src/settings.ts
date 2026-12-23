@@ -13,6 +13,9 @@ export const SETTINGS_DOCUMENT = '\u0000document'
 /** Item value of the web search row that lets the service choose. */
 export const WEB_SEARCH_AUTOMATIC = '\u0000automatic'
 
+/** Item value of the free search row, and the `searchProvider` value it stores; the web service defines it. */
+export const WEB_SEARCH_FREE = 'free'
+
 /** Longest value shown in a list row. */
 const VALUE_WIDTH = 40
 
@@ -36,11 +39,12 @@ export interface WebSearchRow {
 /**
  * Rows of the web search provider list.
  * @param providers - the providers the Host offers.
- * @param pinned - the provider the settings pin, or undefined for automatic.
- * @returns the automatic row, then one row per provider with its key state.
+ * @param pinned - the provider the settings pin, {@link WEB_SEARCH_FREE} for free search, or undefined for automatic.
+ * @returns the free search row, the automatic row, then one row per provider with its key state.
  */
 export function webSearchItems(providers: readonly WebSearchRow[], pinned: string | undefined): PickerItem[] {
   return [
+    { value: WEB_SEARCH_FREE, label: t('webSearch.free'), current: pinned === WEB_SEARCH_FREE },
     { value: WEB_SEARCH_AUTOMATIC, label: t('webSearch.automatic'), detail: t('webSearch.automaticDetail'), current: pinned === undefined },
     ...providers.map(provider => ({
       value: provider.id,

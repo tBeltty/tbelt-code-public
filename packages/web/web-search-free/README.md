@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-With `dsh-web-search-free`, the harness searches the web without an account or an API key. It registers `exa-free`, which asks Exa's public MCP endpoint, and `ddg-html`, which reads DuckDuckGo's HTML results page, and returns titles, URLs, and snippets. Choose it so a fresh install can search before the user configures anything. The web service uses it only when no search provider with a key is usable. Both limit anonymous use without publishing limits, so a search can fail with a rate-limit error; the second provider then answers. The model-facing `web_search` tool lives in `dsh-tool-web`.
+With `dsh-web-search-free`, the harness searches the web without an account or an API key. It registers `exa-free`, which asks Exa's public MCP endpoint, and `ddg-html`, which reads DuckDuckGo's HTML results page, and returns titles, URLs, and snippets. The web service uses it when the user chooses free search, or when no choice is made and no provider with a key is usable. Both limit anonymous use without publishing limits, so a search can fail with a rate-limit error; the second provider then answers. The model-facing `web_search` tool lives in `dsh-tool-web`.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ With `dsh-web-search-free`, the harness searches the web without an account or a
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin in a composition that already loads the web service. It registers `exa-free` and then `ddg-html`, both flagged as free. `ctx.web.search()` tries them in that order when no other search provider is usable, moving to the next after a failure other than cancellation. `searchProvider: exa-free` or `searchProvider: ddg-html` pins one alone. A usable provider with a key always wins over it, without an ambiguity error, and a failing provider with a key never falls back to it.
+Mount the plugin in a composition that already loads the web service. It registers `exa-free` and then `ddg-html`, both flagged as free. `ctx.web.search()` tries them in that order when no other search provider is usable, moving to the next after a failure other than cancellation. `searchProvider: free` selects both in that order even while a provider with a key is usable; `searchProvider: exa-free` or `searchProvider: ddg-html` pins one alone. With nothing configured, a usable provider with a key wins over them, without an ambiguity error, and a failing provider with a key never falls back to it.
 
 ### When to choose it
 

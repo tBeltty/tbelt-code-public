@@ -28,16 +28,21 @@
  * **Risk-tiered `ask` (P8-T4).** An `ask` decision's `riskTier` (see
  * `./engine.ts`) governs whether `serviceAsk()`'s default round-trip is used
  * at all. An `irreversible` decision always returns `{ kind: 'ask' }` and
- * lets `serviceAsk()` handle it exactly as before — no caching, no
- * exception, every single call. A `reversible` decision instead calls
+ * lets `serviceAsk()` handle it. This module remembers nothing for it; an
+ * answer that the user gives for the session covers the same call in the same
+ * directory. A `reversible` decision instead calls
  * `ctx.approval` itself (the same structural pattern as
  * `packages/sandbox/sandbox/src/escalation.ts`'s `approveEscalation()`),
  * because `serviceAsk()` never reports its outcome back to the listener that
  * requested `ask` — without seeing the outcome, there is nothing to
- * remember for the next identical call. A granted `reversible` call is
- * recorded in `./reversible-ask-cache.ts`, scoped to the session and the
- * exact call shape; a later identical call in that session skips the
- * round-trip and resolves `{ kind: 'allow' }` directly. Nothing in this
+ * remember for the next identical call. The grant is recorded in
+ * `./reversible-ask-cache.ts`, scoped to the session and the exact call shape,
+ * only when the call reaches `tools/execute`, which the registry dispatches
+ * after every listener, question and guard let the call through. A later
+ * identical call in that session skips the round-trip and keeps the decision of
+ * the other listeners. When a listener after this one asks too, one question
+ * holds both reasons and its approval is not remembered. A listener in front of
+ * this one that asks sends its own question after this one. Nothing in this
  * module ever writes an `irreversible` decision's call shape to that cache —
  * the write path is reached only from the `riskTier === 'reversible'`
  * branch, so an irreversible action cannot be silently promoted to a
@@ -49,14 +54,15 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import { askWithLater, callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import type { PreToolDecision, ToolExecution } from '@deepseek-ai/dsh-tools'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { evaluateCall, reasonFor } from './engine.ts'
-import type { PermissionDecision } from './engine.ts'
 import { reversibleAskCacheKey, ReversibleAskCache } from './reversible-ask-cache.ts'
 import type { PermissionRule } from './schema.ts'
 import { Config, resolveRuleOrder, validateRuleTable } from './schema.ts'
@@ -197,9 +203,16 @@ export function apply(ctx: Context, config: Config): void {
 
   // Session-scoped memory of a granted `reversible`-tier `ask`. See this
   // module's doc comment for why `irreversible` decisions never touch this
-  // cache: the only write path is `resolveReversibleAsk` below, reached only
-  // when `decision.riskTier === 'reversible'`.
+  // cache: the only write path starts at `resolveReversibleAsk` below, reached
+  // only when `decision.riskTier === 'reversible'`.
   const reversibleGrants = new ReversibleAskCache()
+  const acceptedCalls: AcceptedCalls = new WeakMap()
+
+  ctx.on('tools/execute', (exec, next) => {
+    const accepted = acceptedCalls.get(exec)
+    if (accepted !== undefined) reversibleGrants.remember(accepted.sessionId, accepted.key)
+    return next()
+  })
 
   // The `ask` tier, plus the always-on destructive-command classifier and
   // the explicit-`allow` override. A `deny` match falls through to `next()`
@@ -218,41 +231,49 @@ export function apply(ctx: Context, config: Config): void {
       auditDecision(exec, 'allow', decision.matched)
       return next()
     }
-    if (decision.riskTier === 'reversible') return resolveReversibleAsk(ctx, reversibleGrants, exec, decision)
-    auditDecision(exec, decision.outcome, decision.matched)
-    return { kind: 'ask', reason: reasonFor(decision, exec.name) }
+    const reason = reasonFor(decision, exec.name)
+    const reversible = decision.riskTier === 'reversible'
+    const sessionGrant = reversible ? await callSessionGrant(ctx, exec, reason) : undefined
+    const key = sessionGrant === undefined ? undefined : reversibleAskCacheKey(exec.name, exec.arguments, sessionGrant)
+    const granted = key !== undefined && exec.agent !== undefined && reversibleGrants.has(exec.agent.session.id, key)
+    auditDecision(exec, granted ? 'allow' : 'ask', decision.matched)
+    // Listeners after this one also decide: their denial wins, and their question joins this one.
+    const later = await next()
+    if (granted) return later
+    if (reversible && later.kind === 'allow') return resolveReversibleAsk(ctx, acceptedCalls, exec, reason, sessionGrant)
+    return askWithLater({ kind: 'ask', reason }, later)
   })
 }
 
+/** Calls whose `reversible` question the user accepted, with the grant to remember once the call is dispatched. */
+type AcceptedCalls = WeakMap<ToolExecution, { readonly sessionId: SessionId; readonly key: string }>
+
 /**
- * Resolve a `reversible`-tier `ask` decision: reuse a prior same-session
- * grant for the identical call shape when one exists, otherwise run the
- * approval round-trip directly (mirroring the tool registry's own
- * `serviceAsk()` mapping) so the outcome can be recorded for next time.
+ * Resolve a `reversible`-tier `ask` decision that no earlier grant covers and
+ * no later listener denies or asks about: run the approval round-trip directly
+ * (mirroring the tool registry's own `serviceAsk()` mapping) and note an
+ * accepted call. A listener in front of this one or a guard can still refuse the
+ * call, so the note becomes a remembered grant only in `tools/execute`.
  * Never called for an `irreversible` decision — see this module's doc
  * comment.
  * @param ctx - plugin context, used to read the optional `approval` service.
- * @param cache - the session-scoped reversible-grant memory to check and update.
+ * @param acceptedCalls - where an accepted call is noted.
  * @param exec - the pending call.
- * @param decision - the resolved `ask` decision (`riskTier === 'reversible'`).
+ * @param reason - the question of the `reversible` decision.
+ * @param sessionGrant - the permission to repeat the call, or undefined when a repetition cannot be recognized; the
+ *   approval then covers this call only.
  * @returns the decision to hand back to the `tools/pre-execute` waterfall.
  */
 async function resolveReversibleAsk(
   ctx: Context,
-  cache: ReversibleAskCache,
+  acceptedCalls: AcceptedCalls,
   exec: ToolExecution,
-  decision: PermissionDecision,
+  reason: string,
+  sessionGrant: string | undefined,
 ): Promise<PreToolDecision> {
-  const reason = reasonFor(decision, exec.name)
   const { agent } = exec
   // Without an agent there is nobody to ask and no session to remember a grant for.
   if (agent === undefined) return { kind: 'deny', reason }
-  const key = reversibleAskCacheKey(exec.name, exec.arguments, reason)
-  if (cache.has(agent.session.id, key)) {
-    auditDecision(exec, 'allow', decision.matched)
-    return { kind: 'allow' }
-  }
-  auditDecision(exec, decision.outcome, decision.matched)
   const approval = ctx.get('approval')
   if (approval === undefined) return { kind: 'deny', reason }
   const outcome = await approval.request({
@@ -260,11 +281,14 @@ async function resolveReversibleAsk(
     toolName: exec.name,
     callId: exec.callId,
     reason,
+    ...sessionGrant === undefined ? {} : { sessionGrant },
     signal: exec.signal,
   })
   switch (outcome) {
     case 'allowed-once':
-      cache.remember(agent.session.id, key)
+      if (sessionGrant !== undefined) {
+        acceptedCalls.set(exec, { sessionId: agent.session.id, key: reversibleAskCacheKey(exec.name, exec.arguments, sessionGrant) })
+      }
       return { kind: 'allow' }
     case 'rejected': return { kind: 'deny', reason: `the user rejected tool "${exec.name}"` }
     case 'cancelled': return { kind: 'deny', reason: `approval for tool "${exec.name}" was cancelled` }

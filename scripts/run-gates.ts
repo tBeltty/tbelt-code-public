@@ -28,6 +28,7 @@ export type Mode =
   | 'ci-bench'
   | 'ci-bench-prebuilt'
   | 'ci-snapshot'
+  | 'ci-expected'
   | 'ci-artifacts'
   | 'ci-consumers'
   | 'ci-build'
@@ -176,6 +177,7 @@ function parseMode(raw: string | undefined): Mode {
     case 'ci-bench':
     case 'ci-bench-prebuilt':
     case 'ci-snapshot':
+    case 'ci-expected':
     case 'ci-artifacts':
     case 'ci-consumers':
     case 'ci-build':
@@ -193,7 +195,7 @@ function parseMode(raw: string | undefined): Mode {
       return raw
     default:
       throw new Error(
-        `run-gates: expected mode ci-primary | ci-linux-primary | ci-static | ci-lint-contracts-ready | ci-coverage | ci-coverage-shard | ci-unit | ci-bench | ci-bench-prebuilt | ci-snapshot | ci-artifacts | ci-consumers | ci-build | ci-consumers-prebuilt | ci-web-snapshot-prebuilt | ci-windows-blocking | ci-windows-complete | ci-windows-observational-ready | node-compat | check-all | hygiene | doc-sync | doc-quick | i18n, got ${JSON.stringify(raw)}.`,
+        `run-gates: expected mode ci-primary | ci-linux-primary | ci-static | ci-lint-contracts-ready | ci-coverage | ci-coverage-shard | ci-unit | ci-bench | ci-bench-prebuilt | ci-snapshot | ci-expected | ci-artifacts | ci-consumers | ci-build | ci-consumers-prebuilt | ci-web-snapshot-prebuilt | ci-windows-blocking | ci-windows-complete | ci-windows-observational-ready | node-compat | check-all | hygiene | doc-sync | doc-quick | i18n, got ${JSON.stringify(raw)}.`,
       )
   }
 }
@@ -352,6 +354,8 @@ export function gatesForMode(selected: Mode): Gate[] {
       return ciBenchPrebuiltGates()
     case 'ci-snapshot':
       return [ciBuildGate(), snapshotGate()]
+    case 'ci-expected':
+      return [ciArtifactBuildGate(), expectedOutputGate()]
     case 'ci-artifacts':
       return ciArtifactGates()
     case 'ci-consumers':

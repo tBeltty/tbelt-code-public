@@ -1,6 +1,6 @@
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -96,6 +96,31 @@ async function setup(
 }
 
 describe('tool-str-replace-editor', () => {
+  it.skipIf(process.platform === 'win32')('gives one session permission to one command on the file that the path leads to', async () => {
+    const { ctx, root, owner } = await setup()
+    const grants: (string | undefined)[] = []
+    ctx.provide('approval', {
+      request: (question: { sessionGrant?: string }) => { grants.push(question.sessionGrant); return Promise.resolve('allowed-once') },
+    } as never)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    for (const name of ['one', 'two']) await writeFile(join(root, name), 'a\nb\nc\n')
+    const link = join(root, 'link')
+    await symlink(join(root, 'one'), link)
+    const grant = async (args: Record<string, unknown>) => {
+      expect((await call(ctx, owner, args)).isError).toBe(false)
+      return grants.at(-1)
+    }
+    const edit = { command: 'str_replace', path: link, old_str: 'a', new_str: 'A' }
+    const first = await grant(edit)
+    expect(first).toEqual(expect.any(String))
+    expect(await grant({ ...edit, path: join(root, 'one'), old_str: 'b', new_str: 'B' })).toBe(first)
+    expect(await grant({ command: 'insert', path: link, insert_line: 1, new_str: 'x' })).not.toBe(first)
+    expect(await grant({ ...edit, path: join(root, 'two'), old_str: 'b', new_str: 'B' })).not.toBe(first)
+    await unlink(link)
+    await symlink(join(root, 'two'), link)
+    expect(await grant(edit)).not.toBe(first)
+  })
+
   it('registers the standalone schema and configurable description', async () => {
     const { ctx, fiber } = await setup({ description: 'custom editor description' })
     const schema = ctx.tools.getAll()[0]

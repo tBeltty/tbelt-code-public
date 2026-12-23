@@ -7,6 +7,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { targetScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ToolExecution } from '@deepseek-ai/dsh-tools'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
 import { ESCALATION_TARGETS, approveEscalation, escalationHintMarker, sandboxDenialMarker, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
@@ -86,10 +87,12 @@ export class FsSandboxController {
    * @param toolName - the mutating tool's name, for the approval audit trail.
    * @param args - the call's escalation arguments.
    * @param exec - the tool-execution context (agent, callId, signal).
+   * @param scope - names the files the call changes; an approval for the session covers later calls of this tool with
+   *   an equal scope, mode and justification. Undefined lets the user approve this call only.
    * @returns the policy, or undefined under an unsandboxed backend.
    */
   async resolvePolicy(
-    toolName: string, args: FsEscalationArgs, exec: ToolExecution,
+    toolName: string, args: FsEscalationArgs, exec: ToolExecution, scope: string | undefined,
   ): Promise<SandboxExecutionPolicy | undefined> {
     // The schema omits both fields without a sandboxing filesystem; reject them before pairing checks.
     if (this.escalationModes.length === 0 && (args.sandbox_permissions !== undefined || (args.justification ?? '').trim() !== '')) {
@@ -97,7 +100,7 @@ export class FsSandboxController {
     }
     const target = exec.host
     const standingPolicy = this.policy?.resolve({ ...exec.agent ? { session: exec.agent.session } : {} })
-    const mode = await this.approvedMode(toolName, args, exec, standingPolicy)
+    const mode = await this.approvedMode(toolName, args, exec, standingPolicy, scope)
     const policy = mode === undefined ? standingPolicy : { ...standingPolicy as SandboxExecutionPolicy, mode }
     return target === undefined ? policy : await this.selection.sandbox(exec, target, policy)
   }
@@ -109,10 +112,12 @@ export class FsSandboxController {
    * @param args - the call's escalation arguments.
    * @param exec - the tool-execution context (agent, callId, signal, host).
    * @param standingPolicy - the Session's standing policy, or undefined under an unsandboxed backend.
+   * @param scope - what an approval for the session covers, as {@link resolvePolicy} takes it.
    * @returns the granted mode, or undefined when the call asks for none beyond its standing mode.
    */
   private async approvedMode(
     toolName: string, args: FsEscalationArgs, exec: ToolExecution, standingPolicy: SandboxExecutionPolicy | undefined,
+    scope: string | undefined,
   ): Promise<SandboxMode | undefined> {
     if (args.sandbox_permissions !== undefined && args.sandbox_permissions === standingPolicy?.mode) return undefined
     const justification = args.sandbox_permissions === undefined && args.justification?.trim() === ''
@@ -127,6 +132,7 @@ export class FsSandboxController {
         justification: args.justification,
         effectiveMode: (standingPolicy as SandboxExecutionPolicy).mode,
         subject: 'operation',
+        scope: await targetScope(this.ctx, exec, scope),
         ...target === undefined ? {} : { host: await this.selection.escalationHost(exec, target) },
       },
       {

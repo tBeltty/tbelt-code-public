@@ -160,7 +160,6 @@ None; UI presentation is outside the model request.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
 These limits define when the tool is a poor fit. They are current package constraints, not a task backlog.
 
 - **UTF-16 cursor coordinates** — columns are exact for the protocol but hard for a model to count around non-BMP characters; an off-symbol position may return empty results, so the prompt explains the convention without encouraging broad LSP use.

@@ -9,6 +9,10 @@ const webSurface = 'Desktop tells the model about the Web GUI that serves it; th
 const harnessSource = 'Desktop composes harness-dev-context to name the Harness checkout that serves its GUI; SDK embedders do not run the GUI.'
 const primaryRuntime = 'Desktop always ships the primary runtime and selects it for the desktop profile; the SDK uses it only when the caller provides DSH_PRIMARY_RUNTIME or downloads it, and otherwise points the Office skills at the user Python.'
 const presetRegistry = 'Desktop mounts each Session agent from an agent preset selected through the registry; the SDK composes its agent rows directly, so its base row stays disabled.'
+const modelProvider = 'Desktop ships without a model provider and the user adds one in Settings; the SDK has no settings page and mounts the DeepSeek adapter that the shared base composes.'
+const skillGuide = 'The skill-authoring guide is on in the Web and Desktop profiles only; the shared base keeps it off so SDK, headless and ACP skill catalogs stay unchanged.'
+const namedRoles = 'Desktop delegates to the inspector, coder and tester agent presets and offers user agent files to `subagent`; the `sdk` profile runs no preset registry. The `sdk-preset` profile has both.'
+const runAction = 'Desktop conversations show a Run action on shell blocks, and this section tells the model about it; the SDK has no conversation view.'
 const sdkTransport = 'The SDK serves JSON-RPC over stdio instead of a Web server; the rows contribute no model context.'
 
 /** Every accepted difference; an entry that no longer matches an observed difference fails the comparison. */
@@ -19,6 +23,21 @@ export const parityExceptions: readonly ParityException[] = [
   { kind: 'schema', key: 'subagent:/parameters/properties/reasoning_effort', reason: modelSelection },
   { kind: 'config', key: 'tool-subagent:/config/modelSelection', reason: modelSelection },
   { kind: 'config', key: 'tool-subagent:/config/modelDiscovery', reason: modelSelection },
+  { kind: 'tool', key: 'subagent_inspector', side: 'desktop', reason: namedRoles },
+  { kind: 'tool', key: 'subagent_coder', side: 'desktop', reason: namedRoles },
+  { kind: 'tool', key: 'subagent_tester', side: 'desktop', reason: namedRoles },
+  { kind: 'schema', key: 'subagent:/parameters/properties/agent_preset', reason: namedRoles },
+  { kind: 'section', key: 'tool:subagent', reason: namedRoles },
+  { kind: 'section', key: 'runtime-context/tool:subagent_inspector:depth', side: 'desktop', reason: namedRoles },
+  { kind: 'section', key: 'runtime-context/tool:subagent_coder:depth', side: 'desktop', reason: namedRoles },
+  { kind: 'section', key: 'runtime-context/tool:subagent_tester:depth', side: 'desktop', reason: namedRoles },
+  { kind: 'config', key: 'tool-subagent-inspector', side: 'desktop', reason: namedRoles },
+  { kind: 'config', key: 'tool-subagent-coder', side: 'desktop', reason: namedRoles },
+  { kind: 'config', key: 'tool-subagent-tester', side: 'desktop', reason: namedRoles },
+  { kind: 'config', key: 'llm-deepseek:/disabled', reason: modelProvider },
+  { kind: 'section', key: 'ui:user-run-commands', side: 'desktop', reason: runAction },
+  { kind: 'skill', key: 'tbelt-skill-authoring', side: 'desktop', reason: skillGuide },
+  { kind: 'config', key: 'skill-authoring:/disabled', reason: skillGuide },
   { kind: 'section', key: 'app:web-surface', side: 'desktop', reason: webSurface },
   { kind: 'section', key: 'runtime-context/app:web-surface', side: 'desktop', reason: webSurface },
   { kind: 'section', key: 'harness:source', side: 'desktop', reason: harnessSource },
@@ -43,10 +62,17 @@ export const parityExceptions: readonly ParityException[] = [
 ]
 
 const graphicalContext: readonly ParityException[] = [
+  { kind: 'section', key: 'ui:user-run-commands', side: 'desktop', reason: runAction },
   { kind: 'section', key: 'app:web-surface', side: 'desktop', reason: webSurface },
   { kind: 'section', key: 'runtime-context/app:web-surface', side: 'desktop', reason: webSurface },
   { kind: 'section', key: 'harness:source', side: 'desktop', reason: harnessSource },
   { kind: 'section', key: 'runtime-context/harness:source', side: 'desktop', reason: harnessSource },
+]
+
+/** Presets whose Agent also reads the skill catalog. */
+const catalogContext: readonly ParityException[] = [
+  ...graphicalContext,
+  { kind: 'skill', key: 'tbelt-skill-authoring', side: 'desktop', reason: skillGuide },
 ]
 
 /**
@@ -56,16 +82,18 @@ const graphicalContext: readonly ParityException[] = [
  * entry here.
  */
 export const presetParityExceptions: Readonly<Record<string, readonly ParityException[]>> = {
-  standard: graphicalContext,
+  standard: catalogContext,
   chat: [],
-  ptc: graphicalContext,
+  ptc: catalogContext,
   minimal: [],
-  cordis: graphicalContext,
+  fast: catalogContext,
+  'audit-manual': catalogContext,
+  cordis: catalogContext,
 }
 
 const browserTransport = 'Desktop serves a browser client over its Web server; the row carries that transport, the client module roster, or the client runtime. The SDK serves JSON-RPC over stdio.'
 const browserApi = 'The row serves the browser client: a Remote API, a GUI action, or a Session projection the GUI renders. The SDK protocol exposes none of them.'
-const desktopOnly = 'Product telemetry and analytics of the desktop application; the row is switched off outside the desktop profile.'
+const searchChoice = 'Settings lists the keyed search providers for the user to choose from; the SDK has no settings page and searches through the keyless providers of web-search-free unless a launch patch mounts another one.'
 
 /** Desktop Host rows that `sdk-preset` lacks, with the reason each has no counterpart. */
 function desktopOnlyRows(reason: string, ids: readonly string[]): ParityException[] {
@@ -90,7 +118,11 @@ export const presetConfigParityExceptions: readonly ParityException[] = [
   ]),
   { kind: 'config', key: 'device-hub', side: 'desktop',
     reason: 'Device Hub tracks browser logins and presence for the Web client. The SDK has no browser login.' },
-  ...desktopOnlyRows(desktopOnly, ['desktop-product-telemetry', 'product-analytics']),
+  ...desktopOnlyRows(searchChoice, ['web-search-exa', 'web-search-perplexity', 'web-search-brave', 'web-search-tavily']),
+  { kind: 'config', key: 'worktrees', side: 'desktop',
+    reason: 'The workspace menu creates, lists and removes Git worktrees and starts a Session in one; the SDK protocol exposes none of these actions.' },
+  { kind: 'config', key: 'llm-deepseek:/disabled', reason: modelProvider },
+  { kind: 'config', key: 'skill-authoring:/disabled', reason: skillGuide },
   { kind: 'config', key: 'web-runtime', side: 'desktop', reason: webSurface },
   { kind: 'config', key: 'harness-dev-context', side: 'desktop', reason: harnessSource },
   { kind: 'config', key: 'session-reference', side: 'desktop',

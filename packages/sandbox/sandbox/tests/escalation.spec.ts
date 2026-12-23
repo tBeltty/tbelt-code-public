@@ -89,6 +89,7 @@ describe('approveEscalation', () => {
     justification: 'the user asked to write in the workspace',
     effectiveMode: 'read-only' as const,
     subject: 'command',
+    scope: 'make install in /srv',
     ...over,
   })
   /** An approver that records the request and returns a fixed outcome. */
@@ -135,6 +136,23 @@ describe('approveEscalation', () => {
         en: 'Allow this operation on Build host in /srv/build with danger-full-access permissions: the user asked to write in the workspace',
       },
     })
+  })
+
+  it('names one session permission for the same action, mode, justification and host', async () => {
+    const grant = async (over: Partial<Parameters<typeof approveEscalation>[0]> = {}): Promise<unknown> => {
+      const seen: { sessionGrant?: string }[] = []
+      await approveEscalation(req(over), ingredients({ approver: approver('allowed-once', r => seen.push(r as { sessionGrant?: string })) }))
+      return seen[0]?.sessionGrant
+    }
+    const first = await grant()
+    expect(first).toEqual(expect.any(String))
+    expect(await grant()).toBe(first)
+    const others = [
+      await grant({ scope: 'make clean in /srv' }), await grant({ requestedMode: 'danger-full-access' }), await grant({ justification: 'another reason' }),
+      await grant({ host: { name: 'Build host', directory: '/srv' } }),
+    ]
+    expect(new Set([first, ...others]).size).toBe(5)
+    expect(await grant({ scope: undefined })).toBeUndefined()
   })
 
   it.each(ESCALATION_TARGETS)('repeating %s succeeds without asking for approval', async (mode) => {

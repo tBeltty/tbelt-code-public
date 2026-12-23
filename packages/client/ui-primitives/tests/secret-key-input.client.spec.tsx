@@ -16,7 +16,7 @@ const labels = {
 }
 
 /** Holds the draft the way an owning form does, so the control sees real prop changes. */
-function Harness(props: { configured: boolean; lockedLabel?: string; onChange?: (value: string) => void }) {
+function Harness(props: { configured: boolean; lockedLabel?: string; reveal?: boolean; onChange?: (value: string) => void }) {
   const [value, setValue] = useState('')
   return (
     <>
@@ -25,7 +25,7 @@ function Harness(props: { configured: boolean; lockedLabel?: string; onChange?: 
         onChange={(next) => { setValue(next); props.onChange?.(next) }}
         configured={props.configured}
         lockedLabel={props.lockedLabel}
-        labels={labels}
+        labels={props.reveal === true ? { ...labels, reveal: { show: 'Show key', hide: 'Hide key' } } : labels}
       />
       <button type="button" onClick={() => { setValue('') }}>save</button>
     </>
@@ -83,6 +83,28 @@ describe('SecretKeyInput', () => {
     fireEvent.change(input, { target: { value: '' } })
 
     expect(screen.getByLabelText('API key')).toBeTruthy()
+  })
+
+  it('shows the typed draft on request and hides it again at the next edit', () => {
+    render(<Harness configured={false} reveal />)
+    const input = screen.getByLabelText('API key')
+    expect(screen.queryByRole('button', { name: 'Show key' })).toBeNull()
+    fireEvent.change(input, { target: { value: 'sk-new' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show key' }))
+    expect(input).toHaveProperty('type', 'text')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide key' }))
+    expect(input).toHaveProperty('type', 'password')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show key' }))
+    fireEvent.change(input, { target: { value: 'sk-newer' } })
+    expect(input).toHaveProperty('type', 'password')
+  })
+
+  it('offers no way to show the draft without copy for the button', () => {
+    render(<Harness configured={false} />)
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-new' } })
+    expect(screen.queryByRole('button', { name: 'Show key' })).toBeNull()
   })
 
   it('shows the locked notice instead of any control', () => {

@@ -32,6 +32,12 @@ describe('approval', () => {
     expect(lines[2]).toContain('c1')
   })
 
+  it('names the key for the session only when the request offers that answer', () => {
+    const keys = (sessionGrant?: string) => approvalPromptLines(style, approvalModel({ toolName: 'bash', sessionGrant })).at(-1)
+    expect(keys('make in /srv')).toContain('s allow for this session')
+    expect(keys()).toContain('y allow once · n reject')
+  })
+
   it('omits the reason and the call id when absent', () => {
     const lines = approvalPromptLines(style, approvalModel({ toolName: 'read' }))
     expect(lines).toHaveLength(3)
@@ -41,14 +47,16 @@ describe('approval', () => {
   it('maps keys to decisions', () => {
     const text = (value: string) => ({ type: 'text', text: value }) as const
     const key = (name: 'enter' | 'escape' | 'tab') => ({ type: 'key', name }) as const
-    expect(approvalKeyChoice(key('enter'))).toBe('allowed-once')
-    expect(approvalKeyChoice(text('Y'))).toBe('allowed-once')
-    expect(approvalKeyChoice(text('s'))).toBe('allowed-session')
-    expect(approvalKeyChoice(text('n'))).toBe('rejected')
-    expect(approvalKeyChoice(key('escape'))).toBe('rejected')
-    expect(approvalKeyChoice(key('tab'))).toBeUndefined()
-    expect(approvalKeyChoice(text('x'))).toBeUndefined()
-    expect(approvalKeyChoice({ type: 'paste', text: 'y' })).toBeUndefined()
+    expect(approvalKeyChoice(key('enter'), true)).toBe('allowed-once')
+    expect(approvalKeyChoice(text('Y'), true)).toBe('allowed-once')
+    expect(approvalKeyChoice(text('s'), true)).toBe('allowed-session')
+    expect(approvalKeyChoice(text('n'), true)).toBe('rejected')
+    expect(approvalKeyChoice(key('escape'), true)).toBe('rejected')
+    expect(approvalKeyChoice(key('tab'), true)).toBeUndefined()
+    expect(approvalKeyChoice(text('x'), true)).toBeUndefined()
+    expect(approvalKeyChoice({ type: 'paste', text: 'y' }, true)).toBeUndefined()
+    expect(approvalKeyChoice(text('s'), false)).toBeUndefined()
+    expect(approvalKeyChoice(text('y'), false)).toBe('allowed-once')
   })
 })
 

@@ -255,6 +255,7 @@ describe('gate graph validation', () => {
     'ci-unit',
     'ci-bench',
     'ci-snapshot',
+    'ci-expected',
     'ci-artifacts',
     'ci-consumers',
     'ci-build',
@@ -1041,6 +1042,16 @@ describe('Typert contract preparation', () => {
     for (const mode of ['ci-primary', 'check-all', 'ci-snapshot', 'ci-linux-primary', 'ci-consumers'] as const) {
       expect(snapshotEnv(mode), mode).toEqual({ DSH_EXAMPLE_MODE: 'lib' })
     }
+  })
+
+  it('compares the owner-local expected outputs against built artifacts in their own lane', () => {
+    const subject = withPnpmEntrypoint(() => gatesForMode('ci-expected'))
+
+    expect(subject.map(item => [item.id, item.displayCommand, item.needs ?? []])).toEqual([
+      ['build', 'pnpm run build:artifacts', []],
+      ['expected-output', 'pnpm run test:expected', ['build']],
+    ])
+    expect(subject[1]?.env).toEqual({ DSH_EXAMPLE_MODE: 'lib' })
   })
 
   it('runs one restored-artifact web snapshot shard without installing browsers', () => {

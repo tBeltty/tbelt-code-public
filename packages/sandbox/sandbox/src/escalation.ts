@@ -140,7 +140,8 @@ export type EscalationOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'una
 export interface EscalationApprover<A = object, C = string> {
   /**
    * Ask the human to approve one action, resolving to a closed outcome.
-   * @param req - the audit request with optional localized displayReason and presentation lifetime signal.
+   * @param req - the audit request with optional localized displayReason, presentation lifetime signal and the
+   *   permission that an answer for the whole session gives.
    * @returns the human's decision as a closed {@link EscalationOutcome}.
    */
   request(req: {
@@ -149,6 +150,7 @@ export interface EscalationApprover<A = object, C = string> {
     callId: C
     reason: string
     displayReason?: { readonly en: string; readonly [locale: string]: string }
+    sessionGrant?: string
     signal?: AbortSignal
   }): Promise<EscalationOutcome>
 }
@@ -192,8 +194,13 @@ export interface EscalationRequest {
   /** The family's noun for the escalated action in user-facing texts (`command` for bash, `operation` for fs). */
   subject: string
   /**
+   * Text that names what the call does and where, such as a command and its directory. An answer for the whole session covers later
+   * requests with an equal scope, mode and justification; undefined lets the user approve this call only.
+   */
+  scope: string | undefined
+  /**
    * The execution host the call runs on, which the prompt and the audit reason name; absent for a call on this
-   * host. The approval is asked on this host either way, before the call reaches that machine.
+   * host. The approval is asked on this host either way, before the call changes anything on that machine.
    */
   host?: EscalationHost
 }
@@ -211,7 +218,7 @@ export interface EscalationRequest {
  * @returns the granted mode, consumed by the one call that asked.
  */
 export async function approveEscalation<A, C>(request: EscalationRequest, approval: EscalationApproval<A, C>): Promise<SandboxMode> {
-  const { requestedMode: mode, effectiveMode, justification, subject, host } = request
+  const { requestedMode: mode, effectiveMode, justification, subject, scope, host } = request
   if (mode === effectiveMode || (WIDER_MODES[mode] ?? []).includes(effectiveMode)) return effectiveMode
   // Widening is an EXECUTION check against the call's effective mode —
   // deliberately not a schema constraint (the enum is the closed target
@@ -236,14 +243,17 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
   }
   // Self-contained for the audit trail: approval/asked stores this reason,
   // and the target mode is part of the grant's identity.
+  const reason = host === undefined
+    ? `escalate sandbox to ${mode}: ${justification}`
+    : `escalate sandbox to ${mode} on ${host.name} in ${host.directory}: ${justification}`
   const outcome = await approval.approver.request({
     agent: approval.agent,
     toolName: approval.toolName,
     callId: approval.callId,
-    reason: host === undefined
-      ? `escalate sandbox to ${mode}: ${justification}`
-      : `escalate sandbox to ${mode} on ${host.name} in ${host.directory}: ${justification}`,
+    reason,
     displayReason: escalationDisplayReason(mode, justification, host),
+    // The justification is the model's own text, so it never names the permission without the scope of the call.
+    ...scope === undefined ? {} : { sessionGrant: JSON.stringify([reason, scope]) },
     ...approval.signal ? { signal: approval.signal } : {},
   })
   switch (outcome) {

@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { SettingsForm, SettingsSecretField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { formLabels, PROVIDER_NAMES, type WebSearchSettingsLocaleKey } from './locales.ts'
-import type { WebSearchCardFace, WebSearchKeyStatus } from './web-search-card-controller.ts'
+import { FREE_SEARCH, type WebSearchCardFace, type WebSearchKeyStatus } from './web-search-card-controller.ts'
 import css from './WebSearchCard.module.css'
 
 /** Props the renderer binds for the web-search page. */
@@ -63,29 +63,29 @@ export function WebSearchCard(props: WebSearchCardProps) {
     const key = PROVIDER_NAMES[id]
     return key === undefined ? id : t(key)
   }
+  const options = [
+    { id: FREE_SEARCH, label: t('providerFree'), checked: state.free },
+    ...state.providers.map(({ id }) => ({ id, label: nameOf(id), checked: id === state.provider.text })),
+  ]
   return (
     <SettingsForm flushStart labels={formLabels(t)} state={{ ...state, saving: state.saving || state.keyStatus.kind === 'checking' }} onSave={props.save} onDiscard={props.discard}>
       <fieldset className={css.field} disabled={!state.writable}>
         <legend className={css.label}>{t('provider')}</legend>
-        {state.providers.length === 0
-          ? <p className={css.hint}>{t('noProviders')}</p>
-          : (
-            <div className={css.options}>
-              {state.providers.map(provider => (
-                <label key={provider.id} className={css.option} htmlFor={`${PROVIDER_GROUP}-${provider.id}`}>
-                  <input
-                    id={`${PROVIDER_GROUP}-${provider.id}`}
-                    type="radio"
-                    name={PROVIDER_GROUP}
-                    value={provider.id}
-                    checked={provider.id === state.provider.text}
-                    onChange={() => { props.edit('searchProvider', provider.id) }}
-                  />
-                  {nameOf(provider.id)}
-                </label>
-              ))}
-            </div>
-          )}
+        <div className={css.options}>
+          {options.map(option => (
+            <label key={option.id} className={css.option} htmlFor={`${PROVIDER_GROUP}-${option.id}`}>
+              <input
+                id={`${PROVIDER_GROUP}-${option.id}`}
+                type="radio"
+                name={PROVIDER_GROUP}
+                value={option.id}
+                checked={option.checked}
+                onChange={() => { props.edit('searchProvider', option.id) }}
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
         <p className={css.hint}>{t('providerHint')}</p>
       </fieldset>
       {selected !== undefined

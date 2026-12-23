@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-terminal-client/config/web-search
  */
 import { apiKeyFailure } from '@deepseek-ai/dsh-presentation-settings'
-import { keyProblemText, t, webSearchItems } from '@deepseek-ai/dsh-terminal-views'
+import { keyProblemText, t, WEB_SEARCH_FREE, webSearchItems } from '@deepseek-ai/dsh-terminal-views'
 import type { RemotePort } from '../ports.ts'
 import { confirm, remoteDone, remoteValue } from './ui.ts'
 import type { FlowUi } from './ui.ts'
@@ -55,11 +55,13 @@ export async function runWebSearch(remote: RemotePort, ui: FlowUi): Promise<void
       if (!stored && !hasKey) return
     }
   }
-  const ops = provider === undefined
+  const free = chosen.value === WEB_SEARCH_FREE
+  const pin = free ? WEB_SEARCH_FREE : provider?.id
+  const ops = pin === undefined
     ? [{ op: 'unset' as const, path: ['searchProvider'] }]
-    : [{ op: 'set' as const, path: ['searchProvider'], value: provider.id }]
+    : [{ op: 'set' as const, path: ['searchProvider'], value: pin }]
   if (await writeSettings(remote, ui, WEB_NS, ops, namespace.revision) !== undefined) {
-    ui.info(t('webSearch.saved', { provider: provider?.id ?? t('webSearch.automatic') }))
+    ui.info(free ? t('webSearch.savedFree') : t('webSearch.saved', { provider: provider?.id ?? t('webSearch.automatic') }))
   }
 }
 

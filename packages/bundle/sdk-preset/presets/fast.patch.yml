@@ -48,15 +48,8 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
-          # `agentsHome` is pinned under this product's own `.dsh` directory rather
-          # than the package's shared-across-agent-tools `~/.agents` default: an
-          # operator's personal skills authored for a different agent CLI must not
-          # surface in this product's own skill picker. `DSH_AGENTS_HOME` still
-          # overrides, for an operator who deliberately wants that sharing.
           - id: skill-filesystem
             name: '@deepseek-ai/dsh-skill-filesystem'
-            config:
-              agentsHome: !!js process.env.DSH_AGENTS_HOME ?? `${process.env.HOME ?? process.env.USERPROFILE}/.dsh/agents`
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: planning

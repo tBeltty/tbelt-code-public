@@ -451,6 +451,16 @@ describe('tool-pwsh-persistent', () => {
     expect(stub.sessions).toHaveLength(2)
   })
 
+  it('names no session permission for a question, because the directory of the shell is unknown', async () => {
+    const { ctx, owner } = await setup()
+    const asked: object[] = []
+    ctx.provide('approval', { request: (question: object) => { asked.push(question); return Promise.resolve('allowed-once') } } as never)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    expect((await call(ctx, owner, 'Write-Output one')).isError).toBe(false)
+    expect(asked).toEqual([expect.objectContaining({ reason: 'Confirm' })])
+    expect(asked[0]).not.toHaveProperty('sessionGrant')
+  })
+
   it('handles inferred idle, stdin_read fallback, shell exit, clipping, and cleanup', async () => {
     const { ctx, owner, stub, fiber } = await setup({
       backendType: 'stub',

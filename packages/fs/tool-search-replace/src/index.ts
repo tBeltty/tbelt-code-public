@@ -143,6 +143,9 @@ function registerSearchReplace(ctx: Context): void {
       schema: { type: 'string' },
       render: (_args, value) => [{ type: 'text', text: value }],
     },
+    async approvalScope(args, exec) {
+      return (await resolveTarget(ctx, args.path, exec.signal)).targetKey
+    },
     async execute(args, exec) {
       return executeSearchReplace(ctx, policy, args.path, args.diff, exec)
     },

@@ -25,6 +25,9 @@ import {
  */
 export const WEB_NS = 'web'
 
+/** `searchProvider` value that selects the search services needing no key; the web service defines it. */
+export const FREE_SEARCH = 'free'
+
 /** Form field the provider choice stages under. */
 const PROVIDER_FIELD = 'searchProvider'
 
@@ -33,7 +36,7 @@ const API_KEY_FIELD = 'apiKey'
 
 /** The `web` section fields this page edits. */
 export interface WebSearchSettings {
-  /** Pinned search provider id; absent lets the service auto-select. */
+  /** Pinned search provider id, or {@link FREE_SEARCH}; absent lets the service auto-select. */
   searchProvider?: string
 }
 
@@ -66,6 +69,8 @@ export interface WebSearchCardState extends SettingsFormShell {
   providers: WebSearchProviderOption[]
   /** The staged or stored provider choice; empty while none is pinned. */
   provider: SettingsFieldState
+  /** Whether free search is the choice, or serves searches because nothing is pinned and no listed provider has a key. */
+  free: boolean
   /** The staged key, which starts blank on every load. */
   apiKey: SettingsFieldState
   /** The last key check or save refusal. */
@@ -85,6 +90,8 @@ export class WebSearchCardController {
   private readonly form: SettingsFormModel<WebSearchSettings>
   private readonly store: SnapshotStore<WebSearchCardState>
   private providers: WebSearchProviderOption[] = []
+  /** Whether the Host has reported which listed providers have a key. */
+  private keysRead = false
   private keyStatus: WebSearchKeyStatus = { kind: 'idle' }
 
   /**
@@ -103,10 +110,13 @@ export class WebSearchCardController {
   }
 
   private projection(): WebSearchCardState {
+    const provider = this.form.field(PROVIDER_FIELD)
     return {
       ...this.form.shell(),
       providers: this.providers,
-      provider: this.form.field(PROVIDER_FIELD),
+      provider,
+      free: provider.text === FREE_SEARCH
+        || (provider.text === '' && this.keysRead && this.providers.every(option => !option.configured)),
       apiKey: this.form.field(API_KEY_FIELD),
       keyStatus: this.keyStatus,
     }
@@ -140,6 +150,7 @@ export class WebSearchCardController {
       // than the page guessing a refusal.
       return { ...provider, configured: view?.configured ?? false, writable: view?.writable ?? true }
     })
+    this.keysRead = true
     this.publish()
   }
 

@@ -116,7 +116,7 @@ describe('subagent execution hosts', () => {
     const child = run.localAgent
     expect(child.session.header.isSeeded).toBe(provider === 'fork')
     expect(ctx.execHostPolicy.allowedHosts(child.session)).toEqual([BUILD_HOST, LOCAL_HOST])
-    expect(bound).toEqual([{ id: 'build', cwd: '/srv/app' }])
+    expect(bound).toMatchObject([{ id: 'build', cwd: '/srv/app' }])
     // A fork child inherited both values in its prefix, so it records neither again.
     expect(ownRecords(child.session)).toEqual(provider === 'fork'
       ? { lists: [], selections: [] }

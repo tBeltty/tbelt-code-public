@@ -224,6 +224,13 @@ describe('web_search presentation meta and result view', () => {
     expect(meta).toEqual({ truncated: false, sources: [{ url: 'https://a.test' }] })
   })
 
+  it('carries the ids of the providers that answered, and rejects malformed ones', () => {
+    const meta = searchMetaFromValue({ truncated: false, sources: [], providers: ['exa-free', 'ddg-html'] })
+    expect(searchMetaFromResult(meta)).toEqual({ truncated: false, sources: [], providers: ['exa-free', 'ddg-html'] })
+    expect(searchMetaFromResult({ truncated: false, sources: [], providers: 'exa-free' })).toBeUndefined()
+    expect(searchMetaFromResult({ truncated: false, sources: [], providers: [1] })).toBeUndefined()
+  })
+
   it('round-trips projected meta back to a typed search meta', () => {
     const value = {
       content: 'ans', truncated: false,
@@ -621,7 +628,7 @@ describe('tool-web execution through the real registry', () => {
     const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: searchProvider(result) })
     const out = await call('web_search', { queries: ['q'] })
     expect(out.isError).toBe(false)
-    expect(out.value).toEqual(result)
+    expect(out.value).toEqual({ ...result, providers: ['stub-search'] })
     expect(out.content.map(b => b.type === 'text' ? b.text : '').join('')).toContain('[A](https://a.test)')
     await fiber.dispose()
   })
@@ -672,6 +679,7 @@ describe('tool-web execution through the real registry', () => {
         { url: 'https://shared.test' },
       ],
       truncated: false,
+      providers: ['stub-search'],
     })
     const body = out.content.map(b => b.type === 'text' ? b.text : '').join('')
     expect(body).toContain('### one')
@@ -697,6 +705,7 @@ describe('tool-web execution through the real registry', () => {
         { url: 'https://c.test' },
       ],
       truncated: false,
+      providers: ['stub-search'],
     })
     await fiber.dispose()
   })
@@ -751,6 +760,7 @@ describe('tool-web execution through the real registry', () => {
     expect(out.value).toEqual({
       sources: [{ url: 'https://a.test' }, { url: 'https://c.test' }],
       truncated: true,
+      providers: ['stub-search'],
     })
     const body = out.content.map(b => b.type === 'text' ? b.text : '').join('')
     expect(body).toContain('Showing the first 2 sources.')
@@ -765,7 +775,7 @@ describe('tool-web execution through the real registry', () => {
     const { ctx, fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: searchProvider(result) })
     const out = await call('web_search', { queries: ['q'] })
     expect(out.meta).toEqual({
-      answer: 'answer', truncated: true,
+      answer: 'answer', truncated: true, providers: ['stub-search'],
       sources: [{ url: 'https://a.test', title: 'A', snippet: 'snip', publishedAt: '2026-07-20' }],
     })
     const view = ctx.tools.get('web_search')?.presentResult?.({ queries: ['q'] }, { content: out.content, isError: out.isError, ...out.meta !== undefined ? { meta: out.meta } : {} })
@@ -782,11 +792,11 @@ describe('tool-web execution through the real registry', () => {
     try {
       const out = await call('web_search', { queries: ['q'] })
       expect(out.value).toEqual({
-        truncated: false,
+        truncated: false, providers: ['stub-search'],
         sources: [{ url: 'https://a.test', title: 'A', snippet: 'snip', summary: 'Heading ### Part one ... last' }],
       })
       expect(out.content.map(b => b.type === 'text' ? b.text : '').join('')).toContain('[A](https://a.test) — Heading ### Part one ... last')
-      expect(out.meta).toEqual({ truncated: false, sources: [{ url: 'https://a.test', title: 'A', snippet: 'snip' }] })
+      expect(out.meta).toEqual({ truncated: false, providers: ['stub-search'], sources: [{ url: 'https://a.test', title: 'A', snippet: 'snip' }] })
     } finally { await fiber.dispose() }
   })
 
@@ -795,7 +805,7 @@ describe('tool-web execution through the real registry', () => {
     const { fiber, call } = await mountTools({ webConfig: { searchProvider: 'stub-search' }, search: searchProvider(result) })
     try {
       const out = await call('web_search', { queries: ['q'] })
-      expect(out.value).toEqual({ truncated: false, sources: [{ url: 'https://a.test', snippet: 'snip' }] })
+      expect(out.value).toEqual({ truncated: false, providers: ['stub-search'], sources: [{ url: 'https://a.test', snippet: 'snip' }] })
       expect(out.content.map(b => b.type === 'text' ? b.text : '').join('')).toContain('[a.test](https://a.test) — snip')
     } finally { await fiber.dispose() }
   })
@@ -1026,7 +1036,7 @@ describe('searchSummaryMaxChars is plugin config', () => {
   }
 
   /** The output value of a single source carrying `summary`. */
-  const withSummary = (summary: string) => ({ truncated: false, sources: [{ url: 'https://a.test', summary }] })
+  const withSummary = (summary: string) => ({ truncated: false, providers: ['stub-search'], sources: [{ url: 'https://a.test', summary }] })
 
   it('caps each summary at the default length, counting the ellipsis', async () => {
     expect(await boundedValue('x'.repeat(801)))

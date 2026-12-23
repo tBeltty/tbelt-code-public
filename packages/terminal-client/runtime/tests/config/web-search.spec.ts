@@ -39,13 +39,35 @@ describe('/web-search', () => {
     expect(warns(b.log)[0]).toContain('no keys')
   })
 
-  it('lists automatic first and marks the pinned provider', async () => {
+  it('lists free search first and marks the pinned provider', async () => {
     const { remote } = rig({ value: { searchProvider: 'tavily' }, keys: { BRAVE: { configured: true, writable: true } } })
     const { ui, log } = scriptedUi([undefined])
     await runWebSearch(remote, ui)
     const items = log[0]!.items!
-    expect(items.map(item => item.value)).toEqual([AUTO, 'brave', 'tavily'])
-    expect(items.map(item => item.current)).toEqual([false, false, true])
+    expect(items.map(item => item.value)).toEqual(['free', AUTO, 'brave', 'tavily'])
+    expect(items.map(item => item.current)).toEqual([false, false, false, true])
+  })
+
+  it('marks free search when the settings hold it, whichever surface chose it', async () => {
+    const { remote } = rig({ value: { searchProvider: 'free' }, keys: { BRAVE: { configured: true, writable: true } } })
+    const { ui, log } = scriptedUi([undefined])
+    await runWebSearch(remote, ui)
+    expect(log[0]!.items!.map(item => item.current)).toEqual([true, false, false, false])
+  })
+
+  it('stores the free choice without asking for a key or touching the stored ones', async () => {
+    const { n, remote } = rig({ value: { searchProvider: 'brave' }, keys: { BRAVE: { configured: true, writable: true } } })
+    const { ui, log } = scriptedUi(['free'])
+    await runWebSearch(remote, ui)
+    expect(n.settings.mutate).toHaveBeenCalledWith('web', [{ op: 'set', path: ['searchProvider'], value: 'free' }], 7)
+    expect(n.credentials.set).not.toHaveBeenCalled()
+    expect(log.filter(entry => entry.kind === 'info').map(entry => entry.text)).toEqual(['Web search now uses the free option.'])
+  })
+
+  it('returns from free search to automatic by removing the value', async () => {
+    const { n, remote } = rig({ value: { searchProvider: 'free' } })
+    await runWebSearch(remote, scriptedUi([AUTO]).ui)
+    expect(n.settings.mutate).toHaveBeenCalledWith('web', [{ op: 'unset', path: ['searchProvider'] }], 7)
   })
 
   it('works without providers and with a read-only namespace', async () => {

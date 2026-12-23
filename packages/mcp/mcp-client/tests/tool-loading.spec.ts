@@ -64,7 +64,7 @@ async function onDemand(ctx: Context, maxLength = 160) {
   await ctx.plugin({ inject: ['tools'], apply(inner: Context) { owner = inner } })
   const status = new McpStatusCell(() => {})
   const loader = new McpToolLoader(owner, 'srv', maxLength, status)
-  const opts: ToolBridgeOptions = { signal: new AbortController().signal, serverName: 'srv', toolCallTimeoutMs: 60_000, loader, registrar: status }
+  const opts: ToolBridgeOptions = { signal: new AbortController().signal, serverName: 'srv', server: 'srv-identity', toolCallTimeoutMs: 60_000, loader, registrar: status }
   let disposers: ToolDisposers = new Map()
   return {
     owner,

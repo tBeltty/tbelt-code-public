@@ -34,6 +34,8 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
+import * as PermissionRules from '@deepseek-ai/dsh-permission-rules'
+import ApprovalService, { type ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
 import * as FsObservationPolicy from '@deepseek-ai/dsh-fs-observation-policy'
 import { installForkEnforcement, installSourceSessionAccess } from '../src/host/fork-enforcement.ts'
 import { ForkRegistry } from '../src/host/fork-registry.ts'
@@ -269,6 +271,28 @@ describe('fork child tool execution', () => {
     expect(escaped.isError).toBe(true)
     expect(text(escaped)).toMatch(/workspace it was granted/u)
     expect(text(escaped)).not.toContain('owner-only')
+  })
+
+  it.each(['irreversible', 'reversible'] as const)('an accepted call of a rule with risk %s reads inside the granted workspace only', async (risk) => {
+    await ctx.plugin(ApprovalService, { policy: 'ask' })
+    await ctx.plugin(PermissionRules, { rules: [{ priority: 0, match: { tool: 'read' }, outcome: 'ask', risk }] })
+    let outcome: ApprovalOutcome = 'allowed-once'
+    let asked = 0
+    ctx.on('approval/request', () => {
+      asked += 1
+      return Promise.resolve(outcome)
+    })
+    child.session.append('turn/start', { turn: 1 })
+    installLimit()
+    const inside = join(root, 'inside.ts')
+
+    const refused = await call('read', { file_path: join(outside, 'secret.txt') })
+    expect(text(refused)).toMatch(/workspace it was granted/u)
+    outcome = 'rejected'
+    expect((await call('read', { file_path: inside })).isError).toBe(true)
+    outcome = 'allowed-once'
+    expect(text(await call('read', { file_path: inside }))).toContain('export const inside = 1')
+    expect(asked).toBe(3)
   })
 
   it('refuses the shipped write and edit tools and leaves the workspace unchanged', async () => {

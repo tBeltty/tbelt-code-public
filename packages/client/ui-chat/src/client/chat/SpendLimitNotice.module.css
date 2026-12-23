@@ -1,0 +1,54 @@
+/* Second row of the failed-turn grid, under the message and its code. */
+.controls {
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.form[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.label {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.form .amount {
+  box-sizing: border-box;
+  width: 112px;
+  height: 28px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.problem {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere;
+}
+
+/* The outcome receives focus so a screen reader reads it, but is not a control: it shows no ring. */
+.outcome {
+  color: var(--dsw-alias-label-primary);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .form .amount,
+  .form .action {
+    height: 40px;
+  }
+}

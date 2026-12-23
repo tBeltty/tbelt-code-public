@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -97,6 +97,31 @@ async function setup(
 }
 
 describe('tool-search-replace integration', () => {
+  it.skipIf(process.platform === 'win32')('gives one session permission to edits of the file that the path leads to', async () => {
+    const { ctx, root, owner } = await setup()
+    const grants: (string | undefined)[] = []
+    ctx.provide('approval', {
+      request: (question: { sessionGrant?: string }) => { grants.push(question.sessionGrant); return Promise.resolve('allowed-once') },
+    } as never)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    for (const name of ['one', 'two']) await writeFile(join(root, name), 'a\nb\nc\n')
+    const link = join(root, 'link')
+    await symlink(join(root, 'one'), link)
+    const grant = async (path: string, search: string) => {
+      const args = { path, diff: block(search, search.toUpperCase()) }
+      expect((await call(ctx, owner, args)).isError).toBe(false)
+      return grants.at(-1)
+    }
+    const first = await grant(link, 'a')
+    expect(first).toEqual(expect.any(String))
+    expect(await grant(join(root, 'one'), 'b')).toBe(first)
+    expect(await grant(join(root, 'two'), 'b')).not.toBe(first)
+    await unlink(link)
+    await symlink(join(root, 'two'), link)
+    expect(await grant(link, 'a')).not.toBe(first)
+    expect(await readFile(join(root, 'two'), 'utf8')).toBe('A\nB\nc\n')
+  })
+
   it('mutates the file on disk with no policy plugin mounted (unconditional default)', async () => {
     const { ctx, root, owner } = await setup()
     const sample = join(root, 'sample.txt')

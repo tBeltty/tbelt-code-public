@@ -101,6 +101,8 @@ class FakeExecHosts extends ExecHostRegistry {
   cwd = '/srv/daemon'
   /** The policy every run carried, in run order; undefined for a run that carried none. */
   policies: (SandboxExecutionPolicy | undefined)[] = []
+  /** How many times the daemon was asked where a command would run; such a run is not in {@link policies}. */
+  lookups = 0
   /** Every argv the daemon was asked to run, in order. */
   execs: { argv: readonly string[]; cwd: string | undefined }[] = []
   /** Answers one `exec` itself; undefined keeps the default answer. */
@@ -125,7 +127,8 @@ class FakeExecHosts extends ExecHostRegistry {
           'SANDBOX_UNAVAILABLE',
         )
       }
-      this.policies.push(sandbox)
+      if (fn.name === 'execHostDirectory') this.lookups += 1
+      else this.policies.push(sandbox)
       signal.throwIfAborted()
       const host: ExecHostContext<H> = {
         fs: fsPromises, files: undefined as never, path, cwd: this.cwd, platform: this.platform, signal, limits: this.limits,
@@ -328,6 +331,8 @@ function answerApprovals(outcome: ApprovalOutcome): Asked[] {
 }
 
 let callCounter = 0
+/** The machine that `build-host` names; a test that changes it restores it. */
+let machine = 'one'
 
 /** Run one call the way a registry offering tools on `build-host` does: its entry binds the target. */
 function callOnExecHost(
@@ -335,7 +340,7 @@ function callOnExecHost(
 ) {
   const tool = context.tools.get('bash')
   if (tool === undefined) throw new Error('bash is not registered')
-  const resolveHost = () => ({ id: buildHost, ...cwd !== undefined ? { cwd } : {} })
+  const resolveHost = () => ({ id: buildHost, ...cwd !== undefined ? { cwd } : {}, identify: () => Promise.resolve(machine) })
   return executeDefinitionFixture(context, { ...tool, resolveHost }, {
     signal,
     callId: brandString<ToolCallId>(`exec-host-sandbox-${++callCounter}`),
@@ -485,6 +490,49 @@ describe('exec-host bash confinement', () => {
     expect(result.isError, text(result)).toBe(false)
     expect(asked.map(request => request.reason)).toEqual([`escalate sandbox to workspace-write on Build host in ${dir}: the build writes its output`])
     expect((daemon as FakeExecHosts).policies).toEqual([{ mode: 'workspace-write', workspaceRoot: dir }])
+  })
+
+  it('gives one session permission to the same command in the same directory of the same exec host', async () => {
+    await setup({ mode: 'read-only', approval: true, defaultDirectory: dir })
+    const context = ctx as Context
+    const [child, link] = [path.join(dir, 'child'), path.join(dir, 'link')]
+    await fsPromises.mkdir(child)
+    await fsPromises.symlink(child, link)
+    const grants: (string | undefined)[] = []
+    context.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    const agent = await callingAgent(context)
+    const grant = async (args: Record<string, unknown>, cwd?: string) => {
+      const asked = grants.length
+      await callOnExecHost(context, { command: 'make install', ...args }, cwd, undefined, agent)
+      expect(grants).toHaveLength(asked + 1)
+      return grants.at(-1)
+    }
+    const wider = { sandbox_permissions: 'danger-full-access', justification: 'the install writes to /usr/local' }
+    const differing = async (args: Record<string, unknown>) => {
+      const values = [
+        await grant({ ...args, command: 'make clean' }, dir), await grant({ ...args, workdir: 'child' }, dir), await grant(args, child),
+      ]
+      machine = 'two'
+      values.push(await grant(args, dir))
+      machine = 'one'
+      return values
+    }
+    const escalated = await grant(wider, dir)
+    expect(escalated).toEqual(expect.any(String))
+    expect(await grant({ ...wider, workdir: '.' }, dir)).toBe(escalated)
+    for (const value of await differing(wider)) expect(value).not.toBe(escalated)
+    expect(await grant({ ...wider, workdir: 'missing' }, dir)).toBeUndefined()
+    const linked = await grant({ ...wider, workdir: 'link' }, dir)
+    await fsPromises.unlink(link)
+    await fsPromises.symlink(dir, link)
+    expect(await grant({ ...wider, workdir: 'link' }, dir)).not.toBe(linked)
+
+    context.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    const confirmed = await grant({}, dir)
+    expect(confirmed).toEqual(expect.any(String))
+    // Without a directory in the target, the daemon's own directory is the same place.
+    expect(await grant({})).toBe(confirmed)
+    for (const value of await differing({})) expect(value).not.toBe(confirmed)
   })
 
   it('runs nothing when the user rejects the escalation', async () => {

@@ -1634,7 +1634,7 @@ async function hoverFixture(requireApproval = true) {
   await thinkingTurn(f)
   const questions = await f.ctx.plugin(UserQuestions)
   const questionId = 'cua-system-input'
-  const approved = { answers: [{ id: questionId, selected: ['Allow for this session'] }] }
+  const approved = { answers: [{ id: questionId, selected: ['Allow once'] }] }
   const ask = vi.fn(async () => approved)
   f.ctx.on('user-questions/request', async ({ questions }) => questions[0]!.id === questionId ? ask()
     : { answers: [{ id: 'cua-app-access', selected: ['Allow for this session'] }] })
@@ -1659,9 +1659,9 @@ it('disables both approval deadlines when approvalTimeoutMs is false', async () 
   const asked: string[] = []
   f.ctx.on('user-questions/request', async ({ questions, timeout }) => {
     expect(timeout).toBeUndefined()
-    const id = questions[0]!.id
+    const { id, intent } = questions[0]!
     asked.push(id)
-    return { answers: [{ id, selected: ['Allow for this session'] }] }
+    return { answers: [{ id, selected: [(intent as { approve: string }).approve] }] }
   })
   native.request.mockResolvedValueOnce({ appHandle: 'app-one', name: 'Fixture', running: true,
     authorization: { id: 'a'.repeat(64), name: 'Fixture' } })
@@ -1670,7 +1670,7 @@ it('disables both approval deadlines when approvalTimeoutMs is false', async () 
   expect(asked).toEqual(['cua-app-access', 'cua-system-input'])
 })
 
-it('requires an explicit system-pointer request on every move and asks only once per session', async () => {
+it('requires an explicit system-pointer request on every move and asks before each one', async () => {
   const f = await hoverFixture()
   native.request.mockRejectedValueOnce(new Error('HOVER_UNAVAILABLE'))
   expect(JSON.stringify((await f.execute('mouseMove', hoverTarget)).content)).toContain('HOVER_UNAVAILABLE')
@@ -1692,10 +1692,10 @@ it('requires an explicit system-pointer request on every move and asks only once
     expect(native.request).toHaveBeenLastCalledWith('mouseMove', { ...hoverTarget, useSystemInput: physical }, expect.any(AbortSignal), expect.any(String), undefined)
   }
   expect(native.request.mock.calls[1]?.[1]).toEqual(physicalHover)
-  expect(f.ask).toHaveBeenCalledTimes(1)
+  expect(f.ask).toHaveBeenCalledTimes(2)
 })
 
-it.each([true, false])('shares the system input decision for a system button with pointer movement (allow=%s)', async (allow) => {
+it.each([true, false])('asks for a system button and for pointer movement, and keeps a refusal (allow=%s)', async (allow) => {
   const f = await hoverFixture()
   const target = { appHandle: 'app-one', windowId: '7', mouseButton: 'left', direction: 'down' }
   const routes: Array<[string, boolean | undefined]> = []
@@ -1732,10 +1732,10 @@ it.each([true, false])('shares the system input decision for a system button wit
     expect(native.request.mock.calls.map(([method]) => method)).toEqual(['toggleMouse'])
     expect(routes).toEqual([['toggleMouse', undefined]])
   }
-  expect(f.ask).toHaveBeenCalledOnce()
+  expect(f.ask).toHaveBeenCalledTimes(allow ? 2 : 1)
 })
 
-it.each([true, false])('asks before a system drag and shares the session decision with hover (allow=%s)', async (allow) => {
+it.each([true, false])('asks before a system drag and again before a hover, and keeps a refusal (allow=%s)', async (allow) => {
   const f = await hoverFixture()
   const target = { appHandle: 'app-one', windowId: '7', relative: true, fromX: 100, fromY: 200, toX: 300, toY: 400 }
   native.request.mockResolvedValueOnce({ appHandle: target.appHandle, windowId: null, snapshotId: 's', tree: '', truncated: false,
@@ -1745,7 +1745,7 @@ it.each([true, false])('asks before a system drag and shares the session decisio
   native.request.mockClear()
   const drag = await f.execute('drag', { ...target, useSystemInput: true })
   const hover = await f.execute('mouseMove', physicalHover)
-  expect(f.ask).toHaveBeenCalledTimes(1)
+  expect(f.ask).toHaveBeenCalledTimes(allow ? 2 : 1)
   if (allow) {
     expect(drag.isError).toBe(false)
     expect(hover.isError).toBe(false)
@@ -1758,10 +1758,10 @@ it.each([true, false])('asks before a system drag and shares the session decisio
     expect((await f.execute('drag', params)).isError).toBe(false)
     expect(native.request.mock.lastCall?.[1]).not.toHaveProperty('useSystemInput')
   }
-  expect(f.ask).toHaveBeenCalledTimes(1)
+  expect(f.ask).toHaveBeenCalledTimes(allow ? 2 : 1)
 })
 
-it('keeps refusals and grants separate and forgets a closed session on reopen', async () => {
+it('keeps a refusal for its session only and asks again in the others', async () => {
   const f = await hoverFixture()
   expect((await f.execute('mouseMove', physicalHover)).isError).toBe(false)
   const { agent } = await f.ctx.agents.create({ sessionId: brandString<SessionId>('other-mouse-session') })
@@ -1783,7 +1783,7 @@ it('keeps refusals and grants separate and forgets a closed session on reopen', 
   expect((await f.call(reopened.agent, 'mouseMove', hoverTarget)).isError).toBe(false)
   expect(native.request).toHaveBeenLastCalledWith('mouseMove', { ...hoverTarget, useSystemInput: false }, expect.any(AbortSignal), expect.any(String), undefined)
   expect((await f.call(reopened.agent, 'mouseMove', physicalHover)).isError).toBe(false)
-  expect(f.ask).toHaveBeenCalledTimes(3)
+  expect(f.ask).toHaveBeenCalledTimes(4)
 })
 
 it('rechecks the selection after a pending approval and does not dispatch revoked or stale input', async () => {
@@ -1791,7 +1791,7 @@ it('rechecks the selection after a pending approval and does not dispatch revoke
   await thinkingTurn(f)
   await f.ctx.plugin(UserQuestions)
   let appChoice = 'Allow for this session'
-  const approved = { answers: [{ id: 'cua-system-input', selected: ['Allow for this session'] }] }
+  const approved = { answers: [{ id: 'cua-system-input', selected: ['Allow once'] }] }
   const ask = vi.fn(async () => approved)
   f.ctx.on('user-questions/request', async ({ questions }) => questions[0]!.id === 'cua-system-input' ? ask()
     : { answers: [{ id: 'cua-app-access', selected: [appChoice] }] })
@@ -1848,6 +1848,81 @@ it('drops dismissal, aborted answers and missing human answerers without allowin
   expect(JSON.stringify((await f.execute('mouseMove', physicalHover)).content)).toContain('SYSTEM_INPUT_APPROVAL_UNAVAILABLE')
 })
 
+it('names a session permission only for operations that read or name what they start while no application is selected', async () => {
+  const f = await setup()
+  await f.ctx.plugin(FileSystem)
+  await f.ctx.plugin(WorkingDirectory)
+  const asked: Array<{ sessionGrant?: string }> = []
+  f.ctx.provide('approval', { request: (question: { sessionGrant?: string }) => {
+    asked.push(question)
+    return Promise.resolve('rejected')
+  } } as never)
+  f.ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+  const app = { appHandle: 'app-one' }
+  const element = { ...app, snapshotId: 'snapshot', elementId: '0' }
+  const granted = async (method: string, params: Record<string, unknown>): Promise<boolean> => {
+    await f.execute(method, params)
+    return asked.pop()?.sessionGrant !== undefined
+  }
+  for (const [method, params] of [['listApps', {}], ['getApp', { selector: 'Fixture' }], ['activate', app], ['getState', app]] as const) {
+    expect([method, await granted(method, params)]).toEqual([method, true])
+  }
+  for (const [method, params] of [
+    ['click', { ...app, windowId: '7', x: 1, y: 2 }], ['mouseMove', element], ['pressKey', { ...app, key: 'return' }],
+    ['typeText', { ...app, text: 'yes' }], ['paste', { ...app, text: 'yes' }], ['invoke', element],
+    ['setValue', { ...element, value: 'yes' }], ['performAction', { ...element, action: 'AXPress' }], ['unknownMethod', {}],
+  ] as const) {
+    expect([method, await granted(method, params)]).toEqual([method, false])
+  }
+  expect(native.request).not.toHaveBeenCalled()
+})
+
+it('remembers control of each approved application and asks for every use of the system mouse and keyboard', async () => {
+  const f = await hoverFixture()
+  native.request.mockResolvedValueOnce({ appHandle: 'app-two', name: 'Other', running: true,
+    authorization: { id: 'b'.repeat(64), name: 'Other' } })
+  expect((await f.call(f.handle.agent, 'getApp', { selector: 'Other' })).isError).toBe(false)
+  native.request.mockReset().mockResolvedValue({ dispatched: true })
+  // A Client keeps the answers for the session by tool name and permission.
+  const remembered = new Set<string>()
+  const asked: Array<string | undefined> = []
+  f.ctx.provide('approval', { request: ({ sessionGrant }: { sessionGrant?: string }) => {
+    if (sessionGrant === undefined || !remembered.has(sessionGrant)) asked.push(sessionGrant)
+    if (sessionGrant !== undefined) remembered.add(sessionGrant)
+    return Promise.resolve('allowed-once')
+  } } as never)
+  f.ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+  const task = (appHandle: string): Array<[string, Record<string, unknown>]> => {
+    const window = { appHandle, windowId: '7' }
+    const element = { appHandle, snapshotId: 'snapshot', elementId: '0' }
+    return [
+      ['click', element], ['click', { ...element, elementId: '1', clickCount: 2 }], ['mouseMove', element],
+      ['pressKey', { appHandle, key: 'tab' }], ['typeText', { appHandle, text: 'draft' }], ['setValue', { ...element, value: 'draft' }],
+      ['performAction', { ...element, action: 'AXPress' }], ['invoke', element],
+      ['toggleMouse', { ...window, mouseButton: 'left', direction: 'down' }],
+    ]
+  }
+  const questions = async (calls: Array<[string, Record<string, unknown>]>): Promise<Array<string | undefined>> => {
+    asked.length = 0
+    for (const [method, params] of calls) expect([method, (await f.call(f.handle.agent, method, params)).isError]).toEqual([method, false])
+    return [...asked]
+  }
+  expect(await questions(task('app-one'))).toEqual([expect.any(String)])
+  expect(await questions(task('app-one'))).toEqual([])
+  expect(await questions(task('app-two'))).toEqual([expect.any(String)])
+
+  const system: Array<[string, Record<string, unknown>]> = [
+    ['click', { appHandle: 'app-one', snapshotId: 'snapshot', elementId: '0', useSystemInput: true }],
+    ['pressKey', { appHandle: 'app-one', key: 'tab', useSystemInput: true }],
+    // The release follows its press, which can have used the system mouse.
+    ['toggleMouse', { appHandle: 'app-one', windowId: '7', mouseButton: 'left', direction: 'up' }],
+  ]
+  expect(await questions([...system, ...system])).toEqual(Array.from({ length: 6 }, () => undefined))
+  asked.length = 0
+  expect((await f.call(f.handle.agent, 'pressKey', { appHandle: 'app-unselected', key: 'tab' })).isError).toBe(true)
+  expect(asked).toEqual([undefined])
+})
+
 it('allows only the explicitly requested physical move when approval is disabled', async () => {
   const f = await hoverFixture(false)
   for (const [target, expected] of [[hoverTarget, false], [physicalHover, true], [hoverTarget, false]] as const) {
@@ -1892,12 +1967,12 @@ it.each([true, false])('uses the declared systemInput capability for a non-macOS
   const sections = (await f.ctx.systemPrompt.assemble({ scope: f.handle.agent })).sections
   const guidance = sections.find(section => section.name === 'computer-use:dsh-cua')!.text
   expect(guidance.includes('relative?: boolean, useSystemInput?: boolean')).toBe(systemInput)
-  expect(guidance.includes('When approval is enabled, the first explicit system input requests permission;')).toBe(systemInput)
+  expect(guidance.includes('When approval is enabled, each explicit system input asks the user,')).toBe(systemInput)
   expect(JSON.stringify(f.ctx.tools.get('cua', f.handle.agent)!.parameters).includes('useSystemInput')).toBe(systemInput)
   await selectApplication(f)
   native.request.mockClear()
   const answer = vi.spyOn(f.ctx.userQuestions, 'ask').mockResolvedValue({
-    answers: [{ id: 'cua-system-input', selected: ['Allow for this session'] }],
+    answers: [{ id: 'cua-system-input', selected: ['Allow once'] }],
   })
   if (!systemInput) {
     const denied = await f.execute('drag', { appHandle: 'app-one', windowId: '7', fromX: 1, fromY: 1, toX: 2, toY: 2, useSystemInput: true })
@@ -1926,7 +2001,7 @@ it('keeps complete system moves available outside a turn without registering a p
   expect(native.cleanup).not.toHaveBeenCalled()
 })
 
-it.each([true, false])('shares approval between system clicks and keyboard chords (allow=%s)', async (allow) => {
+it.each([true, false])('asks for a system click and for a keyboard chord, and keeps a refusal (allow=%s)', async (allow) => {
   const f = await hoverFixture()
   f.ask.mockResolvedValue(allow ? f.approved : { answers: [{ id: 'cua-system-input', selected: ['Deny'] }] })
   const click = { ...hoverTarget, modifiers: ['shift'], useSystemInput: true }
@@ -1939,7 +2014,7 @@ it.each([true, false])('shares approval between system clicks and keyboard chord
     }
     else expect(JSON.stringify(result.content)).toContain('SYSTEM_INPUT_DENIED')
   }
-  expect(f.ask).toHaveBeenCalledTimes(1)
+  expect(f.ask).toHaveBeenCalledTimes(allow ? 2 : 1)
   if (!allow) expect(native.request).not.toHaveBeenCalled()
 })
 

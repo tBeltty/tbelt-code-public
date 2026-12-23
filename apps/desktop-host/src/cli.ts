@@ -30,6 +30,8 @@ if (import.meta.main) {
   if (process.platform === 'win32') {
     const { installWindowsCliSignals } = await import('./windows-cli-signals.ts')
     await installWindowsCliSignals()
+    const { installWindowsConsoleInput } = await import('./windows-console-input.ts')
+    installWindowsConsoleInput()
   }
   const runtimeDir = resolve(import.meta.dirname, '../../../..')
   await runDesktopCli(runtimeDir, join(dirname(runtimeArchivePath(runtimeDir) ?? runtimeDir), 'runtime'))

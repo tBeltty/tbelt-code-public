@@ -23,7 +23,7 @@ Open **Plugins** in the sidebar and select **Web search** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
-The **Web search** card in the Official group opens the page. **Search provider** lists the providers the Host serves (Exa, Perplexity, Brave, and Tavily in the shipped app) as radio buttons; choosing one stages the `web` namespace's `searchProvider` and drops a key typed for a previous choice. **API key** appears for the chosen provider, starts blank on every load, and reports only whether a key is configured; a blank draft keeps the stored key, and the control is disabled when the credential cannot be written from here, such as a key the process environment supplies.
+The **Web search** card in the Official group opens the page. **Search provider** lists free search first, then the providers with a key that the Host serves (Exa, Perplexity, Brave, and Tavily in the shipped app), as radio buttons; choosing one stages the `web` namespace's `searchProvider` and drops a key typed for a previous choice. **Free, no key (Exa and DuckDuckGo)** replaces the pinned provider with the value `free` and keeps every stored key. It also shows as selected while nothing is pinned and no listed provider has a key; with a key stored and nothing pinned, no option is selected. **API key** appears for the chosen provider, starts blank on every load, and reports only whether a key is configured; a blank draft keeps the stored key, and the control is disabled when the credential cannot be written from here, such as a key the process environment supplies.
 
 **Save** first sends a typed key to `remote.web.checkSearchKey`. A rejected key, or a check that could not run, shows the provider's message and writes nothing; a key the provider accepts with no quota left is saved, with a note that searches fail until the quota renews. Choosing a provider that has no key, and typing none, stops the save with a prompt to add one. Leaving the page drops the drafts.
 
@@ -66,7 +66,8 @@ None; this package neither assembles nor sends a provider request.
 <a id="known-limitations-and-deferred-work"></a>
 
 - **Provider tuning is not on the page** — each provider's endpoint, result count, and depth stay at their composed values; the page edits the provider choice and its key only.
-- **No way to turn search off from the page** — clearing the choice needs a settings-file edit, and with no provider pinned the service still auto-selects the one provider whose key is configured.
+- **No way to turn search off or unpin from the page** — removing the choice needs a settings-file edit, and with no provider pinned the service still auto-selects the one provider whose key is configured.
+- **Free search is listed even where it is not mounted** — the page does not ask whether the Host serves a free provider. In a composition without one, choosing it makes searches fail with `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
 - **Runtime invariant:** No companion is published. The page holds no owned relationship of its own: what it shows derives from the settings mirror and the credentials domain, and what it writes the Host validates.
 
 <a id="dev-note"></a>

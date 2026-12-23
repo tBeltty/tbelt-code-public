@@ -222,7 +222,7 @@ The wrong form buries behavior changes inside a move, so review cannot separate 
 
 ## Dispose must reach quiescence, not just request it
 
-Await child exit after killing or aborting. Optional notifications may stop early; resources and listeners needed for completion or final persistence must survive until consumers settle. See the Cordis ownership checks.
+Await child exit after killing or aborting. Optional notifications may stop early; resources and listeners needed for completion or final persistence must survive until consumers settle.
 
 The judged condition is whether teardown awaits actual quiescence or only requests it. The boundary is work with no owner to await — a detached, unobserved task — which the teardown is not obliged to track; anything the component started and can still observe must be awaited before it reports completion.
 

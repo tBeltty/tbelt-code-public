@@ -15,7 +15,7 @@ import {
   DeepSeekModelsEditor, modelDrafts, validateDeepSeekModels,
 } from './DeepSeekModelsEditor.tsx'
 import type { DeepSeekModelsValidationFailure } from './DeepSeekModelsEditor.tsx'
-import { SecretKeyInput } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SecretKeyInput, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { apiKeyFailure } from './apiKey.ts'
 import { keyLabels } from './key-labels.ts'
 import { EditorFooter } from './EditorFooter.tsx'
@@ -70,6 +70,12 @@ export interface ProviderEditorProps {
   defaultBaseURL?: string
   /** Environment variable that already authenticates the route; named under the key field. */
   nativeEnv?: string
+  /** Variables that can hold the route's key, in the order they are read; listed beside the key field. */
+  keyEnv?: readonly string[]
+  /** The Host did not report the state of every variable the route's native authentication reads. */
+  keyEnvUnchecked?: true
+  /** Variables the provider builds its endpoint from; shown while neither the profile nor the adapter names one. */
+  baseURLEnv?: readonly string[]
   /** The owning namespace view (schema, layers, secrets). */
   namespace: SettingsNamespaceView
   /**
@@ -175,6 +181,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   })
   const [keyDraft, setKeyDraft] = useState('')
   const [keyState, setKeyState] = useState<CredentialInfo | undefined>(undefined)
+  const [keyUnread, setKeyUnread] = useState(false)
   const [busy, setBusy] = useState(false)
   const [listBusy, setListBusy] = useState(false)
   const { onBusyChange, onClose } = props
@@ -210,11 +217,13 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   useEffect(() => {
     let stale = false
     setKeyState(undefined)
-    // The key state is a placeholder hint, not a precondition for editing: a
-    // refused describe leaves the card without the "already configured" hint.
+    setKeyUnread(false)
+    // The key state is a hint, not a precondition for editing: after a
+    // refused describe the card says that the key was not checked.
     void operations.describeCredential(keyRef).then((described) => {
       if (stale) return
       setKeyState(described)
+      setKeyUnread(described === undefined)
     })
     return () => { stale = true }
   }, [operations, keyRef])
@@ -427,6 +436,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
   }
 
   const keyLocked = keyState?.writable === false
+  const { nativeEnv, keyEnv = [] } = props
+  /** What the card knows about the key in use, while the field itself does not already say it. */
+  const keyHint = (): string | undefined => {
+    if (keyState?.configured === true || props.credentialRequired === true) return undefined
+    if (nativeEnv !== undefined) return t('keyFromEnvironment').replace('{name}', () => nativeEnv)
+    if (keyDraft.length > 0) return undefined
+    if (keyUnread || props.keyEnvUnchecked === true) return t('keyUnchecked')
+    const [first] = keyEnv
+    return first === undefined || keyState === undefined ? undefined : t('keyEnvMissing').replace('{name}', () => first)
+  }
 
   /**
    * The catalog beneath the user layer: what the composition entry pinned, or
@@ -456,6 +475,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const defaultContextWindow = schema.getPath(fallback, ['defaultContextWindow'])
     const defaultMaxTokens = schema.getPath(fallback, ['maxTokens'])
     const defaultInput = schema.getPath(fallback, ['defaultInput'])
+    const endpoint = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
+    const endpointEnv = props.baseURLEnv ?? []
+    const endpointHint = family === 'deepseek'
+      ? t('deepSeekEndpointHint')
+      : endpoint === undefined && endpointEnv.length > 0
+        ? t('baseUrlEnvironment').replace('{names}', () => endpointEnv.join(', '))
+        : undefined
+    const hint = keyHint()
     /** What both family editors take: the rows, whose layer owns them, and the two writes. */
     const catalogProps = {
       models,
@@ -471,7 +498,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     return (
       <>
         <div className={styles['field']}>
-          <span className={styles['fieldLabel']}>{t('keyInput')}</span>
+          <span className={styles['fieldLabel']}>
+            {t('keyInput')}
+            {keyEnv.length === 0
+              ? null
+              : (
+                <Tooltip label={t('keyEnvHelpText').replace('{names}', () => keyEnv.join(', '))} side="right" delayMs={0} focusDelayMs={0} portal openOnClick>
+                  <button type="button" className={styles['helpButton']} aria-label={t('keyEnvHelp')}>?</button>
+                </Tooltip>
+              )}
+          </span>
           <SecretKeyInput
             value={keyDraft}
             onChange={setKeyDraft}
@@ -483,9 +519,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
             autoFocus={props.autoFocusCredential === true}
             disabled={disabled}
           />
-          {props.nativeEnv === undefined || keyState?.configured === true
-            ? null
-            : <p className={styles['advancedHint']}>{t('keyFromEnvironment').replace('{name}', props.nativeEnv)}</p>}
+          {hint === undefined ? null : <p className={styles['advancedHint']}>{hint}</p>}
           {/* A key the protocol requires is a requirement still to meet, and a fault once a save was refused for it. */}
           {shownKeyFailure !== undefined
             && <p className={styles[keyRequirementQuiet ? 'advancedHint' : 'error']}>{t(shownKeyFailure)}</p>}
@@ -558,15 +592,15 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                     value={stringAt(draft, 'baseURL') ?? ''}
                     placeholder={family === 'deepseek'
                       ? t('deepSeekBaseUrl')
-                      : stringAt(fallback, 'baseURL') ?? props.defaultBaseURL ?? t('baseUrlDefault')}
-                    aria-describedby={family === 'deepseek' ? `${props.provider}-endpoint-hint` : undefined}
+                      : endpoint ?? t('baseUrlDefault')}
+                    aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
                     aria-label={t('baseUrl')}
                     disabled={disabled}
                     onChange={(event) => {
                       setField('baseURL', event.target.value === '' ? undefined : event.target.value)
                     }}
                   />
-                  {family === 'deepseek' ? <span id={`${props.provider}-endpoint-hint`} className={styles['advancedHint']}>{t('deepSeekEndpointHint')}</span> : null}
+                  {endpointHint === undefined ? null : <span id={`${props.provider}-endpoint-hint`} className={styles['advancedHint']}>{endpointHint}</span>}
                 </div>
                 {/* The protocol sits beside the endpoint it describes, as it does
                     on the create card. */}

@@ -33,6 +33,12 @@ export interface McpResourceProvider {
    * @returns the protocol result as lossless JSON.
    */
   request(request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue>
+  /**
+   * Identify the server and account that requests reach now, without revealing a secret. An approval of a resource
+   * call covers this identity only.
+   * @returns text that changes with the server or the account; undefined while disconnected.
+   */
+  server(): string | undefined
 }
 
 class ResourceLayer implements ScopeLayer {
@@ -117,15 +123,15 @@ export class McpResourceRuntime extends Service {
         yield owned.rawDispose
         toolCtx = owned.ctx
       }
-      yield registerResourceTools(toolCtx, (server, request, exec) => this.request(server, request, exec))
+      yield registerResourceTools(toolCtx, (server, exec) => this.provider(server, exec))
     }.bind(this), 'mcpResources.tools')
   }
 
   /** Resolve the caller-visible server before starting any network operation. */
-  private request(server: string, request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue> {
+  private provider(server: string, exec: Readonly<ToolExecution>): McpResourceProvider {
     const provider = this.layers.merge(exec.agent, layer => layer.servers).get(server)
     if (!provider) throw new ToolArgsError([`server: MCP resource server "${server}" is unavailable in this agent's scope`])
-    return provider.request(request, exec)
+    return provider
   }
 }
 

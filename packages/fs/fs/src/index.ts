@@ -149,6 +149,15 @@ export abstract class FileSystem extends Service {
   }
 
   /**
+   * Text that names this provider's connection to another machine. An approval for the session covers one connection,
+   * because a provider that connects again can reach another machine where the same paths name other files.
+   * @returns text that no other connection shares; undefined for a provider that reads this machine's files.
+   */
+  get connection(): string | undefined {
+    return undefined
+  }
+
+  /**
    * Resolve a model/plugin-supplied path into a stable {@link FsTarget}. May perform I/O (a
    * remote/sandboxed backend may need a round-trip to map a path to a stable identity), hence
    * async even though the local backend only normalizes + realpaths.

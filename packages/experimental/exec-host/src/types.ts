@@ -284,6 +284,8 @@ export interface ExecHostChannel {
   readonly output: Writable
   /** What the transport guarantees about this channel. */
   readonly security: ExecHostChannelSecurity
+  /** The {@link ExecHostTransport.destination} that this channel reached; absent for a transport without that method. */
+  readonly destination?: string
   /** Resolves once the channel has ended, with an error describing why, such as an exit status and stderr. */
   readonly ended: Promise<Error>
   /** End the channel; `ended` settles once its resources are released. Idempotent. */
@@ -397,6 +399,13 @@ export interface ExecHostTransport {
    * @returns the open channel.
    */
   open(context: ExecHostOpenContext): Promise<ExecHostChannel>
+  /**
+   * Resolve the machine and the account that {@link open} would reach now, without connecting. A transport whose
+   * settings can change while it is registered has this method; omission says that the destination is fixed.
+   * @param signal - cancellation of the lookup.
+   * @returns text that names the destination and how it is reached; equal text names the same one.
+   */
+  destination?(signal: AbortSignal): Promise<string>
   /**
    * Copy a regular file without the daemon. Omitting this method selects the daemon protocol.
    * @param request - endpoints; the destination must be an absent path in a caller-owned directory.

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import WebRuntime, {
   WebError,
@@ -527,6 +527,45 @@ describe('WebRuntime free providers', () => {
     web.registerSearchProvider(free('first', () => { controller.abort(); return Promise.reject(new WebError('late failure', 'WEB_PROVIDER_ERROR')) }))
     web.registerSearchProvider(free('second', () => Promise.resolve(searchResult('second'))))
     await expect(web.search({ query: 'q' }, controller.signal)).rejects.toMatchObject({ message: 'late failure' })
+  })
+
+  describe('with free search chosen', () => {
+    afterEach(() => { vi.unstubAllEnvs() })
+
+    const keyed = (id: string): WebSearchProvider => makeSearchProvider(id, available, () => Promise.resolve(searchResult(id)))
+
+    it.each([[['brave']], [['brave', 'tavily']]])('ignores the usable providers with a key: %j', async (ids) => {
+      const { web } = await mountWeb({ searchProvider: 'free' })
+      for (const id of ids) web.registerSearchProvider(keyed(id))
+      web.registerSearchProvider(free('first', failing('WEB_PROVIDER_QUOTA')))
+      web.registerSearchProvider(free('second', () => Promise.resolve(searchResult('second'))))
+      await expect(web.search({ query: 'q' })).resolves.toMatchObject({ content: 'second', providers: ['second'] })
+      await expect(web.searchReady()).resolves.toBe(true)
+    })
+
+    it('wins over a provider the environment names', async () => {
+      vi.stubEnv('DSH_WEB_SEARCH_PROVIDER', 'brave')
+      const { web } = await mountWeb({ searchProvider: 'free' })
+      web.registerSearchProvider(keyed('brave'))
+      web.registerSearchProvider(free('first', () => Promise.resolve(searchResult('first'))))
+      await expect(web.search({ query: 'q' })).resolves.toMatchObject({ content: 'first' })
+    })
+
+    it('fails when no free provider is usable instead of using a key', async () => {
+      const { web } = await mountWeb({ searchProvider: 'free' })
+      web.registerSearchProvider(keyed('brave'))
+      await expect(web.search({ query: 'q' })).rejects.toMatchObject({
+        code: 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE',
+        message: 'free web search is selected but no free search provider is usable',
+      })
+    })
+  })
+
+  it('names the provider that answered', async () => {
+    const { web } = await mountWeb()
+    web.registerSearchProvider(free('first', failing('WEB_PROVIDER_ERROR')))
+    web.registerSearchProvider(free('second', () => Promise.resolve(searchResult('second'))))
+    await expect(web.search({ query: 'q' })).resolves.toMatchObject({ providers: ['second'] })
   })
 
   it('lets a pinned free provider run alone', async () => {

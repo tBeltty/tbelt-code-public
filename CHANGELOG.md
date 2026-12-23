@@ -4,6 +4,28 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.3.0-rc.4.20261223.3] - 2026-12-23
+
+### Added
+
+- When a spending limit stops a message, the notice in the chat raises or removes that limit. Your message stays in the text box until you send it.
+- When the monthly spending limit stops a message, the chat and the terminal say when the month starts over, in your time zone.
+- Free search with Exa and DuckDuckGo is the first option in the Web search settings and in `/web-search` in the terminal. It needs no key, and choosing it keeps the keys you saved.
+- Each web search in a conversation shows which search engine answered.
+- When you add a model provider, the API key field can show what you typed, lists the environment variables that provider accepts, and says when it could not check for a key.
+- Providers without a fixed address, such as Amazon Bedrock and Google Vertex, name the environment variables that set it.
+
+### Changed
+
+- The app no longer loads skills from `~/.agents/skills` or `~/.claude/skills` in any mode, on your computer or on a remote host. To get one back, copy its folder to `~/.dsh/agents/skills` there.
+- The app may ask for your approval more often, and some requests offer only Allow once.
+
+### Fixed
+
+- The spending figure under the text box updates as soon as a limit changes.
+- `dsh terminal` opens in the installed app on macOS, Windows and Linux. It used to stop with an error about a missing package.
+- The permission mode under the message box shows its whole name in Spanish, French and Greek when the row has room for it.
+
 ## [0.3.0-rc.4.20261223.2] - 2026-12-23
 
 ### Changed
@@ -543,7 +565,8 @@ Notable changes to tBelt Code, newest first. The format follows [Keep a Changelo
 - Downloads no longer return an older installer.
 - A key that ran out of credit or hit its spending limit is reported as a quota problem instead of an invalid API key.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223.2...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223.3...HEAD
+[0.3.0-rc.4.20261223.3]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.3
 [0.3.0-rc.4.20261223.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.2
 [0.3.0-rc.4.20261223]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223
 [0.2.3-alpha.3.20261128]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.2.3-alpha.3.20261128

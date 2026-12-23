@@ -438,6 +438,8 @@ function registerPersistentPwsh(ctx: Context, config: ResolvedConfig): void {
       schema: { type: 'string' },
       render: (_args, value) => [{ type: 'text', text: value }],
     },
+    // The directory of the shell is not known before the command runs, so an approval covers one call.
+    approvalScope: () => Promise.resolve(undefined),
     async execute(args, exec) {
       if (args.command.trim().length === 0) throw new ToolArgsError(['command must be a non-empty string'])
       const owner = exec.agent

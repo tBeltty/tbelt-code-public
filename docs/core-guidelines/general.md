@@ -512,7 +512,7 @@ export function lostEffects(config: Config): string[] {
 
 - A value that no released version accepted is not an old value, for example a missing referent, a wrong type, or a number out of range. It fails as misconfiguration (AGENTS.md).
 - Session logs and other released Session data follow the [version and status rules](../session-format-status.md).
-- Output is outside this rule. A change that stops producing a value that released readers still use is a breaking change. Record it in an upgrade guide.
+- Output is outside this rule. A change that stops producing a value that released readers still use is a breaking change. Record it in an [upgrade guide](../upgrade-guide).
 
 ### Note
 
@@ -530,7 +530,7 @@ Classify by effect, not by form. `false`, `0`, and an empty string have an effec
 
 A tier fixes the outcome, not the mechanism. The author chooses how the writer learns of a lost-effect value or a value that must not be ignored, and, for a value that must not be ignored, what the response stops: one call, one entry, one plugin, or startup. The change description states the tier of each kind of old value and the mechanism chosen. When a response stops more than the affected call or entry, the description also states why a narrower response is not enough.
 
-A lost-effect value, or a value that must not be ignored, is an externally perceptible breaking change. Record it in an upgrade guide.
+A lost-effect value, or a value that must not be ignored, is an externally perceptible breaking change. Record it in an [upgrade guide](../upgrade-guide).
 
 ### Enforcement
 

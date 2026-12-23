@@ -307,11 +307,11 @@ export class TranscriptRenderer {
     const { style } = this.#options
     this.#lastCall = undefined
     const changed = this.#deliverables.turn(event.data.turn)?.produced.length ?? 0
-    return this.#close() + this.#reason(event.data.reason) + (changed === 0 ? '' : changedSummaryLine(style, changed) + '\n')
+    return this.#close() + this.#reason(event.data.reason, event.time) + (changed === 0 ? '' : changedSummaryLine(style, changed) + '\n')
   }
 
   /** The line that says why a turn ended, when it did not complete. */
-  #reason(reason: SessionEvent<'turn/end'>['data']['reason']): string {
+  #reason(reason: SessionEvent<'turn/end'>['data']['reason'], endedAt: number): string {
     const { style } = this.#options
     switch (reason.kind) {
       case 'aborted': return style.dim(t('turn.interrupted')) + '\n'
@@ -319,7 +319,9 @@ export class TranscriptRenderer {
       case 'max-tokens': return style.yellow(t('turn.maxTokens')) + '\n'
       case 'error': {
         const { message, spendLimits } = reason.error
-        return style.red(t('turn.error', { message: spendLimits === undefined ? sanitizeOutput(message) : spendLimitText(spendLimits) })) + '\n'
+        return (spendLimits === undefined
+          ? style.red(t('turn.error', { message: sanitizeOutput(message) }))
+          : style.yellow(spendLimitText(spendLimits, endedAt))) + '\n'
       }
       default: return ''
     }

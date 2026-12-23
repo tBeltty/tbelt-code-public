@@ -68,7 +68,7 @@ describe('PowerShell commands that need approval', () => {
     expect(classifyShellCommand('pwsh', 'if (1) {').reason).toContain('cannot be checked before it runs: if (1) {')
   })
 
-  it('gives the same reason only to calls that one approval can cover', () => {
+  it('gives the same reason only to calls of one program or cmdlet with a plain name', () => {
     const reason = (command: string): string | undefined => classifyShellCommand('pwsh', command).reason
     expect(reason('docker ps')).toBe(reason('docker build .'))
     expect(reason('ri a')).toBe(reason('ls; ri b'))

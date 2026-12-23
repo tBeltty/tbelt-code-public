@@ -27,6 +27,7 @@ import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
 import { CuaCoordinates } from './coordinates.ts'
 import { observeNativeWindows } from './native-observation.ts'
 import { ToolArgsError, ToolContextUnavailableError, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { argumentScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-computer-use'
 import type {} from '@deepseek-ai/dsh-ptc-runtime'
@@ -168,6 +169,11 @@ interface CuaExecution extends ToolExecution {
 const nativeDiscoveryRows = z.array(z.record(z.string(), z.json()))
 /** The reply of `activate` or `show`, with the window that the provider brought to the foreground or restored. */
 const ReportedWindow = z.object({ windowId: z.string().min(1).nullish() }).catchall(z.json())
+/** Operations that read, or that start or show what their arguments name. Any other controls the application. */
+const repeatableMethods: ReadonlySet<CuaOperation['method']> = new Set<CuaOperation['method']>([
+  'getCapabilities', 'listApps', 'findApps', 'getApp', 'launchApp', 'activate', 'show', 'listWindows', 'getState', 'listActions',
+  'getActionSchema', 'screenshot',
+])
 /** Operations that accept the system-input option and so report an input route. */
 const routedInputMethods: ReadonlySet<string> = new Set(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
 
@@ -229,6 +235,8 @@ export interface CuaBackend {
    */
   getGuidance(kind: 'raw' | 'standalone', systemInput: boolean): string
   capabilities: CuaStartupCapabilities
+  /** Operations that always use the system mouse or keyboard, without `useSystemInput`; omission means none. */
+  systemInputMethods?: readonly CuaOperation['method'][]
   /** Preserve discovery PIDs when getApp accepts a decimal PID as an exact process selector. */
   acceptsPidSelector?: boolean
   /** Opt in to connection-scoped getHeldInputs and releaseHeldInputs; omission preserves the provider's existing protocol. */
@@ -521,6 +529,22 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
       description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
       parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(requestSchema)), type: 'object' },
       output: { schema: {}, render: renderResult },
+      // Control of an approved application can be remembered for that application. The system mouse and keyboard act on
+      // whatever the desktop shows, so each use of them is approved.
+      async approvalScope(args, execution) {
+        const parsed = requestSchema.safeParse(args)
+        if (!parsed.success) return undefined
+        const { method, params } = parsed.data
+        if (repeatableMethods.has(method) || !('appHandle' in params)) return argumentScope(ctx, execution)
+        // A release follows the route of its press, which only the provider knows.
+        const system = 'useSystemInput' in params && params.useSystemInput === true
+          || backend.systemInputMethods?.includes(method) === true
+          || systemInput && 'direction' in params && params.direction === 'up'
+        const connection = execution.agent && clients.get(execution.agent)
+        if (system || connection === undefined) return undefined
+        const consent = access.consentOf(connection.nativeClient, params.appHandle as CuaAppHandle)
+        return consent === undefined ? undefined : JSON.stringify(['control', consent])
+      },
       async execute(args, execution) {
         const request = parseRequest(requestSchema, args)
         const agent = executionAgent(execution)
@@ -556,7 +580,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
           const { nativeClient, coordinates } = connection
           const followsPress = !!heldInputs && request.method === 'toggleMouse' && request.params.direction === 'up'
           const route = followsPress
-            ? undefined : systemInputControl?.resolve(agent, 'useSystemInput' in request.params && request.params.useSystemInput === true)
+            ? undefined : systemInputControl?.resolve(agent, request)
           if (route?.prepare) coordinates.parameters(request)
           const dispatch = async (signal: AbortSignal) => {
             const scoped = { ...execution, agent, signal, nativeClient, coordinates }

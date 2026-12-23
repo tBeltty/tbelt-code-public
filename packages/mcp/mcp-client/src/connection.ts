@@ -19,10 +19,11 @@ import type { McpStatusCell } from './status.ts'
 import type { McpCloseResult } from './types.ts'
 import { McpGeneration } from './generation.ts'
 import { McpTemplateBinding } from './credentials.ts'
+import { serverIdentity } from './server-identity.ts'
 import { MissingTemplateValue } from './templates.ts'
 import { McpSessionRefused, McpToolRegistrationError, syncTools } from './tools.ts'
 import { McpToolLoader } from './tool-loading.ts'
-import type { McpToolSend, ToolDisposers } from './tools.ts'
+import type { McpServerOptions, McpToolSend, ToolDisposers } from './tools.ts'
 import type { Config } from './index.ts'
 
 /** Automatic reconnect policy for one MCP server connection. */
@@ -126,10 +127,12 @@ export interface ConnectionHandle extends ServerContext {
  * @param policy - Resolved reconnect policy from {@link resolveReconnectPolicy}.
  * @param status - Instance status cell this supervisor publishes transitions to.
  * @param oauth - optional passive grant and refresh provider.
+ * @param options - what the mounting plugin knows about the server's tools.
  * @returns Handle with a `ready` promise for startup-await and a `dispose` for teardown.
  */
 export function startConnection(
   ctx: Context, config: Config, policy: ResolvedReconnectPolicy, status: McpStatusCell, oauth?: McpOAuthCredentials,
+  options: McpServerOptions = {},
 ): ConnectionHandle {
   const label = `mcp-client(${config.serverName})`
   const binding = new McpTemplateBinding(ctx, config)
@@ -141,6 +144,8 @@ export function startConnection(
     : undefined
   type Generation = {
     wire: McpGeneration
+    /** {@link serverIdentity} of this generation; empty until its configuration is resolved, before any use. */
+    server: string
     connectedAt?: number
     /**
      * Present once the server refused a request for this generation's session. The generation then stays current
@@ -223,12 +228,14 @@ export function startConnection(
         // Closure waits for this task to take ownership, even if cancellation rejects its caller first.
         disposers = await syncTools(record.wire.client, ctx, {
           serverName: config.serverName,
+          server: record.server,
           toolCallTimeoutMs: config.toolCallTimeoutMs,
           signal,
           recovery: { refusal: error => refusal(record, error), publish: (next) => { sends = next } },
           ...binding.redacting ? { redact: (text: string) => binding.redact(text) } : {},
           ...loader === undefined ? {} : { loader },
           registrar: status,
+          ...options,
         }, disposers, () => isCurrent(record))
       })
     })
@@ -289,16 +296,17 @@ export function startConnection(
 
   /**
    * The outcome of the connection attempt that follows a lost connection.
+   * @param server - identity of the server that the lost connection reached.
    * @returns the replacement's tool call attempts once it is connected, or undefined when the attempt fails, none
-   *   is made, or the instance is disposed first.
+   *   is made, it reaches another server or account, or the instance is disposed first.
    */
-  function replacement(): McpSessionRefused['replacement'] {
+  function replacement(server: string): McpSessionRefused['replacement'] {
     const outcome: PromiseWithResolvers<ReadonlyMap<string, McpToolSend> | undefined> = Promise.withResolvers()
     let attempted = false
     const settle = (connected: boolean): void => {
       stop()
       lifetime.signal.removeEventListener('abort', cancel)
-      outcome.resolve(connected ? sends : undefined)
+      outcome.resolve(connected && current?.server === server ? sends : undefined)
     }
     const cancel = (): void => { settle(false) }
     const stop = status.onChange((next) => {
@@ -375,7 +383,7 @@ export function startConnection(
       capabilities: {}, versionNegotiation: { mode: 'auto' },
       listChanged: { tools: { autoRefresh: false, debounceMs: 0, onChanged: () => { void refreshTools() } } },
     })
-    const record: Generation = { wire: new McpGeneration(client, config.closeTimeoutMs, error => diagnostic(error, 'cleanup')) }
+    const record: Generation = { server: '', wire: new McpGeneration(client, config.closeTimeoutMs, error => diagnostic(error, 'cleanup')) }
     current = record
     status.opened()
     status.update({ state: 'connecting', attempt: failedAttempts })
@@ -387,7 +395,7 @@ export function startConnection(
       if (record.connectedAt !== undefined && client.transport?.sessionId !== undefined) {
         if (sessionRejected(error)) {
           if (!isCurrent(record) || record.expired !== undefined) return
-          record.expired = replacement()
+          record.expired = replacement(record.server)
           // The generation stays open for the reconnect delay: each request the server refuses receives its own
           // rejection, and a request the server accepted can still return its result.
           scheduleReconnect('server session expired', record.connectedAt)
@@ -436,6 +444,7 @@ export function startConnection(
       const next = await record.wire.run(signal => resolveBinding(signal), remaining())
       const resolved = next.config
       bindingValue = { config: resolved, ...next.grant === undefined ? {} : { grantId: next.grant.id } }
+      record.server = serverIdentity(resolved, next.grant?.id)
       const auth = oauth !== undefined && next.grant !== undefined
         ? oauth.transport(next.grant, record.wire.lifetime.signal, (url, init) => record.wire.run(() => globalThis.fetch(url, init)))
         : undefined
@@ -487,6 +496,7 @@ export function startConnection(
     ready: readiness.promise,
     instructions: () => serverInstructions,
     resources: {
+      server: () => current?.connectedAt === undefined ? undefined : current.server,
       async request(request, exec): Promise<JsonValue> {
         const record = current
         if (record?.connectedAt === undefined) throw new McpToolError(`${label}: server is disconnected`, 'MCP_SERVER_UNAVAILABLE')

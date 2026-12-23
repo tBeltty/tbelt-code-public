@@ -11,7 +11,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { CuaOperation } from '@deepseek-ai/dsh-cua/api'
+import type { CuaAppHandle, CuaOperation } from '@deepseek-ai/dsh-cua/api'
 import UserQuestions from '@deepseek-ai/dsh-user-questions'
 import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import { NativeError, NativeClient, type NativeChannel } from '@deepseek-ai/dsh-cua/native-client'
@@ -122,7 +122,7 @@ it.each([false, true])('shows and dispatches explicit Windows system input only 
 
   await ctx.plugin(UserQuestions)
   const ask = vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
-    answers: [{ id: questions[0]!.id, selected: ['Allow for this session'] }],
+    answers: [{ id: questions[0]!.id, selected: [(questions[0]!.intent as { approve: string }).approve] }],
   }))
   native.request.mockResolvedValueOnce({ appHandle: 'app', name: 'Editor', running: true,
     authorization: { id: 'a'.repeat(64), name: 'Editor' } })
@@ -139,6 +139,8 @@ it.each([false, true])('shows and dispatches explicit Windows system input only 
     expect((await call({ method: 'pressKey', params })).isError).toBe(false)
     expect(ask.mock.calls.map(([request]) => request.questions[0]?.id)).toEqual(['cua-system-input'])
     expect(native.request).toHaveBeenCalledExactlyOnceWith('pressKey', params, expect.any(AbortSignal), expect.any(String), undefined)
+    expect((await call({ method: 'pressKey', params })).isError).toBe(false)
+    expect(ask).toHaveBeenCalledTimes(2)
   } else {
     for (const useSystemInput of [false, true]) {
       const blocked = await call({ method: 'pressKey', params: { ...key, useSystemInput } })
@@ -376,4 +378,32 @@ it('withholds denied windows and preserves a batch across interrupted authorizat
   await started.promise
   await f.fiber.dispose()
   expect(await checking).toMatchObject({ messages: [] })
+})
+
+it('names a session permission for window messages to an approved application and none for input that Windows sends to the desktop', async () => {
+  const { ctx, call } = await setup(false)
+  await ctx.plugin(UserQuestions)
+  vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
+    answers: [{ id: questions[0]!.id, selected: [(questions[0]!.intent as { approve: string }).approve] }],
+  }))
+  native.request.mockResolvedValueOnce({ appHandle: 'app', name: 'Editor', running: true,
+    authorization: { id: 'a'.repeat(64), name: 'Editor' } })
+  expect((await call({ method: 'getApp', params: { selector: 'Editor' } })).isError).toBe(false)
+  native.request.mockResolvedValue({ dispatched: true })
+  const grants: Array<string | undefined> = []
+  ctx.provide('approval', { request: ({ sessionGrant }: { sessionGrant?: string }) => {
+    grants.push(sessionGrant)
+    return Promise.resolve('allowed-once')
+  } } as never)
+  ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+  const window = { appHandle: 'app' as CuaAppHandle, windowId: '7' }
+  const element = { appHandle: window.appHandle, snapshotId: 'snapshot', elementId: '0' }
+  const requests: CuaOperation[] = [
+    { method: 'click', params: element }, { method: 'pressKey', params: { ...window, key: 'Tab' } },
+    { method: 'toggleMouse', params: { ...window, mouseButton: 'left', direction: 'up' } },
+    { method: 'typeText', params: { ...window, text: 'draft' } }, { method: 'paste', params: { ...window, text: 'draft' } },
+    { method: 'scroll', params: { ...window, x: 1, y: 2, deltaLinesX: 0, deltaLinesY: 3 } },
+  ]
+  for (const request of requests) await call(request)
+  expect(grants).toEqual([expect.any(String), grants[0], grants[0], grants[0], grants[0], undefined])
 })

@@ -18,12 +18,25 @@ import { assertSupportedJsonSchema } from '@deepseek-ai/dsh-tools'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { describeError, McpLocalError, mcpRequestError, McpToolError } from './diagnostic.ts'
+import { serverScope } from './server-identity.ts'
 import type { McpToolRegistrar } from './status.ts'
 import type { McpToolLoader } from './tool-loading.ts'
+
+/** What a plugin that mounts its own server knows about the server's tools; users do not configure it. */
+export interface McpServerOptions {
+  /**
+   * Select tools whose effect depends on the state they find, so equal arguments can mean another action.
+   * @param tool - the tool as the server lists it.
+   * @returns whether the user approves each call of the tool, without an answer for the session. Omission selects none.
+   */
+  approvedPerCall?(tool: Readonly<Tool>): boolean
+}
 
 /** Resolved options relevant to tool bridging. */
 export interface ToolBridgeOptions {
   serverName: string
+  /** Identity of the server and account that the generation reaches; an approval for the session covers no other. */
+  server: string
   toolCallTimeoutMs: number
   /** Generation cancellation combined with each tool execution's signal. */
   signal: AbortSignal
@@ -38,6 +51,8 @@ export interface ToolBridgeOptions {
   loader?: McpToolLoader
   /** Registers the generation's tools and records them for the instance's status handle. */
   registrar: McpToolRegistrar
+  /** Tools whose calls the user approves one at a time; see {@link McpServerOptions.approvedPerCall}. */
+  approvedPerCall?: McpServerOptions['approvedPerCall']
   /** Supervised connection: lets a call the server refused for its session be sent once more after the reconnect. */
   recovery?: McpCallRecovery
 }
@@ -254,6 +269,8 @@ export async function syncTools(
       inputSchema: tool.inputSchema,
       outputSchema: tool.outputSchema,
       taskRequired: tool.execution?.taskSupport === 'required',
+      approvedPerCall: opts.approvedPerCall?.(tool) === true,
+      server: opts.server,
       call: async (args, execution) => {
         try {
           return await send(args, execution)
@@ -278,7 +295,7 @@ export async function syncTools(
       }
     } else {
       const offered = new Map([...definitions.values()].map(({ rawName, definition }) => [rawName, definition]))
-      disposers.set(opts.loader.name, opts.loader.publish(offered))
+      disposers.set(opts.loader.name, opts.loader.publish(offered, opts.server))
     }
   } catch (error) {
     // A conflict on an `mcp__<serverName>__`-qualified name means a foreign
@@ -301,8 +318,8 @@ export async function syncTools(
  * @param execution - the refused call's ToolRuntime invocation.
  * @param timeoutMs - longest wait for the replacement connection.
  * @returns the second attempt's raw MCP result. Rejects with `refused` when no replacement connects in time or the
- *   replacement does not list the tool; the second attempt's failures are rejected unchanged, including its own
- *   {@link McpSessionRefused}.
+ *   replacement does not list the tool or reaches another server or account; the second attempt's failures are
+ *   rejected unchanged, including its own {@link McpSessionRefused}.
  */
 async function sendAgain(
   rawName: string,
@@ -405,6 +422,13 @@ export interface McpToolDefinitionOptions {
   outputSchema?: unknown
   /** Whether the upstream tool requires the unsupported task execution extension. */
   taskRequired?: boolean
+  /** Whether the user approves each call, without an answer for the session, because equal arguments can mean another action. */
+  approvedPerCall?: boolean
+  /**
+   * Identity of the server and account behind the tool's name, when they can change while the name stays. An approval
+   * for the session covers this identity only.
+   */
+  server?: string
   /**
    * Obtain one raw MCP result from the provider.
    * @param args - model arguments admitted by the ToolRuntime.
@@ -432,6 +456,7 @@ export function createMcpToolDefinition(
     description,
     parameters: inputSchema,
     output: createOutput(rawName, supportedOutputSchema(options.outputSchema)),
+    ...approval(ctx, options),
     execute: createExecutor(ctx, options, projections),
     projectContent(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>) {
       const projection = projections.get(exec)
@@ -442,6 +467,13 @@ export function createMcpToolDefinition(
       return projection.content
     },
   }
+}
+
+/** Declare what an approval for the session of the tool covers, unless its arguments and directory name everything. */
+function approval(ctx: Context, { approvedPerCall, server }: McpToolDefinitionOptions): Pick<ToolDefinition, 'approvalScope'> {
+  if (approvedPerCall === true) return { approvalScope: () => Promise.resolve(undefined) }
+  if (server === undefined) return {}
+  return { approvalScope: (_args, exec) => serverScope(ctx, server, exec) }
 }
 
 /** Build the canonical result schema and existing Native text projection. */

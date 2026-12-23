@@ -351,7 +351,7 @@ export function defineCoverageCases(group: CoverageGroup): void {
         .toEqual(['turn/start', 'hook/invoked', 'hook/result', 'turn/end'])
     })
 
-    it('a PreToolUse ask with NO reason omits the reason (false arm)', async () => {
+    it('a PreToolUse ask with NO reason uses the default reason', async () => {
       const d = dir()
       const s = sh(d, 'ask.sh', '#!/usr/bin/env bash\necho \'{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}\'\n')
       const path = hooks(d, { PreToolUse: [{ hooks: [{ type: 'command', command: s }] }] })
@@ -362,9 +362,9 @@ export function defineCoverageCases(group: CoverageGroup): void {
       const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
       agent.followup(createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } }))
       await waitForIdle(ctx, agent)
-      // ask (no reason) → degrades to deny with the registry's generic message.
       expect(ran).toBe(false)
-      expect(events(agent).some(e => e.type === 'tool/result' && e.data.message.isError)).toBe(true)
+      expect(events(agent).some(e => e.type === 'tool/result'
+        && e.data.message.content.some(b => b.type === 'text' && b.text.includes('a PreToolUse hook asks for approval')))).toBe(true)
     })
 
     it('a recorded clean exit-0 hook with no stderr omits exitCode-extra/stderrSummary fields', async () => {

@@ -1175,3 +1175,35 @@ it('auto-rejects with APP_ACCESS_TIMED_OUT without persisting denial when approv
     vi.useRealTimers()
   }
 })
+
+it('names one consent for the handles of an application until that consent ends', async () => {
+  const f = await setup()
+  const other = 'other' as CuaAppHandle
+  await f.access.select(f.agent, f.client, handle, identity, signal)
+  await f.access.select(f.agent, f.client, 'same' as CuaAppHandle, identity, signal)
+  await f.access.select(f.agent, f.client, other, alias('b', {}), signal)
+  const consent = f.access.consentOf(f.client, handle)
+  expect(consent).toEqual(expect.any(String))
+  expect(f.access.consentOf(f.client, 'same' as CuaAppHandle)).toBe(consent)
+  expect(f.access.consentOf(f.client, other)).not.toBe(consent)
+  expect(f.access.consentOf(f.client, 'unselected' as CuaAppHandle)).toBeUndefined()
+
+  const child = await f.ctx.agents.create({ sessionId: brandString<SessionId>('consent-other-session') })
+  const client = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  await f.access.select(child.agent, client, handle, identity, signal)
+  expect(f.access.consentOf(client, handle)).not.toBe(consent)
+
+  f.answer.mockResolvedValueOnce({ answers: [{ id: 'cua-app-access', selected: ['Always deny'] }] })
+  const third = await f.ctx.agents.create({ sessionId: brandString<SessionId>('consent-denied-session') })
+  await expect(f.access.select(third.agent, new NativeClient(f.ctx, nativeConfig, unusedConnector), handle, identity, signal))
+    .rejects.toMatchObject({ code: 'APP_ACCESS_DENIED' })
+  expect(f.access.consentOf(f.client, handle)).toBeUndefined()
+
+  await f.access.retryApproval(identity.id)
+  const renewed = new NativeClient(f.ctx, nativeConfig, unusedConnector)
+  await f.access.select(f.agent, renewed, handle, identity, signal)
+  expect(f.access.consentOf(renewed, handle)).toEqual(expect.any(String))
+  expect(f.access.consentOf(renewed, handle)).not.toBe(consent)
+  await renewed.dispose()
+  expect(f.access.consentOf(renewed, handle)).toBeUndefined()
+})

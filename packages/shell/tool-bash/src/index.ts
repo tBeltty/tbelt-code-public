@@ -12,6 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { isAbsolute, sep } from 'node:path'
 import { defineTool, TOOL_ABORTED, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import { targetScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type { GenericCallView, TerminalCallView, ToolDefinition, ToolHostTarget, ToolExecution, ToolResult, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { JobId, JobRegistry, JobSpec, JobView } from '@deepseek-ai/dsh-jobs'
@@ -271,6 +272,9 @@ export function apply(ctx: Context, config: Config = {}): void {
   if (defaultMode !== undefined && sandboxPolicy === undefined) {
     throw new Error('tool-bash: the mounted bash executor confines but ctx.sandboxPolicy is missing')
   }
+  /** The directory that a local call runs in: its `workdir` or the Session's directory. */
+  const commandDirectory = async (args: BashToolArgs, exec: Readonly<ToolExecution>): Promise<string | undefined> =>
+    resolveWorkdir(args.workdir, exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal))
   /** Resolve the complete standing policy for this call when a confining executor is mounted. */
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
     sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
@@ -285,16 +289,17 @@ export function apply(ctx: Context, config: Config = {}): void {
    * required whenever the executor advertises confinement, so a split
    * composition fails at tool-plugin load.
    */
-  const approveBashEscalation = (
+  const approveBashEscalation = async (
     mode: string,
     justification: string,
     exec: ToolExecution,
     standingPolicy: SandboxExecutionPolicy | undefined,
+    scope: string | undefined,
     host?: EscalationHost,
   ): Promise<SandboxMode> => {
     const effectiveMode = (standingPolicy as SandboxExecutionPolicy).mode
     return approveEscalation(
-      { requestedMode: mode, justification, effectiveMode, subject: 'command', ...host === undefined ? {} : { host } },
+      { requestedMode: mode, justification, effectiveMode, subject: 'command', scope: await targetScope(ctx, exec, scope), ...host === undefined ? {} : { host } },
       {
         approver: ctx.get('approval'),
         agent: exec.agent,
@@ -303,6 +308,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         signal: exec.signal,
       },
     )
+  }
+
+  /** What a session approval of a local command covers: its text in the directory that `workdir` names. */
+  const localScope = async (args: BashToolArgs, workdir: string | undefined, signal: AbortSignal): Promise<string | undefined> => {
+    const directory = workdir === undefined ? undefined : await ctx.workingDirectory.canonical(workdir, signal)
+    return directory === undefined ? undefined : JSON.stringify([args.command, directory])
   }
 
   // Cross-call guidance belongs in the prompt rather than one-call schema prose.
@@ -321,9 +332,14 @@ export function apply(ctx: Context, config: Config = {}): void {
    * `ctx.sandboxPolicy`, or the mode an escalation granted, travels with the
    * call, so the target machine enforces that policy itself, or refuses a
    * command it cannot confine. An escalation is approved on this host before
-   * anything reaches that machine, and its prompt names the execution host.
+   * the command reaches that machine, and its prompt names the execution host.
    */
   const execHostBash = execHostBashRunners(ctx, escalationModes)
+  /** {@link localScope} of a command on an execution host. */
+  const execHostScope = async (args: BashToolArgs, target: ToolHostTarget, signal: AbortSignal): Promise<string | undefined> => {
+    const directory = await execHostBash.directory(target, args.workdir, signal)
+    return directory === undefined ? undefined : JSON.stringify([args.command, target.id, directory])
+  }
   const executeOnExecHost = async (
     args: BashToolArgs, exec: ToolExecution, target: ToolHostTarget, jobs: JobRegistry | undefined,
   ) => {
@@ -332,7 +348,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
       ? await approveBashEscalation(
         args.sandbox_permissions, args.justification, exec, standingPolicy,
-        await execHostBash.escalationHost(target, exec.signal),
+        await execHostScope(args, target, exec.signal), await execHostBash.escalationHost(target, exec.signal),
       )
       : undefined
     const resolved = approvedMode === undefined
@@ -586,19 +602,26 @@ export function apply(ctx: Context, config: Config = {}): void {
         presentationMeta: (_args, value) => ({ cwd: value.cwd }),
       },
       host: 'bound',
+      async approvalScope(args: BashToolArgs, exec) {
+        return exec.host === undefined
+          ? localScope(args, await commandDirectory(args, exec), exec.signal)
+          : execHostScope(args, exec.host, exec.signal)
+      },
       async execute(args: BashToolArgs, exec) {
         if (exec.host !== undefined) return executeOnExecHost(args, exec, exec.host, jobs)
         // Description is display metadata; workdir defaults to the caller's session.
         const standingPolicy = resolveSandboxPolicy(exec)
         validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
+        // Resolved before the approval, so the command runs in the directory that was approved.
+        const workdir = await commandDirectory(args, exec)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+          ? await approveBashEscalation(
+            args.sandbox_permissions, args.justification, exec, standingPolicy, await localScope(args, workdir, exec.signal),
+          )
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy
           : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
-        const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-        const workdir = resolveWorkdir(args.workdir, cwd)
         const dshEnv = ctx.shellEnv.collect(exec)
         const request: ShellExecRequest = {
           command: args.command,

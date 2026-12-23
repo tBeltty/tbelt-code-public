@@ -16,7 +16,7 @@ Browser approval presentation over the Agent-scoped Remote Event waterfall. The 
 
 -----
 
-The prompt comes from `dsh-presentation-approval`: a plain sentence says what the agent needs ("I need permission to run a command"), the requester's reason follows as "Because", and the tool name and the Tool-owned detail sit in a collapsed Technical details block. The arrow beside Allow once opens Allow for this session. The plugin keeps one set of grants per Session, answers a later request from the same tool with the same audit reason as a one-time allow without showing it, and forgets the set with the window. The Host receives only `allowed-once` or `rejected`.
+The prompt comes from `dsh-presentation-approval`: a plain sentence says what the agent needs ("I need permission to run a command"), the requester's reason follows as "Because", and the tool name and the Tool-owned detail sit in a collapsed Technical details block. The arrow beside Allow once, when the request has one, opens Allow for this session. The plugin keeps one set of grants per Session and forgets the set with the window. The Host receives only `allowed-once` or `rejected`.
 
 Focus the approval detail region to approve with Enter or reject with Escape. The mounted plugin reserves both keys against editable shortcuts. Enter on the focused Reject button retains its native reject action. Input controls and IME candidates keep their own keys. Keyboard and pointer actions share one pending-request lock; a withdrawn or replaced request cannot accept another answer, and an earlier failed answer cannot unlock its replacement.
 
@@ -39,7 +39,6 @@ None; approval request and response rendering does not alter a model request.
 
 - **The panel exposes transient decisions only** — it supports allow-once, allow for this session and reject; the session grant lives in the browser and is not logged, and persistent permission policy remains owned by Host-side approval packages. Requester-supplied localized presentation copy follows the UI language without changing the audit reason or translating model-generated text.
 - The shared `conversation.approval.card` Factory presents reject and allow actions with an optional **Remember my choice** checkbox for paired persistent allow/reject callbacks, caller-owned scope, and subject metadata. A caller may replace the card body and keep the correlated detail slot. Tool approvals retain their two outcomes. Application consent can reuse the card without adopting tool-approval policy. Subject metadata enables left-aligned content and wrapping actions, and remember controls enable wrapping actions; callers that omit both retain inherited alignment and a single action row. Icons and labels identify the subject visually; the caller owns identity verification and saved decisions.
-
 
 <a id="dev-note"></a>
 ### Dev Note

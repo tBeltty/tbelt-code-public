@@ -241,6 +241,8 @@ export function apply(ctx: ClientContext): void {
               listener()
             }),
             scope.on('connection/reset', listener),
+            scope.remote.$on('spend-budget/session-limits-changed', listener),
+            scope.remote.$on('settings/document-updated', listener),
           ]
           return () => { for (const dispose of disposers) dispose?.() }
         },

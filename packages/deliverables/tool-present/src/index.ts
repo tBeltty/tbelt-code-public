@@ -80,6 +80,12 @@ export function apply(ctx: Context, config: Config): void {
       },
       render: (_args, value) => [{ type: 'text', text: value.files.map(file => `Presented ${file.path}`).join('\n') }],
     },
+    async approvalScope(args, exec) {
+      if (exec.agent === undefined) return undefined
+      const options = { cwd: await ctx.workingDirectory.ensure(exec.agent, exec.signal), signal: exec.signal }
+      return JSON.stringify(await Promise.all(args.files.map(async ({ path, description }) =>
+        [(await ctx.fs.resolve(path, options)).targetKey, description])))
+    },
     async execute(args, exec) {
       if (exec.agent === undefined) throw new ToolContextUnavailableError('present requires an agent Session')
       const boundary = ctx.agents.turnBoundaryOf(exec.agent.session)

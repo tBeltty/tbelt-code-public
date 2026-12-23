@@ -34,7 +34,7 @@ const CONTEXT_ORDER_OFFSET = 1
  */
 export function offerHostSwitching(ctx: Context, aliases: ExecHostAliases, selection: ExecHostSelection, allowed: AllowedOf): void {
   ctx.tools.register(listHostTool(aliases, allowed))
-  ctx.tools.register(changeHostTool(ctx.execHosts, aliases, selection, ctx.workingDirectory))
+  ctx.tools.register(changeHostTool(ctx, aliases, selection))
 
   /** The restriction that hides both tools from each Agent whose Session may use one machine. */
   const masks = new Map<Agent, () => void>()

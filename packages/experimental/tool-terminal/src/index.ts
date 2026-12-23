@@ -255,6 +255,8 @@ export function apply(ctx: Context, config: Config = {}): void {
         }
         : null,
     },
+    // What the text does depends on the state of the terminal, so an approval covers one call.
+    approvalScope: () => Promise.resolve(undefined),
     async execute(args: SendArgs, exec) {
       const owner = requireAgent(exec.agent)
       const id = sessionId(args)
@@ -350,6 +352,8 @@ export function apply(ctx: Context, config: Config = {}): void {
       sessionId: { type: 'string', required: true, description: 'Terminal session id.' },
       signal: { type: 'string', required: true, enum: ['SIGINT', 'SIGTERM', 'SIGKILL', 'SIGTSTP', 'SIGHUP'], description: 'Signal to deliver. Shell-targeted SIGKILL is rejected; use terminal_close.' },
     },
+    // The signal reaches the program that is in the foreground at that moment, so an approval covers one call.
+    approvalScope: () => Promise.resolve(undefined),
     finalizeContent,
     output: {
       schema: {

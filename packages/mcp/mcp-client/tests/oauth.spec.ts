@@ -7,6 +7,7 @@ import * as Connection from '@deepseek-ai/dsh-client-connection'
 import { parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import { apply, type Config } from '../src/index.ts'
 import { probeServer } from '../src/probe.ts'
 import { connectionStatusIn as connectionStatusOf } from '../src/status.ts'
@@ -535,6 +536,11 @@ describe('MCP OAuth', () => {
     await authorize(owner)
     await apply(world.ctx, world.config)
     const cell = connectionStatusOf(world.ctx.fiber)!
+    const grant = () => callSessionGrant(world.ctx, {
+      name: 'mcp__oauth__ping', arguments: {}, definition: world.ctx.tools.get('mcp__oauth__ping'), host: { id: 'build', identify: () => Promise.resolve('machine') },
+    } as never, 'Confirm')
+    const allowed = await grant()
+    expect(allowed).toEqual(expect.any(String))
     const states: string[] = [cell.current().state]
     const reconnected = world.barrier()
     cell.onChange((status) => {
@@ -565,6 +571,8 @@ describe('MCP OAuth', () => {
     release.resolve()
     await reconnected.promise
     expect(states).toEqual(['connected', 'connecting', 'connected'])
+    // Another account may have signed in, so an answer for the session does not cover it.
+    expect(await grant()).not.toBe(allowed)
     expect(await executeToolFixture(world.ctx, { callId: ToolCallId('fresh-grant'), name: 'mcp__oauth__ping', arguments: {}, signal: new AbortController().signal }))
       .toMatchObject({ isError: false })
   })

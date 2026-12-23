@@ -20,7 +20,9 @@ import type { PtcRunFailure, PtcRunRequest, PtcRunResult } from '@deepseek-ai/ds
 import ToolRuntime, { RUN_CODE_NAME, TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH, defineTool, projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { AgentToolRegistry, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import type { JsonSchemaNode, PostToolDecision, ToolDefinition, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import type {
+  JsonSchemaNode, PostToolDecision, ToolDefinition, ToolExecutionResult, ToolHostId, ToolHostTarget, ToolRegistry,
+} from '@deepseek-ai/dsh-tools'
 import type { Agent, AgentCancelCause } from '@deepseek-ai/dsh-agent'
 import { type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session as SessionInterface } from '@deepseek-ai/dsh-session'
@@ -3600,6 +3602,115 @@ describe('per-program execution controls', () => {
       expect(effects).toBe(1)
       expect(ask).not.toHaveBeenCalled()
     } finally { await ctx.fiber.dispose() }
+  })
+
+  it('gives one session permission to the same program in the same directory', async () => {
+    const { ctx, runtime, execute } = await controlledSetup()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    runtime.behavior = async () => printed('done')
+    const grant = async (args: Record<string, unknown>) => {
+      const asked = grants.length
+      expect((await execute(args)).isError).toBe(false)
+      expect(grants).toHaveLength(asked + 1)
+      return grants.at(-1)
+    }
+    const differing = async (args: Record<string, unknown>) => {
+      const values = [await grant({ ...args, code: 'another program' })]
+      vi.spyOn(ctx.workingDirectory, 'ensure').mockResolvedValueOnce('/other')
+      values.push(await grant(args))
+      vi.spyOn(ctx.workingDirectory, 'canonical').mockResolvedValueOnce('/moved')
+      values.push(await grant(args))
+      return values
+    }
+    const wider = { sandbox_permissions: 'workspace-write', justification: 'Write generated source' }
+    const escalated = await grant(wider)
+    expect(escalated).toEqual(expect.any(String))
+    expect(await grant({ ...wider, description: 'Again' })).toBe(escalated)
+    for (const value of await differing(wider)) expect(value).not.toBe(escalated)
+    expect(await grant({ ...wider, justification: 'Another reason' })).not.toBe(escalated)
+    vi.spyOn(ctx.workingDirectory, 'canonical').mockResolvedValueOnce(undefined)
+    expect(await grant(wider)).toBeUndefined()
+
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    const confirmed = await grant({})
+    expect(confirmed).toEqual(expect.any(String))
+    expect(await grant({ description: 'Again' })).toBe(confirmed)
+    for (const value of await differing({})) expect(value).not.toBe(confirmed)
+  })
+
+  it('binds the session permission of a program to the machine and directory of its tool calls', async () => {
+    const { ctx, runtime, execute } = await controlledSetup()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    let target: ToolHostTarget
+    const on = (machine: string | undefined, cwd = '/srv') => {
+      target = { id: brandString<ToolHostId>('build'), cwd, identify: () => Promise.resolve(machine) }
+    }
+    let roots: Pick<ToolRegistry, 'get' | 'getAll'>
+    const entries = new Map<ToolDefinition, ToolDefinition>()
+    const bound = (definition: ToolDefinition): ToolDefinition => {
+      const entry = entries.get(definition) ?? { ...definition, host: 'bound' as const, origin: definition, resolveHost: () => target }
+      entries.set(definition, entry)
+      return entry
+    }
+    ctx.tools.setHosts({
+      register: () => () => {},
+      include: (included) => { roots = included; return () => {} },
+      get: (name, scope) => { const definition = roots.get(name, scope); return definition && bound(definition) },
+      getAll: scope => roots.getAll(scope).map(bound),
+    })
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    runtime.behavior = async () => printed('done')
+    const grant = async (args: Record<string, unknown>) => {
+      const result = await execute(args)
+      expect(result.isError, JSON.stringify(result.content)).toBe(false)
+      return grants.at(-1)
+    }
+    const check = async (args: Record<string, unknown>) => {
+      on('one')
+      const first = await grant(args)
+      expect(first).toEqual(expect.any(String))
+      expect(await grant(args)).toBe(first)
+      on('one', '/other')
+      expect(await grant(args)).not.toBe(first)
+      on('two')
+      expect(await grant(args)).not.toBe(first)
+      on(undefined)
+      expect(await grant(args)).toBeUndefined()
+    }
+    await check({ sandbox_permissions: 'workspace-write', justification: 'Write generated source' })
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    await check({})
+    expect(grants).toHaveLength(10)
+  })
+
+  it('names no session permission for a program whose runtime retains variables', async () => {
+    const { ctx, runtime, execute } = await controlledSetup()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    vi.spyOn(runtime, 'retainsState', 'get').mockReturnValue(true)
+    runtime.behavior = async () => printed('done')
+    const asked: ApprovalRequest[] = []
+    ctx.on('approval/request', (request) => { asked.push(request); return Promise.resolve<ApprovalOutcome>('allowed-once') })
+    expect((await execute({ sandbox_permissions: 'workspace-write', justification: 'Write generated source' })).isError).toBe(false)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    expect((await execute({})).isError).toBe(false)
+    expect(asked).toHaveLength(2)
+    for (const request of asked) expect(request).not.toHaveProperty('sessionGrant')
+  })
+
+  it('refuses a wider sandbox for a program without an Agent, whose directory is unknown', async () => {
+    const { ctx, runtime, tools } = await controlledSetup()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const result = await tools.execute({
+      callId: brandString<ToolCallId>('unowned-program'), name: RUN_CODE_NAME, signal: testToolSignal,
+      arguments: {
+        code: 'program', description: 'Write a file', sandbox_permissions: 'workspace-write', justification: 'Write generated source',
+      },
+    })
+    expect(result.error?.info?.code).toBe('SANDBOX_ESCALATION_UNAVAILABLE')
+    expect(runtime.lastRequest).toBeUndefined()
   })
 
   it('waits for outer approval before resolving execution and keeps nested tool approvals independent', async () => {

@@ -16,6 +16,8 @@ import { PtcInspectableValue, PtcRuntime, type PtcRunRequest, type PtcRunResult,
 import McpResources, { type McpResourceProvider } from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
+/** Identity of a connected fixture server. */
+const identity = (): string => 'fixture-server'
 const resourceToolNames = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']
 
 class BindingProbe extends PtcRuntime {
@@ -101,10 +103,10 @@ describe('MCP resource tools', () => {
     const ctx = await setup()
     const request = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [] })
     const first = await ctx.plugin({ inject: ['mcpResources'], apply(inner: Context) {
-      inner.mcpResources.register('first', { request })
+      inner.mcpResources.register('first', { request, server: identity })
     } })
     const second = await ctx.plugin({ inject: ['mcpResources'], apply(inner: Context) {
-      inner.mcpResources.register('second', { request })
+      inner.mcpResources.register('second', { request, server: identity })
     } })
     expect(visibleResourceTools(ctx)).toEqual([...resourceToolNames].sort())
     expect(resourceToolNames.map(name => ctx.tools.get(name)?.isConcurrencySafe?.({ server: 'first', uri: 'docs://text' })))
@@ -116,13 +118,13 @@ describe('MCP resource tools', () => {
     expect(visibleResourceTools(ctx)).toEqual([])
     expect(renderPrompt(await ctx.systemPrompt.assemble())).not.toContain('MCP resource servers')
 
-    const remove = ctx.mcpResources.register('second', { request })
+    const remove = ctx.mcpResources.register('second', { request, server: identity })
     expect(visibleResourceTools(ctx)).toEqual([...resourceToolNames].sort())
     remove()
     expect(visibleResourceTools(ctx)).toEqual([])
     remove()
     expect(visibleResourceTools(ctx)).toEqual([])
-    const replace = ctx.mcpResources.register('second', { request })
+    const replace = ctx.mcpResources.register('second', { request, server: identity })
     expect(visibleResourceTools(ctx)).toEqual([...resourceToolNames].sort())
     replace()
     expect(visibleResourceTools(ctx)).toEqual([])
@@ -135,7 +137,7 @@ describe('MCP resource tools', () => {
     const providers = await Promise.all(['first', 'second'].map(async server => ({
       server,
       fiber: await ctx.plugin({ inject: ['mcpResources'], apply(inner: Context) {
-        createScope(inner, owner).ctx.mcpResources.register(server, { request })
+        createScope(inner, owner).ctx.mcpResources.register(server, { request, server: identity })
       } }),
     })))
     if (reverse) providers.reverse()
@@ -161,7 +163,7 @@ describe('MCP resource tools', () => {
         disposalOrder.push('tools disposed')
       }, 'resource-scope-cleanup')
     })
-    scoped.ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }) })
+    scoped.ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }), server: identity })
     stopObserving()
     try {
       const disposed = scoped.dispose().then(() => { disposalOrder.push('provider disposed') })
@@ -187,7 +189,7 @@ describe('MCP resource tools', () => {
     const scoped = await resourceScope(ctx, owner)
     const localRequest = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [] })
     const globalRequest = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [] })
-    const removeLocal = scoped.ctx.mcpResources.register('docs', { request: localRequest })
+    const removeLocal = scoped.ctx.mcpResources.register('docs', { request: localRequest, server: identity })
     for (const agent of [owner, child]) {
       expect(visibleResourceTools(ctx, agent)).toEqual([...resourceToolNames].sort())
       expect((await call(ctx, 'list_mcp_resources', { server: 'docs' }, agent)).isError).toBe(false)
@@ -199,7 +201,7 @@ describe('MCP resource tools', () => {
       expect(await call(ctx, 'list_mcp_resources', { server: 'docs' }, agent))
         .toMatchObject({ isError: true, error: { info: { code: 'UNKNOWN_TOOL' } } })
     }
-    const removeGlobal = ctx.mcpResources.register('docs', { request: globalRequest })
+    const removeGlobal = ctx.mcpResources.register('docs', { request: globalRequest, server: identity })
     removeLocal()
     expect(visibleResourceTools(ctx, child)).toEqual([...resourceToolNames].sort())
     await call(ctx, 'list_mcp_resources', { server: 'docs' }, child)
@@ -208,7 +210,7 @@ describe('MCP resource tools', () => {
     removeGlobal()
     expect(visibleResourceTools(ctx, owner)).toEqual([])
     expect(visibleResourceTools(ctx, child)).toEqual([])
-    scoped.ctx.mcpResources.register('docs', { request: localRequest })
+    scoped.ctx.mcpResources.register('docs', { request: localRequest, server: identity })
     expect(visibleResourceTools(ctx, owner)).toEqual([...resourceToolNames].sort())
     await scoped.dispose()
     expect(visibleResourceTools(ctx, owner)).toEqual([])
@@ -217,7 +219,7 @@ describe('MCP resource tools', () => {
   it('removes PTC declarations and bindings and rejects a previously materialized call after disposal', async () => {
     const ctx = await setup('ptc')
     const request = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [] })
-    const remove = ctx.mcpResources.register('docs', { request })
+    const remove = ctx.mcpResources.register('docs', { request, server: identity })
     expect(renderPrompt(await stepPrompt(ctx))).toContain('list_mcp_resources:')
     const runtime = ctx.ptcRuntime as BindingProbe
     runtime.behavior = async (spec) => {
@@ -240,7 +242,7 @@ describe('MCP resource tools', () => {
   it('retains tools for a configured provider while its requests fail', async () => {
     const ctx = await setup()
     const request = vi.fn<McpResourceProvider['request']>().mockRejectedValue(new Error('MCP server disconnected'))
-    ctx.mcpResources.register('docs', { request })
+    ctx.mcpResources.register('docs', { request, server: identity })
     expect((await call(ctx, 'list_mcp_resources', { server: 'docs' })).isError).toBe(true)
     expect(visibleResourceTools(ctx)).toEqual([...resourceToolNames].sort())
     expect(renderPrompt(await ctx.systemPrompt.assemble())).toContain('server argument: ["docs"]')
@@ -255,20 +257,20 @@ describe('MCP resource tools', () => {
       output: { schema: { type: 'null' }, render: () => [] },
       execute: async () => null,
     }))
-    expect(() => registrationCtx.mcpResources.register('docs', { request: async () => ({ resources: [] }) }))
+    expect(() => registrationCtx.mcpResources.register('docs', { request: async () => ({ resources: [] }), server: identity }))
       .toThrow('already registered')
     expect(ctx.tools.get('list_mcp_resources', scoped ? owner : undefined)).toBeUndefined()
     expect(renderPrompt(await ctx.systemPrompt.assemble(scoped ? { scope: owner } : {})))
       .not.toContain('MCP resource servers')
     removeConflict()
-    registrationCtx.mcpResources.register('docs', { request: async () => ({ resources: [] }) })
+    registrationCtx.mcpResources.register('docs', { request: async () => ({ resources: [] }), server: identity })
     expect(visibleResourceTools(ctx, scoped ? owner : undefined)).toEqual([...resourceToolNames].sort())
   })
 
   it('publishes explicit server names without requiring server tools or instructions', async () => {
     const ctx = await setup()
     expect(renderPrompt(await ctx.systemPrompt.assemble())).not.toContain('MCP resource servers')
-    ctx.mcpResources.register('docs{{literal}}', { request: async () => ({ resources: [] }) })
+    ctx.mcpResources.register('docs{{literal}}', { request: async () => ({ resources: [] }), server: identity })
 
     const prompt = renderPrompt(await ctx.systemPrompt.assemble())
     expect(prompt).toContain('MCP resource servers')
@@ -279,7 +281,7 @@ describe('MCP resource tools', () => {
     const ctx = await setup()
     const owner = {} as Agent
     const other = {} as Agent
-    const provider = { request: async () => ({ resources: [] }) }
+    const provider = { request: async () => ({ resources: [] }), server: identity }
     const disposeGlobal = ctx.mcpResources.register('docs', provider)
     const fiber = await ctx.plugin({ inject: ['mcpResources'], apply(inner: Context) {
       const scope = createScope(inner, owner)
@@ -307,7 +309,7 @@ describe('MCP resource tools', () => {
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(NativeToolRegistry)
     const fiber = await ctx.plugin(McpResources)
-    ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }) })
+    ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }), server: identity })
     expect(renderPrompt(await ctx.systemPrompt.assemble())).toContain('MCP resource servers')
 
     await fiber.dispose()
@@ -320,7 +322,7 @@ describe('MCP resource tools', () => {
   it('routes all three operations with the explicit server and opaque parameters', async () => {
     const ctx = await setup()
     const request = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [], nextCursor: 'next-page' })
-    ctx.mcpResources.register('docs', { request })
+    ctx.mcpResources.register('docs', { request, server: identity })
 
     expect((await call(ctx, 'list_mcp_resources', { server: 'docs', cursor: 'page-2' })).isError).toBe(false)
     expect(request.mock.calls[0]?.[0]).toEqual({ method: 'resources/list', cursor: 'page-2' })
@@ -340,7 +342,7 @@ describe('MCP resource tools', () => {
       { uri: 'docs://text', mimeType: 'text/plain', text: 'Read this guide.' },
       { uri: 'docs://binary', mimeType: 'application/octet-stream', blob: 'AQIDBA==' },
     ] }
-    ctx.mcpResources.register('docs', { request: async () => value })
+    ctx.mcpResources.register('docs', { request: async () => value, server: identity })
     const result = await call(ctx, 'read_mcp_resource', { server: 'docs', uri: 'docs://text' })
     expect(result.isError).toBe(false)
     expect('value' in result && result.value).toEqual(value)
@@ -353,7 +355,7 @@ describe('MCP resource tools', () => {
 
   it('rejects missing parameters and unavailable servers before dispatch', async () => {
     const ctx = await setup()
-    ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }) })
+    ctx.mcpResources.register('docs', { request: async () => ({ resources: [] }), server: identity })
     expect((await call(ctx, 'read_mcp_resource', { uri: 'docs://text' })).isError).toBe(true)
     const result = await call(ctx, 'read_mcp_resource', { server: 'missing', uri: 'docs://text' })
     expect(result.isError).toBe(true)
@@ -369,12 +371,12 @@ describe('MCP resource tools', () => {
     const localRequest = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ contents: [] })
     const other = {} as Agent
     const owner = {} as Agent
-    ctx.mcpResources.register('docs', { request: globalRequest })
+    ctx.mcpResources.register('docs', { request: globalRequest, server: identity })
     let dispose = () => {}
     await ctx.plugin({ inject: ['mcpResources'], apply(inner: Context) {
       const scope = createScope(inner, owner)
-      dispose = scope.ctx.mcpResources.register('docs', { request: localRequest })
-      expect(() => scope.ctx.mcpResources.register('docs', { request: localRequest })).toThrow('already registered')
+      dispose = scope.ctx.mcpResources.register('docs', { request: localRequest, server: identity })
+      expect(() => scope.ctx.mcpResources.register('docs', { request: localRequest, server: identity })).toThrow('already registered')
     } })
     await call(ctx, 'list_mcp_resources', { server: 'docs' }, owner)
     expect(localRequest).toHaveBeenCalledOnce()
@@ -383,5 +385,40 @@ describe('MCP resource tools', () => {
     dispose()
     await call(ctx, 'list_mcp_resources', { server: 'docs' }, owner)
     expect(globalRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('binds the permission of a resource call to the server that the user was asked about', async () => {
+    const ctx = await setup()
+    const request = vi.fn<McpResourceProvider['request']>().mockResolvedValue({ resources: [] })
+    let reached: string | undefined = 'one'
+    ctx.mcpResources.register('docs', { request, server: () => reached })
+    const grants: Array<string | undefined> = []
+    let whileAsked = () => {}
+    ctx.provide('approval', { request: (question: { sessionGrant?: string }) => {
+      grants.push(question.sessionGrant)
+      whileAsked()
+      return Promise.resolve('allowed-once')
+    } } as never)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    ctx.provide('workingDirectory', { ensure: async () => '/work', canonical: async (directory: string) => directory } as never)
+    const agent = {} as Agent
+    const read = () => call(ctx, 'read_mcp_resource', { server: 'docs', uri: 'docs://guide' }, agent)
+
+    expect((await read()).isError).toBe(false)
+    expect((await read()).isError).toBe(false)
+    reached = 'two'
+    expect((await read()).isError).toBe(false)
+    reached = undefined
+    await read()
+    expect(grants).toEqual([expect.any(String), grants[0], expect.any(String), undefined])
+    expect(grants[2]).not.toBe(grants[0])
+
+    request.mockClear()
+    reached = 'one'
+    whileAsked = () => { reached = 'two' }
+    expect(await read()).toMatchObject({ isError: true, error: {
+      message: 'invalid arguments: server: MCP server "docs" changed while the user was asked; call the tool again',
+    } })
+    expect(request).not.toHaveBeenCalled()
   })
 })

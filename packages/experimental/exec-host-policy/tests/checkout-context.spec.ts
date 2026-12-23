@@ -159,8 +159,11 @@ async function boot(): Promise<Booted> {
   // The local daemon reads its home from the environment it inherits, so it never sees the real home of this user.
   const remoteHome = join(root, 'remote-home')
   await write(join(remoteHome, '.dsh/AGENTS.md'), 'Home instructions on the build host.\n')
-  await write(join(remoteHome, '.agents/skills/home-skill/SKILL.md'), [
+  await write(join(remoteHome, '.dsh/skills/home-skill/SKILL.md'), [
     '---', 'name: home-skill', 'description: Installed in the build host home', '---', '', 'Home skill body.',
+  ].join('\n'))
+  await write(join(remoteHome, '.agents/skills/other-tool-skill/SKILL.md'), [
+    '---', 'name: other-tool-skill', 'description: Written for another agent tool', '---', '', 'Other tool body.',
   ].join('\n'))
   vi.stubEnv('HOME', remoteHome)
   vi.stubEnv('USERPROFILE', remoteHome)
@@ -281,6 +284,7 @@ describe('checkout instructions and skills through real Loader composition', () 
     const catalog = contextText(first!, 'skill-catalog')
     expect(catalog).toContain(`- \`shared-skill\`: ${label} project skill`)
     expect(catalog.includes('- `home-skill`: Installed in the build host home')).toBe(checkout === 'remote')
+    expect(catalog).not.toContain('other-tool-skill')
     expect(catalog.includes('- `installed-skill`: Installed on the DSH host')).toBe(checkout === 'local')
     const readResult = afterRead!.messages.find(message => message.role === 'tool')
     const readText = readResult?.content.filter(block => block.type === 'text').map(block => block.text).join('\n')
@@ -316,6 +320,7 @@ describe('checkout instructions and skills through real Loader composition', () 
     expect(catalog).toContain('This complete catalog replaces every earlier available-skills list in this session')
     expect(catalog).toContain('- `shared-skill`: Remote project skill')
     expect(catalog).toContain('- `home-skill`: Installed in the build host home')
+    expect(catalog).not.toContain('other-tool-skill')
     expect(catalog).not.toContain('installed-skill')
     expect(messageText(loaded!)).toContain(`Base directory for this skill: ${join(remote, '.agents/skills/shared-skill')}\n`)
     // The working-directory line follows the selection.

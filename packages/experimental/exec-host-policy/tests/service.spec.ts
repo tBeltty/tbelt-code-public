@@ -23,7 +23,7 @@ import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import * as ExecHostPolicy from '../src/index.ts'
 import type { AllowedHost, AllowedHostsRecord } from '../src/index.ts'
-import { registerInProcessExecHost } from './fixtures/in-process-exec-host.ts'
+import { placeOf, registerInProcessExecHost } from './fixtures/in-process-exec-host.ts'
 
 let context: Context | undefined
 let directory: string | undefined
@@ -70,7 +70,7 @@ function probe(ctx: Context): (ToolHostTarget | undefined)[] {
   ctx.tools.register(defineTool({
     name: 'bound_probe', description: 'Probe.', parameters: {}, host: 'bound',
     output: { schema: { type: 'null' }, render: () => [] },
-    execute: (_args, exec) => { seen.push(exec.host); return Promise.resolve(null) },
+    execute: (_args, exec) => { seen.push(placeOf(exec.host)); return Promise.resolve(null) },
   }))
   return seen
 }

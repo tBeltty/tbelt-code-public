@@ -11,6 +11,7 @@ import { assertNever, deepFreeze, snapshotJsonValue, type JsonValue } from '@dee
 import { HostUnsupportedError, TOOL_ABORTED, TOOL_ABORTED_BEFORE_DISPATCH, ToolCompositionError, ToolNotFoundError, ToolOutputError } from './contracts.ts'
 import { APPROVAL_CANCELLED, APPROVAL_ERROR_NAME, APPROVAL_REJECTED, APPROVAL_UNAVAILABLE, type ApprovalErrorCode } from './error-codes.ts'
 import { validateJsonSchemaValue } from './json-schema.ts'
+import { callSessionGrant } from './session-grant.ts'
 import type { ToolsService } from './index.ts'
 import type { ToolStep } from './step.ts'
 import type { ToolDefinition, ToolHostTarget, ToolExecutionInput, ToolExecutionMode, ToolExecution, ToolRunContext, ToolExecutionResult, ToolExecutionSuccess, ToolErrorInfo, ToolExecutionToken, PreToolDecision, PostToolDecision } from './contracts.ts'
@@ -582,12 +583,14 @@ export class ToolExecutionPipeline {
         approvalCancelled: false,
       }
     }
+    const sessionGrant = await callSessionGrant(this.ctx, exec, ask.reason)
     const outcome = await approval.request({
       agent: exec.agent,
       toolName: exec.name,
       callId: exec.callId,
       ...ask.reason !== undefined ? { reason: ask.reason } : {},
       ...ask.displayReason !== undefined ? { displayReason: ask.displayReason } : {},
+      ...sessionGrant !== undefined ? { sessionGrant } : {},
       signal: exec.signal,
     })
     switch (outcome) {
@@ -917,3 +920,5 @@ export { ToolEntries } from './entries.ts'
 export { ToolStep } from './step.ts'
 export { NativeToolRegistry } from './native-registry.ts'
 export { AgentToolRegistry } from './agent-tools.ts'
+export { askWithLater, type ToolAsk } from './pre-decision.ts'
+export { argumentScope, callSessionGrant, targetScope } from './session-grant.ts'

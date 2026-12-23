@@ -3,10 +3,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import { FsError } from '@deepseek-ai/dsh-fs'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { defineTool, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import { argumentScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type {} from '@deepseek-ai/dsh-agent'
 
 /** Host names that address the user's own machine. */
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+/** A target that is a URL; every other target is a file path. */
+const WEB_URL = /^https?:\/\//i
 
 /**
  * Parse a target that starts with `http://` or `https://` and require a loopback host.
@@ -52,10 +56,18 @@ export function registerPreview(ctx: Context): void {
       },
       render: (_args, value) => [{ type: 'text', text: `Showing ${value.url ?? value.path} in the preview panel` }],
     },
+    async approvalScope(args, exec) {
+      const scope = await argumentScope(ctx, exec)
+      const target = args.target.trim()
+      const cwd = exec.agent?.session.header.cwd
+      if (scope === undefined || WEB_URL.test(target)) return scope
+      if (cwd === undefined) return undefined
+      return JSON.stringify([scope, (await ctx.fs.resolve(target, { cwd, signal: exec.signal })).targetKey])
+    },
     async execute(args, exec) {
       const target = args.target.trim()
       if (target.length === 0) throw new HarnessError('preview requires a file path or a localhost URL', 'INVALID_ARGS')
-      if (/^https?:\/\//i.test(target)) return { url: loopbackUrl(target) }
+      if (WEB_URL.test(target)) return { url: loopbackUrl(target) }
       const cwd = exec.agent?.session.header.cwd
       if (cwd === undefined) throw new ToolContextUnavailableError('preview requires a workspace to resolve file paths')
       const resolved = await ctx.fs.resolve(target, { cwd, signal: exec.signal })

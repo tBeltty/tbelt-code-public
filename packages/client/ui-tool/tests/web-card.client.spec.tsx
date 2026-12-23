@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ToolCallOwnerProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { webCardModel, webFetchHref } from '../src/client/tool/models/web-card-model.ts'
+import { webCardModel, webFetchHref, webSearchProviderNames } from '../src/client/tool/models/web-card-model.ts'
 import { GenericToolCard } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { WebRow, webToolview } from '../src/client/tool/toolviews/web-row.tsx'
 import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -26,6 +26,7 @@ interface SearchMeta {
   sources: { url: string; title?: string; snippet?: string; publishedAt?: string }[]
   truncated: boolean
   answer?: string
+  providers?: string[]
 }
 
 interface FetchMeta {
@@ -149,6 +150,27 @@ describe('webFetchHref', () => {
   })
 })
 
+describe('webSearchProviderNames', () => {
+  const named = (providers: unknown) => webSearchProviderNames(settledSearch({ meta: { ...searchMeta(), providers } }))
+
+  it('names each provider that answered once', () => {
+    expect(named(['exa-free'])).toBe('Exa')
+    expect(named(['exa-free', 'ddg-html'])).toBe('Exa, DuckDuckGo')
+    expect(named(['deepseek-official', 'deepseek-search-api'])).toBe('DeepSeek')
+    expect(named(['custom-search'])).toBe('custom-search')
+  })
+
+  it('names none for running calls, other tools, and results that record no provider', () => {
+    expect(webSearchProviderNames(runningSearch())).toBeUndefined()
+    expect(webSearchProviderNames(settledFetch())).toBeUndefined()
+    expect(webSearchProviderNames(settledSearch())).toBeUndefined()
+    expect(webSearchProviderNames(settledSearch({ meta: undefined }))).toBeUndefined()
+    expect(named([])).toBeUndefined()
+    expect(named('exa')).toBeUndefined()
+    expect(named([1])).toBeUndefined()
+  })
+})
+
 describe('chat row web body', () => {
   const ownerProps = (block: StartedToolCall | ToolResultNode, toolName: string): ToolCallOwnerProps => ({
     useDisclosure, callId: block.callId, toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
@@ -178,6 +200,12 @@ describe('chat row web body', () => {
     expect(view.getByText('excerpt')).toBeTruthy()
     // hostname fallback for the source with no title
     expect(view.getByText('plain.example.org')).toBeTruthy()
+  })
+
+  it('the collapsed WebRow names the provider that answered', () => {
+    const view = render(<WebRow {...rowProps(settledSearch({ meta: searchMeta({ providers: ['ddg-html'] }) }), 'web_search')} useContextMenu={contextMenuHook()} />)
+    expect(view.getByText('· DuckDuckGo')).toBeTruthy()
+    expect(view.container.querySelector('[data-web]')).toBeNull()
   })
 
   it('the WebRow expands to the fetch card, titled Fetch', () => {

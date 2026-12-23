@@ -80,6 +80,32 @@ export function webCardModel(block: ToolCallBlock): WebCardModelProps | null {
   }
 }
 
+/** Display names of the shipped search providers; another id is shown as it is recorded. */
+const SEARCH_PROVIDER_NAMES: ReadonlyMap<string, string> = new Map([
+  ['exa-free', 'Exa'],
+  ['ddg-html', 'DuckDuckGo'],
+  ['exa', 'Exa'],
+  ['perplexity', 'Perplexity'],
+  ['brave', 'Brave'],
+  ['tavily', 'Tavily'],
+  ['deepseek-official', 'DeepSeek'],
+  ['deepseek-search-api', 'DeepSeek'],
+])
+
+/**
+ * Name the search providers that answered a settled web_search call.
+ * @param block - running or settled Tool block.
+ * @returns the distinct provider names joined by commas, or undefined when the result records none.
+ */
+export function webSearchProviderNames(block: ToolCallBlock): string | undefined {
+  if (!('kind' in block) || validWebCall(block) !== 'web_search') return undefined
+  if (typeof block.meta !== 'object' || block.meta === null || Array.isArray(block.meta)) return undefined
+  const { providers } = block.meta as Record<string, unknown>
+  if (!Array.isArray(providers)) return undefined
+  const names = providers.flatMap(id => typeof id === 'string' ? [SEARCH_PROVIDER_NAMES.get(id) ?? id] : [])
+  return names.length === 0 ? undefined : [...new Set(names)].join(', ')
+}
+
 /**
  * Read the openable URL of a web_fetch call from its arguments.
  * @param block - running or settled Tool block.

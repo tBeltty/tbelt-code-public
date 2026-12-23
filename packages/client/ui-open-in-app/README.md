@@ -105,6 +105,6 @@ The Host verifies the path through the composed filesystem before opening or rev
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The feature-level decisions, including the split into the host package and this surface, are recorded in the historical promotion Decision Record; the document preview's file controls are recorded in the historical default-application Decision Record.
+The feature-level decisions, including the split into the host package and this surface, are recorded in the historical promotion Decision Record.
 
 </details>

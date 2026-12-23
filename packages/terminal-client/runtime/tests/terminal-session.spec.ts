@@ -249,12 +249,25 @@ describe('TerminalSession', () => {
 
     it('answers the same permission itself after Allow for this session', async () => {
       const { io, terminal } = open()
-      const first = terminal.requestApproval(request())
+      const first = terminal.requestApproval(request({ sessionGrant: 'make in /srv' }))
       terminal.handleInput('s')
       await expect(first).resolves.toBe('allowed-once')
       const length = io.text.length
-      await expect(terminal.requestApproval(request())).resolves.toBe('allowed-once')
+      await expect(terminal.requestApproval(request({ sessionGrant: 'make in /srv', reason: 'another reason' }))).resolves.toBe('allowed-once')
       expect(io.text.length).toBe(length)
+      const other = terminal.requestApproval(request({ sessionGrant: 'make in /tmp' }))
+      expect(io.text.length).toBeGreaterThan(length)
+      terminal.handleInput('n')
+      await expect(other).resolves.toBe('rejected')
+    })
+
+    it('ignores the key for the session when the request names no session permission', async () => {
+      const { io, terminal } = open()
+      const answer = terminal.requestApproval(request())
+      expect(visible(io.text)).not.toContain('for this session')
+      terminal.handleInput('s')
+      terminal.handleInput('n')
+      await expect(answer).resolves.toBe('rejected')
     })
 
     it('queues questions and shows them one at a time', async () => {

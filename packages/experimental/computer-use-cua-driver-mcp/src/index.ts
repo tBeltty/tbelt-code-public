@@ -65,7 +65,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   let child!: Fiber
   ctx.effect(function* () {
     yield ctx.computerUse.register(brandString<ComputerUseProviderName>('cua-driver-mcp'))
-    child = ctx.plugin(McpClient, connection)
+    child = ctx.plugin({
+      name: McpClient.name,
+      inject: McpClient.inject,
+      // The driver marks the tools that only read. Any other acts on the desktop as it is at that moment.
+      apply: (scope: Context, resolved: McpClient.Config) => McpClient.apply(scope, resolved, {
+        approvedPerCall: tool => tool.annotations?.readOnlyHint !== true,
+      }),
+    }, connection)
     yield child.dispose
   }, 'computer-use-cua-driver-mcp.connection')
   await child.await()

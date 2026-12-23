@@ -3,7 +3,9 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 220px;
+  /* A long translated name takes the width the composer row leaves beside the
+     attach, model and send controls (about 280px), and never less than 220px. */
+  max-width: max(220px, 100cqi - 280px);
   height: 28px;
   padding: 0 4px 0 12px;
   border: none;

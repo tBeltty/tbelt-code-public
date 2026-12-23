@@ -11,6 +11,7 @@ import type {} from '@deepseek-ai/dsh-exec-host'
 import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import { pluginRecordOf } from '@deepseek-ai/dsh-session-store'
+import type { ToolHostTarget } from '@deepseek-ai/dsh-tools'
 import z from '@deepseek-ai/schemastery'
 import { ExecHostAliases } from './aliases.ts'
 import { ExecHostToolRegistry, hostNotAllowed, type AllowedOf, type ExecHostStyle, type TargetIn } from './style.ts'
@@ -72,11 +73,15 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const aliases = new ExecHostAliases(ctx.execHosts, config.localAlias)
   const selection = await ExecHostSelection.register(ctx)
   const allowed: AllowedOf = exec => exec.agent === undefined ? LOCAL_ONLY : selection.allowed(exec.agent.session)
+  /** The target with the identity of the machine that its handle names when an approval is asked. */
+  const identified = (host: ToolHostTarget): ToolHostTarget => ({
+    ...host, identify: signal => ctx.execHosts.identity(ctx.execHosts.handle(host.id), signal),
+  })
   const target: TargetIn = (exec, id) => {
     const hosts = allowed(exec)
     const cwd = exec.agent === undefined ? undefined : selection.cwd(exec.agent.session, id)
     if (!holdsMachine(hosts, id) || cwd === undefined) throw hostNotAllowed(aliases, hosts, id, '')
-    return { id, cwd }
+    return identified({ id, cwd })
   }
   new ExecHostPolicyService(ctx, aliases, selection, ctx.workingDirectory)
   keepSessionsOnAllowedHosts(ctx, aliases, selection)
@@ -88,7 +93,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         if (exec.agent === undefined) return undefined
         const { session } = exec.agent
         const selected = selection.selected(session)
-        if (selection.allows(session, selected?.id)) return selected
+        if (selection.allows(session, selected?.id)) return selected === undefined ? undefined : identified(selected)
         const next = selection.severalMachines(session) ? 'Select one with change_host.' : ''
         throw hostNotAllowed(aliases, selection.allowed(session), selected?.id, next)
       })

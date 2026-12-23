@@ -10,7 +10,7 @@ The shared-texture seam transfers GPU-backed frames from a Host process to its p
 | `@deepseek-ai/dsh-shared-texture/types` | `SharedTextureClientExport`, `SharedTextureHostExport`, `SharedTextureLease` | Cordis-free renderer types for preload and IPC modules, which compile in programs that must not see the Host service declaration. |
 | `@deepseek-ai/dsh-shared-texture/client` | `apply`, `SharedTextureClientExport`, `SharedTextureHostExport`, `SharedTextureLease` | Client plugin that web-app mounts; it provides Desktop's `dshDesktop.textures` as `ctx.sharedTexture` and provides nothing in other documents. |
 
-The [Desktop application](../../apps/desktop/README.md) owns the Electron transport, native addons, and preload bridge. Desktop Main compiles against the control-message types the Desktop Host exports (`apps/desktop-host/src/types.ts`), so the published package carries only the seam; each side validates every message it receives at runtime. Outside a host that provides shared textures, `ctx.get('sharedTexture')` returns `undefined` on both Host and Client.
+A host that provides shared textures owns the native transport, its addons and the preload bridge, and validates every message it receives at runtime. The published package carries only the seam. The [Desktop application](../../apps/desktop/README.md) of this repository mounts no provider, so `ctx.get('sharedTexture')` returns `undefined` on both Host and Client.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

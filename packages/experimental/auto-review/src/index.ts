@@ -39,6 +39,7 @@ import {
   type PreToolDecision,
   type ToolExecution,
 } from '@deepseek-ai/dsh-tools'
+import { askWithLater, type ToolAsk } from '@deepseek-ai/dsh-tools/pipeline'
 import { deniedDisplayReason } from './locales.ts'
 
 /** Structured error name persisted for every final reviewer denial. */
@@ -713,7 +714,7 @@ function denied(exec: ToolExecution, reason?: string): PreToolDecision {
  * Ask the user to decide one call the reviewer denied. The audited reason is
  * English; the prompt text is localized and keeps the reviewer's raw reason.
  */
-function askUser(exec: ToolExecution, reason?: string): PreToolDecision {
+function askUser(exec: ToolExecution, reason?: string): ToolAsk {
   const denial = `Auto review denied tool "${exec.name}"`
   return {
     kind: 'ask',
@@ -774,10 +775,9 @@ export function apply(ctx: Context): void {
         if (decision.decision === 'deny' && ctx.approval.overrideOf(agent.session) === 'never') {
           return denied(exec, decision.reason)
         }
-        const downstream = await next()
+        const later = await next()
         if (isAborted(lifecycle.signal)) return { kind: 'cancel' }
-        if (decision.decision === 'allow' || downstream.kind !== 'allow') return downstream
-        return askUser(exec, decision.reason)
+        return decision.decision === 'allow' ? later : askWithLater(askUser(exec, decision.reason), later)
       } finally {
         active.delete(completed.promise)
         completed.resolve()

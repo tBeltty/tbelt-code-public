@@ -68,7 +68,6 @@ Git runs through the `subprocess` capability with a scrubbed environment, `GIT_C
 
 - [Web deliverables](../../client/ui-deliverables/README.md) — the changed-files card that reads the served summary and opens its files.
 - [Subprocess capability](../../subprocess/README.md) — the seam git runs through.
-- historical Turn changed-files card decision — snapshot design, coverage rules, the deferred shadow repository, and rejected alternatives.
 
 <a id="model-experience"></a>
 ## Model Experience

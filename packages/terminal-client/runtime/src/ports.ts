@@ -151,6 +151,7 @@ export interface ApprovalRequestPort {
   readonly toolName: string
   readonly callId?: string | undefined
   readonly reason?: string | undefined
+  readonly sessionGrant?: string | undefined
   readonly signal?: AbortSignal | undefined
 }
 

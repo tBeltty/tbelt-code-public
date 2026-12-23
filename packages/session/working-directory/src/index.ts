@@ -286,6 +286,23 @@ export class WorkingDirectoryService extends Service {
     }))
   }
 
+  /**
+   * Identify a directory or a file by its canonical path: two spellings of one path are equal, and a symbolic link
+   * that was pointed elsewhere is not the directory it was.
+   * @param path - absolute path, or a path relative to `cwd`.
+   * @param signal - cancellation of the filesystem inspection.
+   * @param cwd - absolute directory that a relative path starts from; required for one.
+   * @returns the canonical absolute path, or undefined when the path cannot be resolved.
+   */
+  async canonical(path: string, signal: AbortSignal, cwd?: string): Promise<string | undefined> {
+    try {
+      return this.ctx.fs.processPath(await this.ctx.fs.resolve(path, { ...cwd === undefined ? {} : { cwd }, signal }))
+    } catch (_unresolvable: unknown) {
+      // A caller that compares directories treats an unknown one as different from every other.
+      return undefined
+    }
+  }
+
   private async directory(
     path: string,
     cwd: string,
@@ -350,15 +367,8 @@ export class WorkingDirectoryService extends Service {
    * @returns whether the request moves the Session; a recorded directory that cannot be resolved counts as another.
    */
   private async namesAnother(previous: string, directory: string, signal: AbortSignal): Promise<boolean> {
-    if (previous === directory) return false
-    let canonical: string
-    try {
-      canonical = this.ctx.fs.processPath(await this.ctx.fs.resolve(previous, { signal }))
-    } catch {
-      // The recorded directory names no directory the request could match; the access moves it.
-      return true
-    }
-    return canonical !== directory
+    // A recorded directory that names none the request could match is another one; the access moves it.
+    return previous !== directory && await this.canonical(previous, signal) !== directory
   }
 
   private serialize<T>(agent: Agent, signal: AbortSignal | undefined, action: (signal: AbortSignal) => Promise<T>): Promise<T> {

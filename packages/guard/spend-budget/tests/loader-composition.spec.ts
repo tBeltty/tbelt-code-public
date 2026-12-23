@@ -85,7 +85,8 @@ it('refuses a model step past the monthly limit with a visible turn failure and 
   })
 
   const fiber = [...booted.ctx.loader.entries()].find(entry => entry.options.id === 'spend-budget')?.fiber
-  await booted.ctx.spendBudget.setMonthlyLimit(100)
+  await expect(booted.ctx.spendBudget.changeLimit(agent.session.id, { scope: 'month', limitUsd: 100 }))
+    .resolves.toMatchObject({ monthly: { spentUsd: 18, limitUsd: 100 } })
   expect([...booted.ctx.loader.entries()].find(entry => entry.options.id === 'spend-budget')?.fiber).toBe(fiber)
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('monthlyLimitUsd: 100')
   await runTurn(agent)

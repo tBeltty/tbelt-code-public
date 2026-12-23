@@ -18,6 +18,7 @@ import { classifySearchRun, runRipgrep, toWorkdirRelative, trySaveFormattedResul
 import { globSearchMeta, searchViewFromMeta } from './presentation.ts'
 import { acceptedDirectCallValue } from './direct-call.ts'
 import { createExecHostSearch } from './exec-host.ts'
+import { createSearchScope } from './search-scope.ts'
 
 /**
  * Default cap on paths retained inline by one `glob` call (the `globMaxResults`
@@ -319,6 +320,7 @@ export function presentGlobResult(_args: { pattern: string; path?: string }, res
  */
 export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
   const searchExecHost = createExecHostSearch(ctx)
+  const searchScope = createSearchScope(ctx)
   const overCapDescription = caps.sampleOverCapGlobResults ? 'is sampled across top-level entries' : 'keeps the first paths'
   const tool = defineTool({
     name: 'glob',
@@ -367,6 +369,7 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
         return globSearchMeta({ items: page.items, truncated: page.truncated, seen: value.paths.length }, caps.maxMetaBytes)
       },
     },
+    approvalScope: searchScope,
     async execute(args, exec) {
       const input = parseGlobArgs(args)
       const argv = buildGlobCommand(input)

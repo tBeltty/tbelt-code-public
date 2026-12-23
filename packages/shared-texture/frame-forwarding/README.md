@@ -46,7 +46,7 @@ Config, read by the Host plugin only: `maxFrames` (frames per channel that the p
 
 The plugin reads the absolute addon path from Desktop Host, checks the build record for the platform, protocol version and handshake capabilities it requires, then loads the receiver on first use. For development builds run `pnpm --dir apps/desktop run build:native`.
 
-The native producer interface is internal. The design decision explains why SDK publication is deferred.
+The native producer interface is internal.
 
 **Protocol compatibility.** The wire protocol is at version 2, and a receiver refuses a producer of another version; within a version it changes only by adding handshake capabilities that both sides check, so a receiver refuses a producer without a capability it requires, and a producer refuses a receiver that does not acknowledge one the producer relies on.
 
@@ -78,7 +78,7 @@ The Host [forwarder](src/host/forwarder.ts) creates receivers under one shared b
 
 The Client half consumes the Client `sharedTexture` service (which the shared-texture Client plugin provides from Desktop's preload bridge) from its start to its disposal, also while no channel is open, routes each texture to its receive channel by the `rx` in its metadata and releases textures that carry none, sends viewports through the `viewport` Remote, and applies channel states in sequence order, with each snapshot replacing the states it knew; a channel absent from a new snapshot is reported `lost`, since the renderer cannot know why it closed. A closed channel's state stays until its consumer detaches, and only the 64 newest closed channels without a consumer keep theirs, so a late consumer still learns of the closure. Closing a receive channel detaches its frame and event callbacks before notifying close listeners, so a listener can reconnect the same `rx`. A [receive channel](src/client/rx.ts) holds only the frame being drawn and at most one newest stream frame behind it, so the Host's per-channel limit bounds the renderer without a queue of its own.
 
-Desktop's internal shared-texture service, the Mach ingress, and the hop that carries handles into Electron Main belong to the [Desktop application](../../../apps/desktop/README.md); this package holds their only claim, and the design record owns the ownership rationale.
+Desktop's internal shared-texture service, the Mach ingress, and the hop that carries handles into Electron Main belong to the [Desktop application](../../../apps/desktop/README.md); this package holds their only claim.
 
 -----
 

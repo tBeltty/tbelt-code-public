@@ -122,6 +122,36 @@ const daemonPid = (ctx: Context, confirm?: () => Promise<boolean>) => ctx.execHo
   { result: z.string() },
 )(ctx.execHosts.handle('box'), node, { signal: new AbortController().signal, ...confirm === undefined ? {} : { confirm } })
 
+it('identifies the user and the machine that the SSH configuration gives the alias', async () => {
+  const { ctx, statePath } = await boot()
+  const initial = JSON.parse(await readFile(statePath, 'utf8')) as Record<string, unknown>
+  const identity = async (state: Record<string, unknown>) => {
+    await writeFile(statePath, JSON.stringify({ ...initial, ...state }))
+    return ctx.execHosts.identity(ctx.execHosts.handle('box'), new AbortController().signal)
+  }
+  const first = await identity({})
+  expect(first).toMatch(/^[0-9a-f]{64}$/)
+  expect(await identity({})).toBe(first)
+  const others = [
+    await identity({ hostname: 'other.example' }), await identity({ port: '2222' }), await identity({ alias: 'pinned' }),
+    await identity({ settings: { user: 'root' } }), await identity({ settings: { proxyjump: 'gate' } }),
+    await identity({ settings: { proxycommand: 'nc gate 22' } }),
+  ]
+  expect(new Set([first, ...others]).size).toBe(7)
+  expect(await identity({ failConfig: true })).toBeUndefined()
+})
+
+it.skipIf(process.platform === 'win32')('identifies the machine that the open connection reached until it reconnects', async () => {
+  const { ctx, statePath } = await boot({ config: { hostKeys: [fingerprint] } })
+  const identity = () => ctx.execHosts.identity(ctx.execHosts.handle('box'), new AbortController().signal)
+  const first = await identity()
+  await daemonPid(ctx)
+  expect(await identity()).toBe(first)
+  const state = JSON.parse(await readFile(statePath, 'utf8')) as Record<string, unknown>
+  await writeFile(statePath, JSON.stringify({ ...state, hostname: 'other.example' }))
+  expect(await identity()).toBe(first)
+})
+
 it('rejects a POSIX daemonPath after detecting a native Windows target', async () => {
   const { ctx } = await boot({ state: { windows: true }, config: { hostKeys: [fingerprint] } })
   await expect(daemonPid(ctx)).rejects.toThrow('daemonPath must be an absolute path on box')

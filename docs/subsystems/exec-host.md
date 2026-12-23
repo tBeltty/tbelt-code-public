@@ -77,6 +77,16 @@ list(): readonly ExecHostInfo[]
 get(handle: ExecHostHandle): ExecHostInfo
 
 /**
+ * Identify the machine and the account that a handle names now: its registration, and the destination that the open
+ * connection reached or, without one, that the transport resolves at this moment.
+ * @param handle - provider-owned execution host identifier.
+ * @param signal - cancellation of the lookup.
+ * @returns text that only the same registration with the same destination shares, without the destination's settings;
+ * undefined when the handle is not registered or its destination cannot be resolved. It never rejects.
+ */
+async identity(handle: ExecHostHandle, signal: AbortSignal): Promise<string | undefined>
+
+/**
  * Copy one regular file without an execution run. The provider's native operation, if available, takes precedence
  * over the execution host's reusable copy connection. A failed or cancelled copy is never retried and its destination must not be used.
  * This is for trusted host callers; it does not apply a run's sandbox policy.

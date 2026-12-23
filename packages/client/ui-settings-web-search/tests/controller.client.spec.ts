@@ -25,7 +25,7 @@ const PROVIDERS = [
 type KeyCheck = { ok: true } | { ok: false; reason: 'auth' | 'quota' | 'error'; message: string }
 
 /** The page plugin's context, scripted down to the Remote namespaces the page reaches. */
-function bench(options: { configured?: string[]; check?: KeyCheck } = {}) {
+function bench(options: { configured?: string[]; check?: KeyCheck; value?: WebSearchSettings } = {}) {
   const stored = new Set(options.configured ?? [])
   const describe = vi.fn((refs: string[]) => Promise.resolve({
     ok: true as const,
@@ -41,7 +41,8 @@ function bench(options: { configured?: string[]; check?: KeyCheck } = {}) {
   acceptWrites(host)
   const ctx = { remote: { credentials: { describe, set }, web: { searchProviders, checkSearchKey } } } as never
   const controller = new WebSearchCardController(host.scope, ctx)
-  host.publish({ status: 'ready', writable: true, value: {}, base: {}, user: {} })
+  const value = options.value ?? {}
+  host.publish({ status: 'ready', writable: true, value, base: {}, user: value })
   const face = controller.inject()
   const state = () => face.hooks.webSearchCard.getSnapshot()
   return { host, controller, face, state, describe, set, checkSearchKey, searchProviders }
@@ -121,6 +122,51 @@ describe('WebSearchCardController', () => {
 
     await vi.waitFor(() => { expect(host.mutate).toHaveBeenCalled() })
     expect(checkSearchKey).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [['BRAVE_API_KEY']],
+    [['EXA_API_KEY', 'BRAVE_API_KEY']],
+  ])('replaces the pinned provider with free search and keeps the stored keys: %j', async (configured) => {
+    const { face, state, host, set, checkSearchKey } = bench({ configured, value: { searchProvider: 'brave' } })
+    await vi.waitFor(() => { expect(state().providers[1]?.configured).toBe(true) })
+    expect(state().free).toBe(false)
+
+    face.edit('searchProvider', 'free')
+    face.save()
+
+    await vi.waitFor(() => { expect(state()).toMatchObject({ dirty: false, free: true }) })
+    expect(host.mutate.mock.calls.map(call => call[0])).toEqual([[{ op: 'set', path: ['searchProvider'], value: 'free' }]])
+    expect(set).not.toHaveBeenCalled()
+    expect(checkSearchKey).not.toHaveBeenCalled()
+    expect(state().providers.filter(provider => provider.configured).map(provider => provider.credentialRef)).toEqual(configured)
+  })
+
+  it('returns from free search to a provider whose key is stored', async () => {
+    const { face, state, host, checkSearchKey } = bench({ configured: ['BRAVE_API_KEY'], value: { searchProvider: 'free' } })
+    await vi.waitFor(() => { expect(state().providers[1]?.configured).toBe(true) })
+    expect(state().free).toBe(true)
+
+    face.edit('searchProvider', 'brave')
+    face.save()
+
+    await vi.waitFor(() => { expect(state()).toMatchObject({ dirty: false, free: false }) })
+    expect(host.mutate.mock.calls[0]![0]).toEqual([{ op: 'set', path: ['searchProvider'], value: 'brave' }])
+    expect(checkSearchKey).not.toHaveBeenCalled()
+  })
+
+  it('shows free search in use when nothing was chosen and no key exists, writing nothing', async () => {
+    const { state, host } = bench()
+    expect(state().free).toBe(false)
+    await vi.waitFor(() => { expect(state().free).toBe(true) })
+    expect(state().dirty).toBe(false)
+    expect(host.mutate).not.toHaveBeenCalled()
+  })
+
+  it('shows no choice when nothing was chosen and a key exists', async () => {
+    const { state } = bench({ configured: ['BRAVE_API_KEY'] })
+    await vi.waitFor(() => { expect(state().providers[1]?.configured).toBe(true) })
+    expect(state()).toMatchObject({ free: false, provider: { text: '' } })
   })
 
   it('drops a key typed for one provider when another is chosen', async () => {

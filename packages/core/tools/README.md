@@ -126,6 +126,8 @@ The registry holds typed `ToolDefinition`s in scoped layers and projects them on
 - [`src/agent-tools.ts`](src/agent-tools.ts) — `AgentToolRegistry`, tools added per Agent.
 - [`src/native-registry.ts`](src/native-registry.ts) — `NativeToolRegistry`, whose entries are model-callable tools.
 - [`src/pipeline.ts`](src/pipeline.ts) — Shared `prepare`, `dispatch`, and `complete` stages, their result types, and the batch entry point.
+- [`src/pre-decision.ts`](src/pre-decision.ts) — `askWithLater`, which combines a `tools/pre-execute` question with a later decision.
+- [`src/session-grant.ts`](src/session-grant.ts) — `callSessionGrant` and the scopes it is built from.
 - [`src/batch.ts`](src/batch.ts) — Concurrency, ordered results and optional Session logging.
 - [`src/events.ts`](src/events.ts) — Shared execution policy events.
 - [`src/schema.ts`](src/schema.ts) — Typed tool definitions and model-facing schema projection.
@@ -197,7 +199,6 @@ Append-only; newly visible content follows the reusable request prefix and does 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
-
 
 These limits define when the registry needs special care. They are current package constraints, not a task backlog.
 

@@ -102,6 +102,7 @@
     "check:ci:bench": "tsx scripts/run-gates.ts ci-bench",
     "check:ci:bench-prebuilt": "tsx scripts/run-gates.ts ci-bench-prebuilt",
     "check:ci:snapshot": "tsx scripts/run-gates.ts ci-snapshot",
+    "check:ci:expected": "tsx scripts/run-gates.ts ci-expected",
     "check:ci:artifacts": "tsx scripts/run-gates.ts ci-artifacts",
     "check:ci:consumers": "tsx scripts/run-gates.ts ci-consumers",
     "check:ci:build": "tsx scripts/run-gates.ts ci-build",

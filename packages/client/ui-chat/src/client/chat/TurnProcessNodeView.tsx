@@ -17,20 +17,22 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
     : undefined
   if (turn?.status !== 'closed') return null
   const canCollapse = turnProcess.foldable && turnProcess.hasContent && !turnProcessAlwaysOpen(node)
-  const reason = turn.end?.data.reason.kind
+  const end = turn.end?.data.reason
+  const limited = end?.kind === 'error' && end.error.spendLimits !== undefined
+  // A spending limit that stopped the Turn before it did anything leaves only its own notice, which states the ending.
+  if (limited && node.data.controlAnchorSeq === turn.start?.seq) return null
+  const reason = end?.kind
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const elapsedMs = turn.start === undefined || turn.end === undefined ? undefined
     : Math.max(1000, turn.end.time - turn.start.time)
   const duration = elapsedMs === undefined || stopped || reason === 'error' ? undefined
     : formatRunDuration(elapsedMs, t)
-  // Other end reasons retain elapsed time; only stops and failure replace it.
-  const label = stopped ? t('message.stopped')
-    : reason === 'error' ? t('message.turnProcess.failed')
-      : duration === undefined ? t('message.turnProcess.worked')
-        : t('message.turnProcess.took')
-  const announcement = stopped ? t('message.stopped')
-    : reason === 'error' ? t('message.turnProcess.failed')
-      : t('message.turnProcess.worked')
+  // Only stops and failure replace the elapsed time; other end reasons keep it.
+  let ending: string | undefined
+  if (stopped) ending = t('message.stopped')
+  else if (reason === 'error') ending = limited ? t('message.spendLimit.stopped') : t('message.turnProcess.failed')
+  const announcement = ending ?? t('message.turnProcess.worked')
+  const label = ending ?? (duration === undefined ? t('message.turnProcess.worked') : t('message.turnProcess.took'))
   return (
     <>
       <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{announcement}</span>

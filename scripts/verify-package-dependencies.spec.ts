@@ -657,6 +657,29 @@ describe('face-aware source classification', () => {
     expect(() => { repairPackageDependencyManifest(subject) }).toThrow(`undeclared third-party dependency ${name}`)
   })
 
+  it('installs the imports of a static library that Node also loads', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-static-node-imports-'))
+    roots.push(root)
+    const subject = pkg('@f/static', 'packages/client/static/package.json', {
+      devDependencies: { engine: '^1.0.0', 'web-only': '^2.0.0' },
+    })
+    mkdirSync(join(root, subject.dir, 'src'), { recursive: true })
+    writeFileSync(join(root, subject.dir, 'src/index.ts'), "import 'engine'\nimport 'web-only'\n")
+    const read = (names: readonly string[]): Promise<PackageDependencyFacts> => readPackageDependencyFacts(
+      root, subject, 'client-only', new Set([CORDIS, subject.name]), policy({ nodeLoadedStaticImports: { '@f/static': names } }),
+    )
+
+    const found = await read(['engine'])
+    expect(collectPackageDependencyViolations({
+      facts: [found], packages: [], policyViolations: [], workspaceNames: found.workspaceNames,
+    })).toContain('packages/client/static/package.json: engine (packages/client/static/src/index.ts, '
+      + 'static library import that Node resolves) must be dependencies-only; found devDependencies')
+    repairPackageDependencyManifest(found)
+    expect(subject.manifest.dependencies).toEqual({ engine: '^1.0.0' })
+    expect(subject.manifest.devDependencies?.['web-only']).toBe('^2.0.0')
+    await expect(read(['gone'])).rejects.toThrow('nodeLoadedStaticImports must name an imported package: gone')
+  })
+
   it('does not treat static browser library entries as Host modules', async () => {
     const subject = await sourceFacts({
       'src/index.tsx': "import 'static-input'; export const view = <div />",

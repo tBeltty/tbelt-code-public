@@ -45,7 +45,7 @@ export type { PresetRow } from './presets.ts'
 export { CUSTOM_PROVIDER, providerItems } from './providers.ts'
 export type { ProviderListRow } from './providers.ts'
 export {
-  namespaceItems, SETTINGS_DOCUMENT, settingItems, shownValue, WEB_SEARCH_AUTOMATIC, webSearchItems,
+  namespaceItems, SETTINGS_DOCUMENT, settingItems, shownValue, WEB_SEARCH_AUTOMATIC, WEB_SEARCH_FREE, webSearchItems,
 } from './settings.ts'
 export type { SettingRow, WebSearchRow } from './settings.ts'
 export { createMultiPicker, createPicker, PICKER_DONE, PICKER_ROWS, reducePicker, renderPicker, visibleItems } from './picker.ts'

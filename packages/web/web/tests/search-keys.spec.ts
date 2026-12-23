@@ -183,6 +183,33 @@ describe('SearchApiKey', () => {
   })
 })
 
+describe('WebRuntime with a key from the environment', () => {
+  /** Mount the service with one free provider and one whose key the launch environment supplies. */
+  async function mountWithEnvironmentKey(config: { searchProvider?: string }) {
+    vi.stubEnv('TEST_SEARCH_KEY', 'from-environment')
+    const ctx = new Context()
+    await ctx.plugin(WebRuntime, config)
+    const key = new SearchApiKey(ctx, 'TEST_SEARCH_KEY', undefined)
+    await vi.waitFor(() => { expect(key.configured()).toBe(true) })
+    const answer = (content: string) => () => Promise.resolve({ content, sources: [], truncated: false })
+    ctx.web.registerSearchProvider({ id: 'exa-free', free: true, available: () => true, search: answer('free') })
+    ctx.web.registerSearchProvider({ id: 'brave', available: () => key.configured(), search: answer('brave') })
+    return ctx.web
+  }
+
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('keeps using that provider while nothing is chosen', async () => {
+    const web = await mountWithEnvironmentKey({})
+    await expect(web.search({ query: 'q' })).resolves.toMatchObject({ content: 'brave', providers: ['brave'] })
+  })
+
+  it('leaves that provider unused once free search is chosen', async () => {
+    const web = await mountWithEnvironmentKey({ searchProvider: 'free' })
+    await expect(web.search({ query: 'q' })).resolves.toMatchObject({ content: 'free', providers: ['exa-free'] })
+  })
+})
+
 describe('WebRuntime volatile searchProvider', () => {
   it('serves the pinned provider when several are usable', async () => {
     const ctx = new Context()

@@ -390,12 +390,12 @@ describe('exec-host search', () => {
     expect(text(result)).toContain('glob search failed: spawn')
   })
 
-  it('defines the exec-host search when the service loads, not per call, and again after it reloads', async (context) => {
+  it('defines its exec-host functions when the service loads, not per call, and again after it reloads', async (context) => {
     const ctx = await owned(undefined)
     const define = vi.spyOn(ExecHostRegistry.prototype, 'define')
     context.onTestFinished(() => { define.mockRestore() })
     const fiber = await ctx.plugin(DaemonExecHost)
-    expect(define).toHaveBeenCalledTimes(2)
+    expect(define).toHaveBeenCalledTimes(4)
     define.mockClear()
     expect((await callOnExecHost(ctx, 'glob', { pattern: '*.ts', path: 'src' })).isError).toBe(false)
     expect((await callOnExecHost(ctx, 'grep', { pattern: 'needle', path: 'src' })).isError).toBe(false)
@@ -403,7 +403,7 @@ describe('exec-host search', () => {
     await fiber.dispose()
     expect(code(await callOnExecHost(ctx, 'glob', { pattern: '*' }))).toBe('HOST_UNAVAILABLE')
     await ctx.plugin(DaemonExecHost)
-    expect(define).toHaveBeenCalledTimes(2)
+    expect(define).toHaveBeenCalledTimes(4)
     expect(sorted((await callOnExecHost(ctx, 'grep', { pattern: '^needle$', path: 'src' })).value)).toEqual([
       { path: path.join('src', 'a.ts'), lineNumber: 1, line: 'needle' }, { path: path.join('src', 'b.ts'), lineNumber: 1, line: 'needle' },
       { path: path.join('src', 'deep', 'c.ts'), lineNumber: 1, line: 'needle' },

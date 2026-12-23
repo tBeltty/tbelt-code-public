@@ -339,7 +339,7 @@ export function classifyByPosixGrammar(command: string): DestructiveClassificati
 /**
  * Classify the text of a PowerShell tool. The POSIX rules are the floor, for the whole text and for each command in it:
  * text that they refuse is refused, and the PowerShell policy can only add to that. The reason then holds both and
- * quotes the command, because a client remembers an approval by it.
+ * quotes the command.
  */
 function classifyPowerShellTool(command: string): DestructiveClassification {
   const shells = createClassifiers()

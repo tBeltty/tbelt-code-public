@@ -220,11 +220,11 @@ async function exercise(client: TestClient, mock: RemoteMock): Promise<void> {
   const outcomes: ApprovalOutcomePort[] = []
   const stop = remote.$on('approval/request', async function (request, next) {
     if (sessions.scopeOf(this) !== OLD) return await next()
-    expect(request).toMatchObject({ toolName: 'bash', reason: 'run the tests' })
+    expect(request).toMatchObject({ toolName: 'bash', reason: 'run the tests', sessionGrant: 'make in /srv' })
     outcomes.push('allowed-once')
     return 'allowed-once'
   })
-  mock.streams.push('$events', { type: 'waterfall', event: 'approval/request', eventId: 'event-1', agentId: OLD, request: { toolName: 'bash', callId: 'c1', reason: 'run the tests' } })
+  mock.streams.push('$events', { type: 'waterfall', event: 'approval/request', eventId: 'event-1', agentId: OLD, request: { toolName: 'bash', callId: 'c1', reason: 'run the tests', sessionGrant: 'make in /srv' } })
   await vi.waitFor(() => { expect(mock.remote['$events']!['result']).toHaveBeenCalledOnce() })
   expect(vi.mocked(mock.remote['$events']!['result']!).mock.calls[0]![0]).toMatchObject({ eventId: 'event-1', outcome: { kind: 'result', value: 'allowed-once' } })
   expect(outcomes).toEqual(['allowed-once'])

@@ -62,6 +62,12 @@ export interface WebSearchResult {
   readonly truncated: boolean
 }
 
+/** A search result as `ctx.web.search()` returns it: the provider's result plus which provider answered. */
+export interface WebSearchAnswer extends WebSearchResult {
+  /** Ids of the search providers that answered; a consumer that merges searches lists each id once. */
+  readonly providers: readonly string[]
+}
+
 /**
  * One citeable source. A source always has a URL; `title`, `snippet`, `summary`,
  * and `publishedAt` are optional because not every provider returns them — forcing

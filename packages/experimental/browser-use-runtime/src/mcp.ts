@@ -187,7 +187,10 @@ export function mountSessionMcp(ctx: Context, options: SessionMcpOptions): void 
             ...options.toolCallTimeoutMs === undefined ? {} : { toolCallTimeoutMs: options.toolCallTimeoutMs },
             failOnStartupError: true,
             reconnect: { enabled: false },
-          })).ready
+          }), {
+            // The server marks the tools that only read. Any other acts on the page that is open at that moment.
+            approvedPerCall: tool => tool.annotations?.readOnlyHint !== true,
+          }).ready
           signal.throwIfAborted()
           return {
             value: { scope, client },

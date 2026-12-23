@@ -2,6 +2,7 @@
 import { PassThrough } from 'node:stream'
 import type { Context } from '@deepseek-ai/cordis'
 import { serveConnection } from '@deepseek-ai/dsh-exec-host/src/daemon.ts'
+import type { ToolHostTarget } from '@deepseek-ai/dsh-tools'
 
 /**
  * Register an execution host served in this process.
@@ -19,4 +20,15 @@ export function registerInProcessExecHost(ctx: Context, handle: string, displayN
       return { input: toHost, output: toDaemon, security: { kind: 'authenticated-transport' }, ended, close: () => { toDaemon.end() } }
     },
   })
+}
+
+/**
+ * Read where a call runs, to compare it with a literal.
+ * @param target - `exec.host` of the call.
+ * @returns the host and directory, without the function that identifies the machine; undefined for the local machine.
+ */
+export function placeOf(target: ToolHostTarget | undefined): ToolHostTarget | undefined {
+  if (target === undefined) return undefined
+  const { id, cwd } = target
+  return { id, ...cwd === undefined ? {} : { cwd } }
 }

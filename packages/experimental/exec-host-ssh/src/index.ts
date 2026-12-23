@@ -242,15 +242,18 @@ export function apply(ctx: Context, config: Config): void {
   const knownHostsFile = resolved.knownHostsFile ?? dshPath('state', 'exec-host-ssh', 'known_hosts')
   const cwd = dirname(knownHostsFile)
   const run = commandRunner(ctx.subprocess, cwd, resolved.killGraceMs, resolved.maxOutputBytes)
+  const currentDestination = async (signal: AbortSignal): Promise<SshDestination> => {
+    await mkdir(cwd, { recursive: true, mode: 0o700 })
+    return resolveDestination(run, ssh, resolved.host, signal)
+  }
   const prepareConnection = async (
     context: Pick<ExecHostOpenContext, 'signal' | 'confirm'>, progress = SILENT_PROGRESS,
-  ): Promise<readonly string[]> => {
-    await mkdir(cwd, { recursive: true, mode: 0o700 })
-    const destination = await resolveDestination(run, ssh, resolved.host, context.signal)
+  ): Promise<{ readonly options: readonly string[]; readonly identity: string }> => {
+    const destination = await currentDestination(context.signal)
     progress.log('info', `SSH destination ${resolved.host} -> ${destination.hostname}:${destination.port}`)
     await trust(run, resolved, knownHostsFile, destination, context)
     progress.log('info', 'SSH host key is trusted')
-    return sshConnectionOptions([knownHostsFile, ...destination.userKnownHostsFiles])
+    return { options: sshConnectionOptions([knownHostsFile, ...destination.userKnownHostsFiles]), identity: destination.identity }
   }
   // A daemon this provider cannot reconcile is reported once: later opens fail with that report instead of repeating
   // the SSH round trips, and only a provider reload clears it, including after the file is replaced.
@@ -263,7 +266,7 @@ export function apply(ctx: Context, config: Config): void {
       if (refused !== undefined) throw refused
       const { progress } = context
       progress.stage('connect')
-      const connection = await prepareConnection(context, progress)
+      const { options: connection, identity } = await prepareConnection(context, progress)
       const remoteRun: RuntimeCommandRunner = (command, input, signal) => run(ssh, [
         '-T', ...connection, '--', resolved.host, command,
       ], { signal, ...input === undefined ? {} : { input } })
@@ -296,8 +299,10 @@ export function apply(ctx: Context, config: Config): void {
         ctx.logger.warn('exec-host-ssh: %s, so glob and grep fail in execution host "%s" until this provider reloads', ripgrep.failure, info.handle)
       }
       const remote = { ...resolved, node, shell, daemonPath, digest, ripgrep: ripgrep !== undefined && 'path' in ripgrep ? ripgrep.path : undefined } satisfies RemoteDaemon
-      return connect(ctx, remote, cwd, connection, context.signal)
+      return { ...await connect(ctx, remote, cwd, connection, context.signal), destination: identity }
     },
+    // The SSH configuration can give the alias another machine or user while this provider stays registered.
+    destination: async signal => (await currentDestination(signal)).identity,
     async copy(request, options) {
       const { signal, maxBytesPerSecond, compression, onProgress } = options
       signal.throwIfAborted()
@@ -314,7 +319,7 @@ export function apply(ctx: Context, config: Config): void {
         if (error instanceof SubprocessExecutableNotFoundError) return 'unsupported'
         throw error
       }
-      const connection = await prepareConnection(options)
+      const { options: connection } = await prepareConnection(options)
       const sshExecutable = await ctx.subprocess.resolveExecutable(parsed.ssh[0], undefined, signal)
       const args = ['-s', '-S', sshExecutable, ...configArgs, ...connection, '-o', 'ControlPath=none',
         '-o', compression === true ? 'Compression=yes' : 'Compression=no']

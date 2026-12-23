@@ -21,6 +21,8 @@ export interface SshDestination {
   readonly userKnownHostsFiles: readonly string[]
   /** Global known-hosts files. */
   readonly globalKnownHostsFiles: readonly string[]
+  /** The settings that select the account, the machine and the way to it, as one text. */
+  readonly identity: string
 }
 
 /** Captured result of one helper command. */
@@ -132,6 +134,7 @@ export async function resolveDestination(run: CommandRunner, ssh: ToolArgv, host
     knownHostsName: alias ?? (port === '22' ? hostname : `[${hostname}]:${port}`),
     userKnownHostsFiles: splitFiles(settings.get('userknownhostsfile')),
     globalKnownHostsFiles: splitFiles(settings.get('globalknownhostsfile')),
+    identity: JSON.stringify([hostname, port, ...['user', 'hostkeyalias', 'proxyjump', 'proxycommand'].map(name => settings.get(name) ?? null)]),
   }
 }
 

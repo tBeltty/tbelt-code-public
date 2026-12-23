@@ -170,6 +170,33 @@ describe('spend ledger', () => {
     await child.dispose()
   })
 
+  it('changes a Session limit for a client, answers with the stored figures, and announces it', async () => {
+    const { ctx } = await harness({ root: await newRoot() })
+    const agent = await ctx.agentLoop.create(SessionId('client-change'), { provider: 'mock', model: 'm' })
+    await runTurn(agent)
+    const limits: (number | undefined)[] = []
+    ctx.on('spend-budget/session-limits-changed', () => { limits.push(ctx.spendBudget.summary(agent.session.id).session.limitUsd) })
+    await expect(ctx.spendBudget.changeLimit(agent.session.id, { scope: 'session', limitUsd: 40 })).resolves.toMatchObject({
+      session: { spentUsd: REQUEST_USD, limitUsd: 40 },
+    })
+    const removed = await ctx.spendBudget.changeLimit(agent.session.id, { scope: 'session' })
+    expect(removed.session).toEqual({ spentUsd: REQUEST_USD, unpricedCalls: 0 })
+    expect(limits).toEqual([40, undefined])
+    await expect(ctx.spendBudget.changeLimit(agent.session.id, { scope: 'session', limitUsd: -1 })).rejects.toThrow(RangeError)
+    await expect(ctx.spendBudget.changeLimit(agent.session.id, { scope: 'month', limitUsd: 5 })).rejects.toThrow(/not editable here/)
+    expect(limits).toHaveLength(2)
+  })
+
+  it('keeps a stored limit when a listener of the change fails', async () => {
+    const { ctx } = await harness({ root: await newRoot() })
+    const warnings: unknown[] = []
+    ctx.logger.exporter({ levels: { default: LoggerLevel.WARN }, export: (message) => { if (message.type === 'warn') warnings.push(message.args[0]) } })
+    ctx.on('spend-budget/session-limits-changed', () => { throw new Error('observer failed') })
+    await ctx.spendBudget.setSessionLimit(SessionId('observed'), 3)
+    expect(ctx.spendBudget.summary(SessionId('observed')).session.limitUsd).toBe(3)
+    expect(warnings.join()).toContain('session-limits-changed listener failed')
+  })
+
   it('starts a new month at the UTC month boundary', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.UTC(2026, 0, 31, 23, 0, 0))
@@ -262,7 +289,7 @@ describe('spend ledger', () => {
     expect(warnings).toContainEqual(expect.stringContaining('could not record spend'))
     expect(lastTurnEnd(agent)?.data).toMatchObject({ reason: { kind: 'completed' } })
     await rm(root)
-    await mkdir(root)
+    await mkdir(root, { recursive: true })
   })
 
   it('stops at a Session that names itself as its parent', async () => {

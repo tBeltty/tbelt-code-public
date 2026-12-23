@@ -110,6 +110,22 @@ async function execHostBash(request: ExecHostBashRequest, host: ExecHostContext)
   }
 }
 
+/** The directory a command would run in, as {@link ExecHostBashRequest} names it. */
+type ExecHostDirectoryRequest = Pick<ExecHostBashRequest, 'cwd' | 'workdir'>
+
+/**
+ * Exec-host side of {@link ExecHostBashRunners.directory}; sent as source text, so it references only its parameters.
+ * Returns the real path of the directory a command would run in, or null when it cannot be resolved.
+ */
+async function execHostDirectory(request: ExecHostDirectoryRequest, host: ExecHostContext): Promise<string | null> {
+  try {
+    return await host.fs.realpath(host.path.resolve(request.cwd ?? host.cwd, request.workdir ?? '.'))
+  } catch (_missing) {
+    // The command reports the unusable directory when it runs.
+    return null
+  }
+}
+
 /**
  * The sandbox facts of a call that ran on an execution host: the same facts a local run reports, marked with
  * where the target machine enforced them.
@@ -201,6 +217,15 @@ export interface ExecHostBashRunners {
    */
   escalationHost(target: ToolHostTarget, signal: AbortSignal): Promise<EscalationHost>
   /**
+   * Resolve the directory a command would run in, without running it.
+   * @param target - the exec host the call targets.
+   * @param workdir - the call's `workdir`, resolved against the target's directory when relative.
+   * @param signal - the call's cancellation.
+   * @returns its real path there, or undefined when it cannot be resolved. Throws `HostUnavailableError` without a
+   *   registry, and the exec host's own failures.
+   */
+  directory(target: ToolHostTarget, workdir: string | undefined, signal: AbortSignal): Promise<string | undefined>
+  /**
    * Prepare one command as a background job. The job runs on `target`, whatever later calls target, and in the
    * registry present when the job registers; the failures the foreground runner throws settle the job `failed` with
    * the same message.
@@ -250,6 +275,7 @@ function sandboxFacts(
 interface Defined {
   readonly execHosts: ExecHostRegistry
   readonly run: ExecHostRunner<ExecHostBashRequest, ExecHostBashOutcome>
+  readonly directory: ExecHostRunner<ExecHostDirectoryRequest, string | null>
 }
 
 /**
@@ -376,7 +402,11 @@ export function withEscalationHint(error: unknown, escalationModes: readonly San
 export function execHostBashRunners(ctx: Context, escalationModes: readonly SandboxMode[]): ExecHostBashRunners {
   let defined: Defined | undefined
   ctx.inject(['execHosts'], (scoped) => {
-    defined = { execHosts: scoped.execHosts, run: scoped.execHosts.define(execHostBash, { result: outcomeSchema }) }
+    defined = {
+      execHosts: scoped.execHosts,
+      run: scoped.execHosts.define(execHostBash, { result: outcomeSchema }),
+      directory: scoped.execHosts.define(execHostDirectory, { result: z.string().nullable() }),
+    }
     // One registry provides `execHosts` at a time, so its unload clears its own definition.
     scoped.effect(() => () => { defined = undefined })
   })
@@ -391,6 +421,11 @@ export function execHostBashRunners(ctx: Context, escalationModes: readonly Sand
       const handle = execHosts.handle(target.id)
       const directory = target.cwd ?? (await execHosts.capabilities(handle, { signal })).cwd
       return { name: execHosts.get(handle).displayName, directory }
+    },
+
+    async directory(target, workdir, signal) {
+      const { execHosts, directory } = registered(target)
+      return await directory(execHosts.handle(target.id), { cwd: target.cwd, workdir }, { signal }) ?? undefined
     },
 
     async run(target, signal, call) {

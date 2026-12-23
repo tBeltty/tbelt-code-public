@@ -1823,6 +1823,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'its handle and display name; throws when the execution host is unavailable.',
       },
       {
+        signature: 'async identity(handle: ExecHostHandle, signal: AbortSignal): Promise<string | undefined>',
+        description: 'Identify the machine and the account that a handle names now: its registration, and the destination that the open connection reached or, without one, that the transport resolves at this moment.',
+        parameters: [{ name: 'handle', description: 'provider-owned execution host identifier.' }, { name: 'signal', description: 'cancellation of the lookup.' }],
+        returns: 'text that only the same registration with the same destination shares, without the destination\'s settings; undefined when the handle is not registered or its destination cannot be resolved. It never rejects.',
+      },
+      {
         signature: 'async copy(handle: ExecHostHandle, request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<ExecHostCopyResult>',
         description: 'Copy one regular file without an execution run. The provider\'s native operation, if available, takes precedence over the execution host\'s reusable copy connection. A failed or cancelled copy is never retried and its destination must not be used. This is for trusted host callers; it does not apply a run\'s sandbox policy.',
         parameters: [{ name: 'handle', description: 'provider-owned execution host identifier.' }, { name: 'request', description: 'absolute paths; the destination must be absent in a caller-owned directory.' }, { name: 'options', description: 'cancellation, optional transport trust confirmation, bandwidth limit, compression and progress.' }],
@@ -3302,9 +3308,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['when the server name, a field, a template token, the reconnect policy, or OAuth beside an Authorization header is invalid.'],
       },
       {
-        signature: 'mount(config: Config): McpServerInstance',
+        signature: 'mount(config: Config, options?: McpServerOptions): McpServerInstance',
         description: 'Mount one server instance below the host. The instance registers its tools and holds its `serverName` until disposed.',
-        parameters: [{ name: 'config', description: 'resolved server configuration, usually from {@link McpClientHost.validate}.' }],
+        parameters: [{ name: 'config', description: 'resolved server configuration, usually from {@link McpClientHost.validate}.' }, { name: 'options', description: 'what the caller knows about the server\'s tools; a server that the user configured gets none.' }],
         returns: 'the instance\'s activation and disposal.',
       },
       {
@@ -5231,8 +5237,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the month and its figures.',
       },
       {
+        signature: '@Remote(\'changeLimit\') async changeLimit(session: SessionId, change: SpendLimitChange): Promise<SpendSummaryReading>',
+        description: 'Change one limit for a client and read the result back.',
+        parameters: [{ name: 'session', description: 'the Session in view; a `session` change applies to its budget Session.' }, { name: 'change', description: 'the limit to change and its new value.' }],
+        returns: 'the figures after the change is stored and pending accounting has settled.',
+        throws: ['RangeError when the new limit is not a finite number at or above 0.', 'HarnessError `SPEND_LIMIT_NOT_EDITABLE` when the monthly limit cannot be changed here.'],
+      },
+      {
         signature: 'async setSessionLimit(session: SessionId, limitUsd: number | undefined): Promise<void>',
-        description: 'Set or clear the spend limit of a Session\'s budget Session.',
+        description: 'Set or clear the spend limit of a Session\'s budget Session, then emit `spend-budget/session-limits-changed`.',
         parameters: [{ name: 'session', description: 'any Session; a subagent Session sets its top Session\'s limit.' }, { name: 'limitUsd', description: 'limit in US dollars, or `undefined` to remove the limit.' }],
         returns: 'after the limit is durably stored.',
         throws: ['RangeError when `limitUsd` is not a finite number at or above 0.'],
@@ -6059,7 +6072,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'web',
     summary: 'The web access service.',
-    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and the provider assigned to the route of the model request the search serves is usable → that provider: `deepseek-official` (Messages search) on the `deepseek-official` and `deepseek-account` routes, `deepseek-search-api` on every other route and outside a model request.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.\n\nSearch providers flagged `free` (no credential) take part only when no other search provider is usable: the usable free providers then form a chain tried in registration order, and a provider\'s failure moves to the next one.',
+    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- The configured search value `free` → the usable providers flagged `free`, tried in registration order; none usable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and the provider assigned to the route of the model request the search serves is usable → that provider: `deepseek-official` (Messages search) on the `deepseek-official` and `deepseek-account` routes, `deepseek-search-api` on every other route and outside a model request.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.\n\nSearch providers flagged `free` (no credential) take part only when no other search provider is usable: the usable free providers then form a chain tried in registration order, and a provider\'s failure moves to the next one.',
     methods: [
       {
         signature: 'registerSearchProvider(provider: WebSearchProvider): () => void',
@@ -6080,10 +6093,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'detached `{ id, title, description }` entries per capability, in registration order.',
       },
       {
-        signature: 'async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>',
+        signature: 'async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchAnswer>',
         description: 'Run one search through the selected provider. Resolves the provider at call time with the selection rules above; throws WebError when the capability cannot run. The seam enforces `request.maxResults` on the result: if the provider over-returns, `sources[]` is truncated and `truncated` set.',
         parameters: [{ name: 'request', description: 'the query, the optional result limit, and the route of the model request the search serves.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
-        returns: 'the provider\'s results, capped to `request.maxResults`.',
+        returns: 'the provider\'s results, capped to `request.maxResults`, and the id of the provider that answered.',
       },
       {
         signature: 'async searchReady(llmProvider?: string): Promise<boolean>',
@@ -6252,6 +6265,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Select the machine that one Session\'s following tool calls run on, and keep its directory. The call is ordered with set and ensure of the same Session, reads no file, and queues no notice. It fulfills once the selection is committed in a `workspace-root/change` that carries the Session\'s directory as recorded; a selection equal to the recorded one records nothing. The call must not be made from a `working-directory/access` listener of the same Session, where it would wait for the access it runs in.',
         parameters: [{ name: 'agent', description: 'live or unpublished Agent owning the Session.' }, { name: 'host', description: 'execution host the Session\'s following tool calls target, or `null` for the local host. It is recorded as given: the service checks neither that the host is registered nor that the Session may use it, so the caller decides both.' }, { name: 'signal', description: 'cancellation before the durable change.' }],
         throws: ['the rejection of a `working-directory/access` listener; the reason of `signal` when it aborts before the change; {@link WorkingDirectoryError} `WORKING_DIRECTORY_UNAVAILABLE` when the service is disposed; or the inactive-context error of an Agent that was disposed.'],
+      },
+      {
+        signature: 'async canonical(path: string, signal: AbortSignal, cwd?: string): Promise<string | undefined>',
+        description: 'Identify a directory or a file by its canonical path: two spellings of one path are equal, and a symbolic link that was pointed elsewhere is not the directory it was.',
+        parameters: [{ name: 'path', description: 'absolute path, or a path relative to `cwd`.' }, { name: 'signal', description: 'cancellation of the filesystem inspection.' }, { name: 'cwd', description: 'absolute directory that a relative path starts from; required for one.' }],
+        returns: 'the canonical absolute path, or undefined when the path cannot be resolved.',
       },
     ],
   },
@@ -7108,6 +7127,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'spend-budget/session-limits-changed',
+    mode: 'emit',
+    signature: '\'spend-budget/session-limits-changed\'(): void',
+    summary: 'A Session spend limit was stored or removed.',
+    description: 'A Session spend limit was stored or removed. Payload-free; consumers re-read `ctx.spendBudget.summary()` (Remote `spendBudget/summary`). Fires after the durable write. A monthly limit change is announced by `settings/document-updated` instead, because Settings owns that value. Observer failures are contained and cannot veto the change.',
+    parameters: [],
+  },
+  {
     name: 'subagent/end',
     mode: 'emit',
     signature: '\'subagent/end\'(this: Scoped<SubagentRuntime>, info: SubagentRunEndInfo): void',
@@ -7585,7 +7612,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ApprovalRequestEvent',
-    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly signal?: AbortSignal;\n}',
+    declaration: 'export interface ApprovalRequestEvent {\n    readonly agent: Agent;\n    readonly toolName: string;\n    readonly callId?: ToolCallId;\n    readonly reason?: string;\n    readonly displayReason?: {\n        readonly en: string;\n        readonly [locale: string]: string;\n    };\n    readonly sessionGrant?: string;\n    readonly signal?: AbortSignal;\n}',
   },
   {
     name: 'ArchiveSessionOptions',
@@ -8821,7 +8848,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecHostChannel',
-    declaration: 'export interface ExecHostChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly security: ExecHostChannelSecurity;\n    readonly ended: Promise<Error>;\n    close(): void;\n}',
+    declaration: 'export interface ExecHostChannel {\n    readonly input: Readable;\n    readonly output: Writable;\n    readonly security: ExecHostChannelSecurity;\n    readonly destination?: string;\n    readonly ended: Promise<Error>;\n    close(): void;\n}',
   },
   {
     name: 'ExecHostChannelSecurity',
@@ -8953,7 +8980,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ExecHostTransport',
-    declaration: 'export interface ExecHostTransport {\n    open(context: ExecHostOpenContext): Promise<ExecHostChannel>;\n    copy?(request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<\'copied\' | \'unsupported\'>;\n}',
+    declaration: 'export interface ExecHostTransport {\n    open(context: ExecHostOpenContext): Promise<ExecHostChannel>;\n    destination?(signal: AbortSignal): Promise<string>;\n    copy?(request: ExecHostCopyRequest, options: ExecHostCopyOptions): Promise<\'copied\' | \'unsupported\'>;\n}',
   },
   {
     name: 'ExecHostValue',
@@ -9001,7 +9028,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FileSystem',
-    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    abstract writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy): Promise< /* …truncated — full shape in source */',
+    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    get connection(): string | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    abstract writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandbox /* …truncated — full shape in source */',
   },
   {
     name: 'FileUploadReceiptId',
@@ -10181,7 +10208,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'McpResourceProvider',
-    declaration: 'export interface McpResourceProvider {\n    request(request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue>;\n}',
+    declaration: 'export interface McpResourceProvider {\n    request(request: McpResourceRequest, exec: ToolExecution): Promise<JsonValue>;\n    server(): string | undefined;\n}',
   },
   {
     name: 'McpResourceRequest',
@@ -10190,6 +10217,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'McpServerInstance',
     declaration: 'export interface McpServerInstance {\n    readonly ready: Promise<McpConnectionStatusHandle>;\n    dispose(): Promise<McpCloseResult | undefined>;\n}',
+  },
+  {
+    name: 'McpServerOptions',
+    declaration: 'export interface McpServerOptions {\n    approvedPerCall?(tool: Readonly<Tool>): boolean;\n}',
   },
   {
     name: 'McpServerRegistration',
@@ -12592,6 +12623,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type SpeechUnavailableReason = \'sign-in-required\';',
   },
   {
+    name: 'SpendLimitChange',
+    declaration: 'export interface SpendLimitChange {\n    readonly scope: \'session\' | \'month\';\n    readonly limitUsd?: number;\n}',
+  },
+  {
     name: 'SpendMonth',
     declaration: 'export type SpendMonth = `${number}-${number}`;',
   },
@@ -13141,7 +13176,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolDefinition',
-    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly guidance?: ToolGuidance;\n    readonly host?: ToolHostMode;\n    readonly origin?: ToolDefinition;\n    resolveHost?(args: unknown, exec: Readonly<ToolExecutionInput>): ToolHostTarget | undefined;\n    isConcurrencySafe?(args: unknown): boolean;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
+    declaration: 'export interface ToolDefinition extends ToolSchema {\n    readonly output: ToolOutputDefinition;\n    execute(args: unknown, exec: ToolRunContext): Promise<unknown>;\n    projectContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined;\n    timeoutMs?: number;\n    readonly guidance?: ToolGuidance;\n    readonly host?: ToolHostMode;\n    readonly origin?: ToolDefinition;\n    resolveHost?(args: unknown, exec: Readonly<ToolExecutionInput>): ToolHostTarget | undefined;\n    isConcurrencySafe?(args: unknown): boolean;\n    approvalScope?(args: unknown, exec: Readonly<ToolExecution>): Promise<string | undefined>;\n    presentCall?(args: unknown): ToolCallView | undefined;\n    presentResult?(args: unknown, result: ToolResult): ToolResultView | undefined;\n}',
   },
   {
     name: 'ToolDispatchExecution',
@@ -13205,7 +13240,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolHostTarget',
-    declaration: 'export interface ToolHostTarget {\n    readonly id: ToolHostId;\n    readonly cwd?: string;\n}',
+    declaration: 'export interface ToolHostTarget {\n    readonly id: ToolHostId;\n    readonly cwd?: string;\n    identify?(signal: AbortSignal): Promise<string | undefined>;\n}',
   },
   {
     name: 'ToolInfo',
@@ -13646,6 +13681,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WebRouteKind',
     declaration: 'export type WebRouteKind = \'exact\' | \'prefix\';',
+  },
+  {
+    name: 'WebSearchAnswer',
+    declaration: 'export interface WebSearchAnswer extends WebSearchResult {\n    readonly providers: readonly string[];\n}',
   },
   {
     name: 'WebSearchKeyCheck',

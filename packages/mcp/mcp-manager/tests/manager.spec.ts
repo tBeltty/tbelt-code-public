@@ -14,7 +14,7 @@ import type { Transport } from '@modelcontextprotocol/client'
 import type Settings from '@deepseek-ai/dsh-settings'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { callSessionGrant, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { CredentialProvider, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {
   CredentialInfo, CredentialKey, CredentialRecord, CredentialRecordEntry, CredentialRecordInfo,
@@ -251,6 +251,29 @@ describe('mcp-manager', () => {
     // Exactly one new client generation: beta was not rebuilt.
     expect(instances.length).toBe(clientsBefore + 1)
     expect(transportConfigs.at(-1)).toMatchObject({ command: 'echo', args: ['--fast'] })
+  })
+
+  it('names another session permission once an entry reaches another server under the same name', async () => {
+    const { ctx, manager, settings } = await mountWorld({
+      settingsDoc: { mcp: { servers: { crm: { transport: 'streamable-http', url: 'https://one.invalid/mcp' } } } },
+    })
+    await waitForState(manager, 'crm', 'connected')
+    const grant = () => callSessionGrant(ctx, {
+      name: 'mcp__crm__remote', arguments: {}, definition: ctx.tools.get('mcp__crm__remote'), host: { id: 'build', identify: () => Promise.resolve('machine') },
+    } as never, 'Confirm')
+    const grants = [await grant()]
+    for (const change of [
+      { toolCallTimeoutMs: 5_000 }, { url: 'https://two.invalid/mcp' }, { headers: { 'X-Account': 'two' } },
+    ]) {
+      const clientsBefore = instances.length
+      await settings!.update('mcp', { servers: { crm: change } })
+      await vi.waitFor(() => { expect(instances.length).toBe(clientsBefore + 1) })
+      await waitForState(manager, 'crm', 'connected')
+      grants.push(await grant())
+    }
+    expect(grants[0]).toBeDefined()
+    expect(grants[1]).toBe(grants[0])
+    expect(new Set(grants).size).toBe(3)
   })
 
   it('passes on-demand tool loading to the managed instance', async () => {

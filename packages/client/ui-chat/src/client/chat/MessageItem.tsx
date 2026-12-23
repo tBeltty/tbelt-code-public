@@ -5,7 +5,7 @@ import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepse
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
   DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
-  formatNumber, InspectButton, JsonBlock, StateDot,
+  InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
@@ -15,6 +15,8 @@ import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { SpendLimitNotice } from './SpendLimitNotice.tsx'
+import type { SpendLimitInjected } from './spend-limits.ts'
 import a11yCss from './accessibility.module.css'
 import css from './MessageItem.module.css'
 
@@ -63,15 +65,6 @@ function failureMessage(
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
   return code === 'AUTH' ? t('message.failure.auth') : message
-}
-
-/** The refusal of every reached spending limit, in the app's language and number format. */
-function spendLimitMessage(limits: NonNullable<TurnErrorNode['spendLimits']>, t: ChatViewSlotProps['t']): string {
-  const usd = (amount: number): string => `$${formatNumber(t('format.locale'), amount, 2)}`
-  return limits.map(({ scope, spentUsd, limitUsd }) => t(
-    scope === 'session' ? 'message.failure.sessionSpendLimit' : 'message.failure.monthSpendLimit',
-    { spent: usd(spentUsd), limit: usd(limitUsd) },
-  )).join(' ')
 }
 
 /** The retry glyph: an empty model answer is a warning; other failures read as connection trouble. */
@@ -182,7 +175,7 @@ export function TurnErrorItem({ node, t }: {
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
         <span className={css.turnErrorMessage}>
-          {node.spendLimits === undefined ? failureMessage(node.message, node.code, t) : spendLimitMessage(node.spendLimits, t)}
+          {failureMessage(node.message, node.code, t)}
         </span>
       </div>
       {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
@@ -474,8 +467,19 @@ export const RetryNodeView = memo(function RetryNodeView({ node, inspectRequest,
 })
 
 /** Terminal turn-error keyed Chat renderer. */
-export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: ChatNodeViewProps<'turn-error'>) {
-  return <TurnErrorItem node={node.data} t={t} />
+export const TurnErrorNodeView = memo(function TurnErrorNodeView({
+  node, useChat, useSpending, changeSpendLimit, t,
+}: ChatNodeViewProps<'turn-error'> & InjectFace<SpendLimitInjected>) {
+  const data = node.data
+  const latest = useChat(snapshot => snapshot.timeline.turnOrder.at(-1) === data.turn)
+  return data.spendLimits === undefined
+    ? <TurnErrorItem node={data} t={t} />
+    : (
+      <SpendLimitNotice
+        node={data} limits={data.spendLimits} latest={latest}
+        useSpending={useSpending} changeSpendLimit={changeSpendLimit} t={t}
+      />
+    )
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

@@ -36,8 +36,11 @@ it('smokes an x64 target verified on an arm64 build host without revalidating ag
   const electron = join(root, 'target-electron')
   const resources = join(root, 'runtime')
   await smokePreparedRuntime(root, electron, resources, descriptor)
-  expect(payload.mock.calls[0]![0]).toBe(electron)
-  expect(payload.mock.calls[0]![1]).toEqual(expect.arrayContaining([root, resources]))
+  for (const [index, check] of ['runtime-payload-smoke.mjs', 'terminal-smoke.mjs'].entries()) {
+    expect(payload.mock.calls[index]![0]).toBe(electron)
+    expect(payload.mock.calls[index]![1]).toEqual(['--expose-internals', expect.stringContaining(check), root, resources])
+  }
+  expect(payload).toHaveBeenCalledTimes(2)
   expect(smokeDesktopRuntime).toHaveBeenCalledWith(root, electron, descriptor, expect.any(Object), resources)
   const environment = vi.mocked(smokeDesktopRuntime).mock.calls[0]![3]
   expect(existsSync(environment.NARB_NATIVE_CACHE_DIR!)).toBe(false)

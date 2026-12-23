@@ -307,4 +307,5 @@ export class WeakMapWithValues<Key extends object, Value> {
 }
 
 export { readBrowserModel, readBrowserUserAgent } from './browser-user-agent.ts'
+export { endSentence, localMoment, nextUtcMonth, type LocalMoment } from './local-moment.ts'
 export { PartialArguments, type LengthReadOptions } from './partial-json.ts'

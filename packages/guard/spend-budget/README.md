@@ -80,14 +80,15 @@ The message the person sent goes back to the text box it came from, with its att
 
 ### Remote API
 
-The service is also the `spendBudget` Typert Remote namespace, which the Web and Desktop client mount through [`dsh-api-remotes`](../../api/remotes/README.md). Both reads wait for pending accounting first, so a read issued after a turn ends includes that turn.
+The service is also the `spendBudget` Typert Remote namespace, which the Web and Desktop client mount through [`dsh-api-remotes`](../../api/remotes/README.md). Every method waits for pending accounting before it reads, so a read issued after a turn ends includes that turn.
 
 | Remote method | Returns |
 |---|---|
 | `summary(session)` | `SpendSummaryReading`: `SpendSummary` for the session's budget session and the current UTC month, with the month as `YYYY-MM` text. |
 | `month()` | `SpendMonthReading`: the current UTC month and its `monthly` figures, for a client with no session in view. |
+| `changeLimit(session, change)` | Sets the `session` or `month` limit named by `change.scope` to `change.limitUsd`, or removes it when absent, and returns the resulting `SpendSummaryReading`. The Web chat's [spending-limit notice](../../client/ui-chat/README.md) uses it. |
 
-The client edits `monthlyLimitUsd` through the `spend-budget` settings namespace and the session limit through `/budget`; the Remote carries no writes.
+The Settings page edits `monthlyLimitUsd` through the `spend-budget` settings namespace. A stored session limit change emits the payload-free `spend-budget/session-limits-changed` event and a monthly one `settings/document-updated`; the client receives both and reads the figures again.
 
 The `@deepseek-ai/dsh-spend-budget/cost` module exports the pure helpers `usageCostUsd`, `settlementUsage`, `utcMonthOf`, and `formatUsd`.
 

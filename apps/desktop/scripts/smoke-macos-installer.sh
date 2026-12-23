@@ -13,6 +13,7 @@
 # helper process outlives it, and reject one that reports a failure, one that exits, one that closes after
 # opening, and one that never reports.
 # Environment: SMOKE_TIMEOUT  seconds to wait for the workspace (default 180)
+#              SMOKE_SCREENSHOT  file for a picture of the screen with the application open (default none)
 set -euo pipefail
 
 fail() { echo "smoke-macos-installer: $*" >&2; exit 1; }
@@ -66,6 +67,10 @@ check_image() {
   done
   sleep 5
   kill -0 "$pid" 2>/dev/null || { tail -n 60 "$work/app.log" >&2; fail 'the application closed right after opening'; }
+  # The picture is for people to look at; the journal above decides whether the application opened.
+  if [[ -n "${SMOKE_SCREENSHOT:-}" ]]; then
+    screencapture -x "$SMOKE_SCREENSHOT" || echo '::warning::smoke-macos-installer: the screen could not be captured'
+  fi
   echo "smoke-macos-installer: $(basename "$image") mounts, installs and opens; version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"), workspace ready."
 }
 

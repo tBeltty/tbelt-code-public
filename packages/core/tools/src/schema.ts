@@ -535,6 +535,14 @@ export interface DefineToolOptions<S extends ParameterSchemaSpec, O extends Valu
    */
   finalizeContent?(exec: Readonly<ToolExecution>, result: Readonly<ToolExecutionResult>): ContentBlock[] | undefined
   /**
+   * What an approval "for this session" of a call covers. See {@link ToolDefinition.approvalScope}; invalid arguments
+   * have no scope.
+   * @param args - typed validated arguments.
+   * @param exec - identity, target and cancellation of the call.
+   * @returns the text that equal calls share, or undefined when it cannot be known.
+   */
+  approvalScope?(args: InferArgs<S>, exec: Readonly<ToolExecution>): Promise<string | undefined>
+  /**
    * Pure pending-state presenter.
    * @param args - typed validated arguments.
    * @returns Tool-owned render intent, or `undefined` for the generic card.
@@ -576,6 +584,8 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
   const userPresentResult = options.presentResult
   // oxlint-disable-next-line typescript/unbound-method
   const userIsConcurrencySafe = options.isConcurrencySafe
+  // oxlint-disable-next-line typescript/unbound-method
+  const userApprovalScope = options.approvalScope
   if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
     throw new Error(`defineTool(${options.name}): timeoutMs must be a positive finite number`)
   }
@@ -628,6 +638,10 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
       if (validate(args).length > 0) return undefined
       return userPresentResult(args as InferArgs<S>, result)
     }
+  }
+  if (userApprovalScope) {
+    tool.approvalScope = (args, exec) =>
+      validate(args).length > 0 ? Promise.resolve(undefined) : userApprovalScope(args as InferArgs<S>, exec)
   }
   if (userIsConcurrencySafe) {
     tool.isConcurrencySafe = (args: unknown): boolean => {

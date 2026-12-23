@@ -50,7 +50,7 @@ it.skipIf(webSnapshotMode() === 'record')('returns a message the monthly limit s
   const settled = scaffold.whenTurnSettled()
   await send.click()
   await settled
-  await page.getByText(/This month reached its spend limit/).first().waitFor({ timeout: 15_000 })
+  await page.getByText(/This month: /).first().waitFor({ timeout: 15_000 })
   await expectReturned()
 
   await scaffold.ctx.settings.mutate('spend-budget', [{ op: 'unset', path: ['monthlyLimitUsd'] }])
@@ -71,7 +71,7 @@ it.skipIf(webSnapshotMode() === 'record')('returns a message only to the page th
   onTestFailed(() => saveFailureShot(sender, 'web-e2e-spend-limit-return-sender'))
   await sender.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await connectFreshWorkspace(sender, scaffold.workspaceCwd)
-  const refusal = (page: Page) => page.getByText(/This month reached its spend limit/)
+  const refusal = (page: Page) => page.getByText(/This month: /)
   const send = async (text: string): Promise<void> => {
     await composer(sender).fill(text)
     const settled = scaffold.whenTurnSettled()

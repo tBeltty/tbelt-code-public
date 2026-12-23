@@ -42,6 +42,9 @@
       "path": "../../schedule/schedule"
     },
     {
+      "path": "../../guard/spend-budget"
+    },
+    {
       "path": "../../preset/agent-preset-registry"
     },
     {

@@ -11,6 +11,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as NativeProvider from '../src/index.ts'
 import { catalog, fixture, resetFixture } from './fixtures/cua-driver.ts'
@@ -57,6 +58,17 @@ describe('Cua Driver native provider', () => {
     expect(ctx.computerUse.providerName).toBeUndefined()
     expect(fixture.shutdowns).toBe(1)
     expect(fixture.destroys).toBe(1)
+  })
+
+  it('names a session permission only for the tools that the driver marks as read-only', async () => {
+    await ctx.plugin(NativeProvider)
+    const grant = (name: string) => callSessionGrant(ctx, {
+      arguments: {}, definition: ctx.tools.get(`cua_driver_native__${name}`), host: { id: 'build', identify: () => Promise.resolve('machine') },
+    } as never, 'Confirm')
+    expect(await grant('get_window_state')).toBeDefined()
+    expect(await grant('click')).toBeUndefined()
+    // The fixture gives this tool no annotations.
+    expect(await grant('check_permissions')).toBeUndefined()
   })
 
   it('rejects another provider before importing or creating a native runtime', async () => {

@@ -1,5 +1,5 @@
 ---
-description: "Lossless JSON validation, detached snapshots, deep freezing, structural equality, and exhaustive-union helpers for runtime packages."
+description: "Lossless JSON validation, detached snapshots, deep freezing, structural equality, exhaustive-union, and localized-moment helpers for runtime packages."
 kind: "package-library"
 ---
 
@@ -53,6 +53,10 @@ Use `hasPlainPrototype(value)` when a caller checks only the container and reads
 
 `readBrowserUserAgent(userAgent)` reads browser, operating-system, and device details from an explicit User-Agent string. `readBrowserModel(model)` trims a supplied model and discards generic placeholders. Both omit details that the input cannot identify.
 
+### State when a UTC month ends on the reader's clock
+
+`nextUtcMonth(at)` returns the first instant of the following UTC calendar month. `localMoment(tag, at, timeZone?)` writes an instant as a day and a time in one language, in the device's zone unless one is given; `atOne` lets a Spanish sentence choose "a la" over "a las". `endSentence(text)` adds a final period unless the text already ends in one, as `7:00 p. m.` does. The Web chat and the terminal client state the reset of the monthly spending limit with them.
+
 ### Close a discriminated union
 
 Use `assertNever(value, context?)` in the default branch of a closed discriminated union. A newly added variant then fails TypeScript compilation at every exhaustive switch, while a runtime value that escaped its declared type throws with the optional context label.
@@ -73,6 +77,7 @@ The JSON validator keeps one cursor per active container, reads one child at a t
 |---|---|
 | [`src/index.ts`](src/index.ts) | JSON value type, plain-prototype recognition, validation and snapshot traversal, structural equality, deep freezing, weak-key/strong-value associations, and exhaustive-union failure |
 | [`src/browser-user-agent.ts`](src/browser-user-agent.ts) | User-Agent token parsing and browser model filtering |
+| [`src/local-moment.ts`](src/local-moment.ts) | UTC month boundary, localized day and time, and sentence ending |
 | [`src/partial-json.ts`](src/partial-json.ts) | Lazy top-level argument scanning and observed-answer change detection |
 
 </details>

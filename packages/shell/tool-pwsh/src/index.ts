@@ -12,6 +12,7 @@ import { FiberState } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { defineTool, TOOL_ABORTED, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
+import { targetScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type { GenericCallView, TerminalCallView, ToolDefinition, ToolExecution, ToolResult, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import type { JobId, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
@@ -251,6 +252,9 @@ export function apply(ctx: Context, config: Config = {}): void {
     throw new Error('tool-pwsh: the mounted bash executor confines but ctx.sandboxPolicy is missing')
   }
   /* jscpd:ignore-end */
+  /** The directory that a local call runs in: its `workdir` or the Session's directory. */
+  const commandDirectory = async (args: PwshToolArgs, exec: Readonly<ToolExecution>): Promise<string | undefined> =>
+    resolveWorkdir(args.workdir, exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal))
   /** Resolve the complete standing policy for this call when a confining executor is mounted. */
   const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
     sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
@@ -266,15 +270,16 @@ export function apply(ctx: Context, config: Config = {}): void {
    * required whenever the executor advertises confinement, so a split
    * composition fails at tool-plugin load.
    */
-  const approvePwshEscalation = (
+  const approvePwshEscalation = async (
     mode: string,
     justification: string,
     exec: ToolExecution,
     standingPolicy: SandboxExecutionPolicy | undefined,
+    scope: string | undefined,
   ): Promise<SandboxMode> => {
     const effectiveMode = (standingPolicy as SandboxExecutionPolicy).mode
     return approveEscalation(
-      { requestedMode: mode, justification, effectiveMode, subject: 'command' },
+      { requestedMode: mode, justification, effectiveMode, subject: 'command', scope: await targetScope(ctx, exec, scope) },
       {
         approver: ctx.get('approval'),
         agent: exec.agent,
@@ -283,6 +288,11 @@ export function apply(ctx: Context, config: Config = {}): void {
         signal: exec.signal,
       },
     )
+  }
+  /** What a session approval of a command covers: its text in the directory that `workdir` names. */
+  const commandScope = async (args: PwshToolArgs, workdir: string | undefined, signal: AbortSignal): Promise<string | undefined> => {
+    const directory = workdir === undefined ? undefined : await ctx.workingDirectory.canonical(workdir, signal)
+    return directory === undefined ? undefined : JSON.stringify([args.command, directory])
   }
   /* jscpd:ignore-end */
 
@@ -530,18 +540,23 @@ export function apply(ctx: Context, config: Config = {}): void {
         presentationMeta: (_args, value) => ({ cwd: value.cwd }),
       },
       /* jscpd:ignore-start -- the execute path mirrors dsh-tool-bash's by design (see the pwsh-tool-and-executor Decision Record). */
+      async approvalScope(args: PwshToolArgs, exec) {
+        return commandScope(args, await commandDirectory(args, exec), exec.signal)
+      },
       async execute(args: PwshToolArgs, exec) {
         validatePwshArgs(args, { escalation: escalationModes.length > 0, background: backgroundEnabled })
         // Description is display metadata; workdir defaults to the caller's session.
         const standingPolicy = resolveSandboxPolicy(exec)
+        // Resolved before the approval, so the command runs in the directory that was approved.
+        const workdir = await commandDirectory(args, exec)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+          ? await approvePwshEscalation(
+            args.sandbox_permissions, args.justification, exec, standingPolicy, await commandScope(args, workdir, exec.signal),
+          )
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy
           : { ...(standingPolicy as SandboxExecutionPolicy), mode: approvedMode }
-        const cwd = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)
-        const workdir = resolveWorkdir(args.workdir, cwd)
         const request: ShellExecRequest = {
           command: args.command,
           ...workdir !== undefined ? { workdir } : {},

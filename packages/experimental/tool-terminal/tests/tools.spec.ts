@@ -161,6 +161,20 @@ function backgroundJobId(result: Awaited<ReturnType<typeof call>>): string {
 }
 
 describe('tool-terminal foreground API', () => {
+  it.each([
+    ['terminal_send', { sessionId: 'pty-1', text: 'make' }],
+    ['terminal_signal', { sessionId: 'pty-1', signal: 'SIGINT' }],
+  ])('names no session permission for a question about %s, because the terminal keeps state between calls', async (name, args) => {
+    const { ctx, agent } = await setup(false)
+    await call(ctx, 'terminal_open', { type: 'stub' }, agent)
+    const asked: object[] = []
+    ctx.provide('approval', { request: (question: object) => { asked.push(question); return Promise.resolve('allowed-once') } } as never)
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    expect((await call(ctx, name, args, agent)).isError).toBe(false)
+    expect(asked).toEqual([expect.objectContaining({ reason: 'Confirm' })])
+    expect(asked[0]).not.toHaveProperty('sessionGrant')
+  })
+
   it('lists who controls a session when the backend reports it', async () => {
     const { ctx, agent, stub } = await setup(false)
     await call(ctx, 'terminal_open', { type: 'stub', name: 'dev' }, agent)

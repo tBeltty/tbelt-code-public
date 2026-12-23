@@ -153,6 +153,17 @@ export interface ToolDefinition extends ToolSchema {
    */
   isConcurrencySafe?(args: unknown): boolean
   /**
+   * What an approval "for this session" of this call covers: text that is equal only for calls with the same effect in
+   * the same place, such as a command and the directory it runs in. It is read before the user is asked and before
+   * `execute`, so it must change nothing. A definition without it is compared by its whole arguments, its target and
+   * the Session's directory.
+   * @param args - snapshotted call arguments.
+   * @param exec - identity, target and cancellation of the call.
+   * @returns the text; undefined when it cannot be known, so the user can approve one call only. A rejection counts
+   *   as undefined.
+   */
+  approvalScope?(args: unknown, exec: Readonly<ToolExecution>): Promise<string | undefined>
+  /**
    * Optional: how to present the PENDING state of one call in a UI, derived from
    * the call's `args` (parsed arguments, `unknown` — the tool validates/narrows
    * its own input). Returns a {@link ToolCallView} (a `card`-tagged render intent),
@@ -215,6 +226,14 @@ export interface ToolHostTarget {
   readonly id: ToolHostId
   /** Absolute directory on the host; undefined uses the host's default directory. */
   readonly cwd?: string
+  /**
+   * Identify the machine and the account that `id` names now. An approval for the session belongs to them, because the
+   * same `id` can later name another machine. Without this method the user approves one call at a time.
+   * @param signal - cancellation of the lookup.
+   * @returns text that only the same registration of the same destination shares; undefined when it is unknown. It
+   *   never rejects.
+   */
+  identify?(signal: AbortSignal): Promise<string | undefined>
 }
 
 /** A call targets a non-local host that its tool does not support. */
@@ -475,7 +494,9 @@ export type ToolExecutionResult = ToolExecutionSuccess | ToolExecutionFailure
  * the canonical cancellation result without presenting a policy denial; `ask`
  * runs only after an approval service returns `allowed-once` and otherwise
  * denies; its `reason` is the audited approval reason and its optional
- * `displayReason` is the localized prompt text. Input rewriting is excluded because arguments are already logged and
+ * `displayReason` is the localized prompt text. An answer that covers the
+ * session covers this reason for calls with the same
+ * {@link ToolDefinition.approvalScope} only. Input rewriting is excluded because arguments are already logged and
  * presented.
  */
 export type PreToolDecision =

@@ -4,13 +4,14 @@ import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
-import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
+import { mkdtemp, mkdir, rename, rm, symlink, writeFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import Lsp from '@deepseek-ai/dsh-lsp'
@@ -96,6 +97,43 @@ describe('tool-lsp integration', () => {
     const result = await call(ctx, { operation: 'goToDefinition', file_path: 'a.ts', line: 1, character: 7 })
     expect(result.isError).toBe(false)
     expect(result.content[0]).toEqual({ type: 'text', text: 'a.ts:1:1' })
+    await ctx.fiber.dispose()
+  }, 30_000)
+
+  it('gives one session permission to the same query about the same file', async () => {
+    const ctx = await mount(false)
+    const lsp = ctx.tools.get('lsp')!
+    const [real, link] = [join(ws, 'real'), join(ws, 'link')]
+    for (const path of [real, join(ws, 'other')]) {
+      await mkdir(path)
+      await writeFile(join(path, 'b.ts'), 'const y = 1\n')
+    }
+    await symlink(real, link, 'junction')
+    const { fs, workingDirectory } = ctx
+    workingDirectory.canonical = async (path, signal, cwd) =>
+      fs.processPath(await fs.resolve(path, { ...cwd === undefined ? {} : { cwd }, signal }))
+    const grant = (args: object, cwd: string | null = ws) => callSessionGrant(ctx, {
+      definition: lsp, signal: testToolSignal,
+      arguments: { operation: 'goToDefinition', file_path: 'link/b.ts', line: 1, character: 7, ...args },
+      ...cwd === null ? {} : { agent: { session: { header: { cwd } } } },
+    } as never, 'Confirm')
+    const first = await grant({})
+    expect(first).toEqual(expect.any(String))
+    expect(await grant({ file_path: './link/b.ts' })).toBe(first)
+    const others = [
+      await grant({ operation: 'findReferences' }), await grant({ line: 2 }), await grant({ character: 8 }),
+      await grant({ file_path: 'other/b.ts' }), await grant({ file_path: join(real, 'b.ts') }, join(ws, 'other')),
+    ]
+    await rename(link, join(ws, 'old'))
+    await symlink(join(ws, 'other'), link, 'junction')
+    others.push(await grant({}))
+    for (const other of others) {
+      expect(other).toEqual(expect.any(String))
+      expect(other).not.toBe(first)
+    }
+    workingDirectory.canonical = () => Promise.resolve(undefined)
+    expect(await grant({})).toBeUndefined()
+    expect(await grant({}, null)).toBeUndefined()
     await ctx.fiber.dispose()
   }, 30_000)
 

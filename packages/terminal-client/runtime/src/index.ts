@@ -58,6 +58,11 @@ export const Config: z<Config> = z.object({
   titleFrameMs: z.natural().min(100).default(500),
 })
 
+/** The Loader call that settles once every Host plugin has mounted or is waiting for a service. */
+interface LoaderReadiness {
+  await(): Promise<void>
+}
+
 /** Path the Host mounts its Remote API at. */
 const API_PATH = '/api'
 
@@ -80,6 +85,8 @@ export function apply(ctx: Context, config: Config): void {
   let disposed = false
 
   const start = async (): Promise<void> => {
+    // Host plugins mount concurrently, and a client stream that opens before its Host service exists does not retry.
+    await (ctx.get('loader') as LoaderReadiness | undefined)?.await()
     const files = nodeFiles(config.imageMaxBytes, config.fileMaxBytes)
     const home = homedir()
     const cwd = resolveTypedPath(config.cwd ?? '', { base: process.cwd(), home })

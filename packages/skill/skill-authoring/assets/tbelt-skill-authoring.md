@@ -12,7 +12,7 @@ tBelt Code scans these roots. When two skills share a name, the lowest rank wins
 | 200 | `<project>/.agents/skills` | Project |
 | 300 | Directories listed in `customSkillDirs` of the `skill-filesystem` plugin | Custom |
 | 400 | `<home>/skills` | User |
-| 500 | `~/.agents/skills` (or `$DSH_AGENTS_HOME/skills`) | User |
+| 500 | `~/.dsh/agents/skills` (or `$DSH_AGENTS_HOME/skills`) | User |
 | 600 | Built into the app (this guide is one) | Bundled |
 
 - `<project>` is the nearest parent folder that contains `.git`. Without one, it is the current working folder.

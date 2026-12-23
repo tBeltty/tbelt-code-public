@@ -238,6 +238,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'btw/reset': 'owner-only', // owner side conversations
   'btw/send': 'owner-only', // owner side conversations
   'session/setDefaultModel': 'owner-only', // owner default model
+  'spendBudget/changeLimit': 'owner-only', // owner spend budget
   'spendBudget/month': 'owner-only', // owner spend budget
   'spendBudget/summary': 'owner-only', // owner spend budget
   'terminal/result': 'owner-only', // owner terminals

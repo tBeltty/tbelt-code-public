@@ -43,7 +43,7 @@ it.each(['raw', 'standalone'] as const)('explains when macOS mouse input needs a
   const catalog = macosGuidance(mode, true, true)
   const instructions = withSystemInputGuidance(catalog)
   expect(catalog.split('- mouseMove(')[0]).toContain('Leave useSystemInput unset')
-  expect(instructions).toContain('When approval is enabled, the first explicit system input requests permission;')
+  expect(instructions).toContain('When approval is enabled, each explicit system input asks the user,')
   expect(instructions).toContain('Omitting the option or passing false uses the provider default.')
   expect(instructions).toContain("direction: 'down' | 'up', options?: { useSystemInput?: boolean }")
   expect(instructions).toContain('Pass useSystemInput: true on each down')

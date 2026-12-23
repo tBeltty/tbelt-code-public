@@ -22,7 +22,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool, projectToolSchema, RUN_CODE_NAME, type ToolExecution, type ToolHostId, type ToolHostTarget } from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { callSessionGrant, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import * as NativeRoot from '@deepseek-ai/dsh-tool-registry-native'
 import * as PtcRoot from '@deepseek-ai/dsh-tool-registry-ptc'
 import { PtcToolRegistry } from '@deepseek-ai/dsh-tool-registry-ptc'
@@ -31,7 +31,7 @@ import { resolveDirectory } from '../src/change-host.ts'
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
 import type { AllowedHost } from '../src/index.ts'
-import { registerInProcessExecHost } from './fixtures/in-process-exec-host.ts'
+import { placeOf, registerInProcessExecHost } from './fixtures/in-process-exec-host.ts'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import WorkingDirectory, { type WorkingDirectoryHost } from '@deepseek-ai/dsh-working-directory'
 import LocalSandbox from '@deepseek-ai/dsh-sandbox-local'
@@ -142,7 +142,7 @@ function probe(ctx: Context, name: string, host?: 'bound' | 'explicit'): (ToolHo
   ctx.tools.register(defineTool({
     name, description: name, parameters: {}, ...host === undefined ? {} : { host },
     output: { schema: { type: 'null' }, render: () => [{ type: 'text', text: 'ok' }] },
-    execute: (_args, exec) => { seen.push(exec.host); return Promise.resolve(null) },
+    execute: (_args, exec) => { seen.push(placeOf(exec.host)); return Promise.resolve(null) },
   }))
   return seen
 }
@@ -495,6 +495,68 @@ describe('switch style root', () => {
   })
 })
 
+describe('session permissions', () => {
+  /** The permission that an answer for the session gives to one call of the entry offered to `owner`. */
+  function grantOf(ctx: Context, owner: Agent | undefined, name: string, args: Record<string, unknown> = {}): Promise<string | undefined> {
+    const definition = ctx.tools.get(name, owner)!
+    const input = { name, callId: ToolCallId(`grant-${++nextId}`), arguments: args, signal: new AbortController().signal, ...owner === undefined ? {} : { agent: owner } }
+    const host = definition.resolveHost?.(args, input)
+    return callSessionGrant(ctx, { ...input, definition, ...host === undefined ? {} : { host } } as never, 'Confirm')
+  }
+
+  it.each([
+    ['switch', 'bound_probe', {}],
+    ['parameter', 'bound_probe', { host: 'build' }],
+    ['prefix', 'build_bound_probe', {}],
+  ] as const)('belong to one registration of the host in the %s style', async (style, name, args) => {
+    const ctx = await boot({ style })
+    probe(ctx, 'bound_probe', 'bound')
+    const dispose = registerInProcessExecHost(ctx, 'gpu')
+    const gpu: AllowedHost = { kind: 'exec-host', id: 'gpu', cwd: '/srv' }
+    const owner = await agent(ctx, undefined, [LOCAL_HOST, await buildHost(), gpu])
+    const other = { switch: 'bound_probe', parameter: 'bound_probe', prefix: 'gpu_bound_probe' }[style]
+    const otherArgs = style === 'parameter' ? { host: 'gpu' } : {}
+    if (style === 'switch') await ctx.execHostPolicy.setCurrentHost(owner, gpu)
+    const first = await grantOf(ctx, owner, other, otherArgs)
+    expect(first).toEqual(expect.any(String))
+    expect(await grantOf(ctx, owner, other, otherArgs)).toBe(first)
+    dispose()
+    registerInProcessExecHost(ctx, 'gpu')
+    const again = await grantOf(ctx, owner, other, otherArgs)
+    expect(again).toEqual(expect.any(String))
+    expect(again).not.toBe(first)
+    if (style === 'switch') await ctx.execHostPolicy.setCurrentHost(owner, await buildHost())
+    expect(await grantOf(ctx, owner, name, args)).toEqual(expect.any(String))
+  })
+
+  it('belong to the machine and directory that change_host selects', async () => {
+    const ctx = await boot()
+    const dispose = registerInProcessExecHost(ctx, 'gpu')
+    const owner = await agent(ctx, undefined, [LOCAL_HOST, { kind: 'exec-host', id: 'gpu', cwd: '/srv' }])
+    const grant = (args: Record<string, unknown> = { host: 'gpu' }) => grantOf(ctx, owner, 'change_host', args)
+    const [local, first] = [await grant({ host: 'local' }), await grant()]
+    expect([await grant({ host: 'local' }), await grant()]).toEqual([local, first])
+    const others = [await grant({ host: 'gpu', cwd: '/tmp' })]
+    owner.session.append('workspace-root/change', { cwd: LOCAL, host: { id: 'gpu', cwd: '/' } })
+    others.push(await grant())
+    dispose()
+    expect(await grant()).toBeUndefined()
+    registerInProcessExecHost(ctx, 'gpu')
+    others.push(await grant())
+    const values = [local, first, ...others]
+    expect(values).not.toContain(undefined)
+    expect(new Set(values).size).toBe(5)
+    expect(await grantOf(ctx, undefined, 'change_host', { host: 'gpu' })).toBeUndefined()
+  })
+
+  it('belong to no call of change_host whose registration is gone while the machine is identified', async () => {
+    const ctx = await boot()
+    const owner = await agent(ctx)
+    vi.spyOn(ctx.execHosts, 'identity').mockResolvedValueOnce(undefined)
+    expect(await grantOf(ctx, owner, 'change_host', { host: 'build' })).toBeUndefined()
+  })
+})
+
 describe('roots', () => {
   it('offers the PTC program entry bound to the selected host, and change_host as a program binding', async () => {
     const ctx = await boot({}, 'ptc')
@@ -506,7 +568,7 @@ describe('roots', () => {
     const exec = { name: RUN_CODE_NAME, callId: ToolCallId('run'), arguments: {}, signal: new AbortController().signal, agent: owner }
     expect(entry.resolveHost!({}, exec)).toBeUndefined()
     owner.session.append('workspace-root/change', { cwd: LOCAL, host: { id: 'build', cwd: '/' } })
-    expect(entry.resolveHost!({}, exec)).toEqual({ id: 'build', cwd: '/' })
+    expect(entry.resolveHost!({}, exec)).toMatchObject({ id: 'build', cwd: '/' })
     // The PTC root's prompt sections recognize its entry through the origin chain.
     const prompt = await ctx.systemPrompt.assemble({ agent: owner, scope: owner, toolStep: ToolStep.capture(ctx.tools, owner) })
     expect(prompt.sections.find(section => section.name === 'tools:ptc-only')?.text).toContain(RUN_CODE_NAME)
@@ -525,7 +587,7 @@ describe('roots', () => {
     const entry = ctx.tools.get(RUN_CODE_NAME, owner)!
     expect(entry.origin?.name).toBe(RUN_CODE_NAME)
     const exec = { name: RUN_CODE_NAME, callId: ToolCallId('reloaded'), arguments: {}, signal: new AbortController().signal, agent: owner }
-    expect(entry.resolveHost!({}, exec)).toEqual({ id: 'build', cwd: '/' })
+    expect(entry.resolveHost!({}, exec)).toMatchObject({ id: 'build', cwd: '/' })
     const prompt = await ctx.systemPrompt.assemble({ agent: owner, scope: owner, toolStep: ToolStep.capture(ctx.tools, owner) })
     expect(prompt.sections.find(section => section.name === 'tools:ptc-only')?.text).toContain(RUN_CODE_NAME)
     expect(prompt.sections.find(section => section.name === 'tools:sdk')?.text).toContain('change_host')

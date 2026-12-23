@@ -181,6 +181,8 @@ function mountTools(ctx: Context, resources: SessionResources<BrowserResource>):
       rawName: method,
       description: descriptions[method],
       inputSchema: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(browserInputs[method])), type: 'object' },
+      // The same instruction clicks or types on whatever page the tab shows at that moment.
+      approvedPerCall: method === 'act',
       async call(args) {
         const agent = ctx.agents.requireInitiator()
         const resource = await resources.get(agent)

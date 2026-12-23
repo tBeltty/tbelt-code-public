@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { IconBrowseOutlineRegular, IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
-import { webCardModel, webFetchHref } from '../models/web-card-model.ts'
+import { webCardModel, webFetchHref, webSearchProviderNames } from '../models/web-card-model.ts'
 import { toolRowModel } from '@deepseek-ai/dsh-presentation-tool-call'
 import { ToolRow } from '../components/ToolRow.tsx'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
@@ -36,6 +36,7 @@ export function WebRow({ toolName, block, useContextMenu, sessionId, inspect, us
   const href = webFetchHref(block)
   const model = toolRowModel(toolName, block)
   const web = webCardModel(block)
+  const providers = webSearchProviderNames(block)
   // A classified transport failure leads with its localized summary; the expanded output keeps the code and detail.
   const code = 'kind' in block ? block.error?.code : undefined
   const failureKey = model.state === 'error' && toolName === 'web_fetch' && code !== undefined && isFetchFailureCode(code)
@@ -54,6 +55,7 @@ export function WebRow({ toolName, block, useContextMenu, sessionId, inspect, us
         ? WEB_TITLE_KEYS.web_search
         : toolName === 'web_fetch' ? WEB_TITLE_KEYS.web_fetch : model.titleKey)}
       summary={model.summary}
+      summarySuffix={providers === undefined ? undefined : `· ${providers}`}
       output={model.output}
       errorSummary={failureKey === undefined ? model.errorSummary : t(failureKey)}
       web={web}

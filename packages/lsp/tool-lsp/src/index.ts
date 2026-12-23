@@ -180,6 +180,14 @@ export function apply(ctx: Context, config: Config): void {
       },
     },
     timeoutMs: resolved.timeoutMs,
+    async approvalScope(args, exec) {
+      if (exec.agent === undefined) return undefined
+      const { operation, filePath, position } = parseLspArgs(args)
+      const directories = ctx.workingDirectory
+      const workspace = await directories.canonical(await directories.ensure(exec.agent, exec.signal), exec.signal)
+      const file = workspace === undefined ? undefined : await directories.canonical(filePath, exec.signal, workspace)
+      return file === undefined ? undefined : JSON.stringify([operation, position, workspace, file])
+    },
     async execute(args, exec) {
       const input = parseLspArgs(args)
       const workspaceRoot = exec.agent === undefined ? undefined : await ctx.workingDirectory.ensure(exec.agent, exec.signal)

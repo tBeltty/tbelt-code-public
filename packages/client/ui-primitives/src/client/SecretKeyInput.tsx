@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from './Button.tsx'
+import { IconEyeOffOutlineRegular, IconEyeOutlineRegular } from './icons/index.tsx'
 import css from './SecretKeyInput.module.css'
 import { StateDot } from './StateDot.tsx'
 
@@ -17,6 +18,8 @@ export interface SecretKeyInputLabels {
   replace: string
   /** Button that closes the input again, discarding the typed draft. */
   cancel: string
+  /** Names of the button that shows and hides the typed draft; absent leaves the button out. */
+  reveal?: { readonly show: string; readonly hide: string } | undefined
 }
 
 /** Props of {@link SecretKeyInput}. */
@@ -43,11 +46,33 @@ export interface SecretKeyInputProps {
   disabled?: boolean | undefined
 }
 
+/** Button that shows or hides the typed draft. */
+function RevealButton({ labels, shown, disabled, onToggle }: {
+  readonly labels: NonNullable<SecretKeyInputLabels['reveal']>
+  readonly shown: boolean
+  readonly disabled: boolean | undefined
+  readonly onToggle: () => void
+}) {
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label={shown ? labels.hide : labels.show}
+      aria-pressed={shown}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      {shown ? <IconEyeOffOutlineRegular size={16} /> : <IconEyeOutlineRegular size={16} />}
+    </Button>
+  )
+}
+
 /**
  * Render a stored key as a status row with a Replace button, or the password
  * input when no key is stored, the user pressed Replace, or a draft exists.
  * A blank draft writes nothing, so pressing Replace and then Cancel leaves the
- * stored key untouched. The input collapses again when the draft is cleared
+ * stored key untouched. With `labels.reveal`, a button shows the typed draft
+ * until its next edit; a stored key never appears. The input collapses again when the draft is cleared
  * from outside, which is how a saved form returns to the status row.
  * @param props - draft, stored state, and copy.
  * @returns the status row, the locked notice, or the input.
@@ -55,6 +80,7 @@ export interface SecretKeyInputProps {
 export function SecretKeyInput(props: SecretKeyInputProps) {
   const { configured, value, labels, onChange } = props
   const [replacing, setReplacing] = useState(false)
+  const [revealed, setRevealed] = useState<string | undefined>()
   const typed = useRef(false)
   const previous = useRef(value)
   useEffect(() => {
@@ -65,6 +91,9 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
     typed.current = false
   }, [value])
   const replace = useCallback(() => { setReplacing(true) }, [])
+  // An edit hides the draft again, because the shown text no longer matches it.
+  const shown = value.length > 0 && revealed === value
+  const toggle = useCallback(() => { setRevealed(shown ? undefined : value) }, [shown, value])
   const cancel = useCallback(() => {
     typed.current = true
     onChange('')
@@ -90,12 +119,13 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
       </div>
     )
   }
+  const { reveal } = labels
   return (
     <div className={css.row} data-state="editing">
       <input
         id={props.id}
         className={css.input}
-        type="password"
+        type={shown ? 'text' : 'password'}
         autoComplete="new-password"
         value={value}
         placeholder={labels.placeholder}
@@ -109,6 +139,9 @@ export function SecretKeyInput(props: SecretKeyInputProps) {
           onChange(event.target.value)
         }}
       />
+      {reveal !== undefined && value.length > 0
+        ? <RevealButton labels={reveal} shown={shown} disabled={props.disabled} onToggle={toggle} />
+        : null}
       {configured
         ? (
           <Button

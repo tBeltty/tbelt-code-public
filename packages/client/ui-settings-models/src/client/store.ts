@@ -85,6 +85,15 @@ export interface ProviderRow {
    * the route reports no native authentication, or none of its variables resolves.
    */
   nativeEnv?: string
+  /** Variables that can hold this route's key, in the order the adapter reads them; absent when the profile names its own reference. */
+  keyEnv?: readonly string[]
+  /** The Host did not report the state of every variable the route's native authentication reads. */
+  keyEnvUnchecked?: true
+}
+
+/** The variables a route's native authentication reads, without the ones that only build its endpoint. */
+function authenticationEnv(entry: ProviderDirectoryEntry): readonly string[] {
+  return (entry.nativeAuth?.env ?? []).filter(ref => entry.baseURLEnv?.includes(ref) !== true)
 }
 
 /** Page snapshot. */
@@ -267,12 +276,14 @@ export class ModelsSettingsStore {
         const named = row.apiKeyEnv === undefined ? undefined : credentials[row.apiKeyEnv]
         const derived = row.apiKeyEnv !== undefined ? undefined : credentials[deriveKeyRef(row.entry.provider)]
         // A profile that names its own reference opts out of native authentication.
-        const nativeEnv = row.apiKeyEnv !== undefined
-          ? undefined
-          : row.entry.nativeAuth?.env.find(ref => credentials[ref]?.configured === true)
+        const native = row.apiKeyEnv === undefined ? authenticationEnv(row.entry) : []
+        const nativeEnv = native.find(ref => credentials[ref]?.configured === true)
+        const keyEnv = native.filter(ref => !/oauth/iu.test(ref))
         return {
           ...row,
           ...nativeEnv === undefined ? {} : { nativeEnv },
+          ...keyEnv.length === 0 ? {} : { keyEnv },
+          ...native.some(ref => credentials[ref] === undefined) ? { keyEnvUnchecked: true as const } : {},
           ...named === undefined ? {} : { credential: named },
           ...derived === undefined ? {} : { derivedCredential: derived },
         }

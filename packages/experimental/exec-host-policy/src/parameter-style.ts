@@ -103,6 +103,7 @@ function wrapCallbacks(definition: ToolDefinition, convert: (args: unknown) => u
   const { output } = definition
   const presentationMeta = output.presentationMeta?.bind(output)
   const isConcurrencySafe = definition.isConcurrencySafe?.bind(definition)
+  const approvalScope = definition.approvalScope?.bind(definition)
   const presentCall = definition.presentCall?.bind(definition)
   const presentResult = definition.presentResult?.bind(definition)
   const projectContent = definition.projectContent?.bind(definition)
@@ -115,6 +116,7 @@ function wrapCallbacks(definition: ToolDefinition, convert: (args: unknown) => u
       ...presentationMeta === undefined ? {} : { presentationMeta: (args, value) => presentationMeta(convert(args), value) },
     },
     ...isConcurrencySafe === undefined ? {} : { isConcurrencySafe: args => isConcurrencySafe(convert(args)) },
+    ...approvalScope === undefined ? {} : { approvalScope: (args, exec) => approvalScope(convert(args), exec) },
     ...presentCall === undefined ? {} : { presentCall: args => presentCall(convert(args)) },
     ...presentResult === undefined ? {} : { presentResult: (args, result) => presentResult(convert(args), result) },
     // Content callbacks key per-call state by the execution object, so they receive the original one.

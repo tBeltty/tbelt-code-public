@@ -107,14 +107,19 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController, withE
       }),
     },
     host: 'bound',
+    async approvalScope(args: WriteToolArgs, exec) {
+      const files = await selection.files(exec)
+      return (await files.fs.resolve(parseWriteArgs(args).filePath, files.resolveOptions)).targetKey
+    },
     async execute(args: WriteToolArgs, exec) {
       const input = parseWriteArgs(args)
-      // Resolve the per-call sandbox policy (approved mode > session override
-      // > backend default, plus the session cwd root) BEFORE anything executes;
-      // an escalating call throws its distinct text on any non-grant.
-      const policy = await sandbox.resolvePolicy('write', args, exec)
       const files = await selection.files(exec)
       const target = await files.fs.resolve(input.filePath, files.resolveOptions)
+      // Resolve the per-call sandbox policy (approved mode > session override
+      // > backend default, plus the session cwd root) BEFORE anything changes;
+      // an escalating call throws its distinct text on any non-grant. The
+      // approval is for the file resolved above, which is the one written.
+      const policy = await sandbox.resolvePolicy('write', args, exec, target.targetKey)
       // Single-slot decision: the policy plugin produces createIfAbsent/
       // replaceIfVersion; the bare default is undefined (unconditional). No stat.
       const intent = await ctx.waterfall('fs/write-intent', target, exec, () => undefined)

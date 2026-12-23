@@ -1613,6 +1613,7 @@ interface ToolOutputMap {
       publishedAt?: string;
     }[];
     truncated: boolean;
+    providers: string[];
   };
   write: {
     /** Canonical absolute path in the filesystem execution world. */

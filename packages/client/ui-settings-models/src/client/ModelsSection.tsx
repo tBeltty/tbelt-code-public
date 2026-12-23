@@ -73,18 +73,17 @@ export interface ProviderIdentity {
   displayName: string
 }
 
+/** What the adapter and the Host report about a route, shown beside the editor's fields. */
+type RouteFacts = Pick<ProviderEditorProps, 'defaultBaseURL' | 'baseURLEnv' | 'nativeEnv' | 'keyEnv' | 'keyEnvUnchecked'>
+
 /** One existing row or dormant directory entry addressed by an editor action. */
-interface EditorTarget extends ProviderIdentity {
+interface EditorTarget extends ProviderIdentity, RouteFacts {
   settingsNs: string
   settingsPath: readonly string[]
   /** Writable credential identified under this page's conventional reference. */
   credentialRef?: string
   /** The adapter reports this route as one it does not ship (see {@link ProviderEditorProps.declared}). */
   declared?: boolean
-  /** Endpoint the route uses when its profile sets none (see {@link ProviderEditorProps.defaultBaseURL}). */
-  defaultBaseURL?: string
-  /** Environment variable that already authenticates the route (see {@link ProviderEditorProps.nativeEnv}). */
-  nativeEnv?: string
 }
 
 /** A dormant directory row the add card can adopt, with its registered namespace. */
@@ -124,10 +123,13 @@ interface ProviderEditorRenderProps extends Pick<
 }
 
 /** The route facts an editor shows beside its fields. */
-function nativeProps(target: EditorTarget): Pick<ProviderEditorProps, 'defaultBaseURL' | 'nativeEnv'> {
+function routeFacts({ defaultBaseURL, baseURLEnv, nativeEnv, keyEnv, keyEnvUnchecked }: RouteFacts): RouteFacts {
   return {
-    ...target.defaultBaseURL === undefined ? {} : { defaultBaseURL: target.defaultBaseURL },
-    ...target.nativeEnv === undefined ? {} : { nativeEnv: target.nativeEnv },
+    ...defaultBaseURL === undefined ? {} : { defaultBaseURL },
+    ...baseURLEnv === undefined ? {} : { baseURLEnv },
+    ...nativeEnv === undefined ? {} : { nativeEnv },
+    ...keyEnv === undefined ? {} : { keyEnv },
+    ...keyEnvUnchecked === undefined ? {} : { keyEnvUnchecked },
   }
 }
 
@@ -148,7 +150,7 @@ function renderProviderEditor({ target, row, ...props }: ProviderEditorRenderPro
       settingsPath={target.settingsPath}
       adapterNs={row.adapterNs}
       {...target.declared === true ? { declared: true } : {}}
-      {...nativeProps(target)}
+      {...routeFacts(target)}
       {...props}
     />
   )
@@ -214,7 +216,7 @@ function DraftProviderEditor({
       displayName={draft.target.displayName}
       adapterNs={adapterNs}
       hideTitle
-      {...nativeProps(draft.target)}
+      {...routeFacts(draft.target)}
       namespace={draft.namespace}
       schema={schema}
       settingsPath={draft.target.settingsPath}
@@ -304,8 +306,7 @@ function targetOf(row: ProviderRow): EditorTarget {
     ...credentialRef === undefined ? {} : { credentialRef },
     // Only declared routes may expose route-owned fields.
     ...row.entry.declared === true ? { declared: true } : {},
-    ...row.entry.defaultBaseURL === undefined ? {} : { defaultBaseURL: row.entry.defaultBaseURL },
-    ...row.nativeEnv === undefined ? {} : { nativeEnv: row.nativeEnv },
+    ...routeFacts({ ...row.entry, ...row }),
   }
 }
 

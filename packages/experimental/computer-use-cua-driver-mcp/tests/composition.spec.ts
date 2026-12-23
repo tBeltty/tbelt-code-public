@@ -14,6 +14,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ComputerUseProviderName } from '@deepseek-ai/dsh-computer-use/types'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import LlmRuntime, { LlmAdapter, type ToolCallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { type SessionId } from '@deepseek-ai/dsh-session'
@@ -170,6 +171,16 @@ describe('installed Cua Driver Loader composition', () => {
     expect(ctx.computerUse.providerName).toBeUndefined()
     const events = await driverEvents(root)
     for (const event of events.filter(event => event.event === 'start')) expectProcessExited(event.pid)
+  })
+
+  it('names a session permission only for the tools that the driver marks as read-only', async () => {
+    const { ctx } = await load()
+    const grant = (name: string) => callSessionGrant(ctx, {
+      arguments: {}, definition: ctx.tools.get(name), host: { id: 'build', identify: () => Promise.resolve('machine') },
+    } as never, 'Confirm')
+    expect(ctx.tools.get('mcp__cua-driver-mcp__disconnect')).toBeDefined()
+    expect(await grant(TOOL)).toBeDefined()
+    expect(await grant('mcp__cua-driver-mcp__disconnect')).toBeUndefined()
   })
 
   it('retains exclusive ownership when the external process disconnects and reconnects', async () => {

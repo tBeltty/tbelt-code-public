@@ -115,13 +115,18 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController, select
       }),
     },
     host: 'bound',
+    async approvalScope(args: EditToolArgs, exec) {
+      const files = await selection.files(exec)
+      return (await files.fs.resolve(parseEditArgs(args).filePath, files.resolveOptions)).targetKey
+    },
     async execute(args: EditToolArgs, exec) {
       const input = parseEditArgs(args)
-      // Resolve the per-call sandbox policy (approved mode > session override
-      // > backend default, plus the session cwd root) BEFORE anything executes.
-      const policy = await sandbox.resolvePolicy('edit', args, exec)
       const files = await selection.files(exec)
       const target = await files.fs.resolve(input.filePath, files.resolveOptions)
+      // Resolve the per-call sandbox policy (approved mode > session override
+      // > backend default, plus the session cwd root) BEFORE anything changes.
+      // The approval is for the file resolved above, which is the one edited.
+      const policy = await sandbox.resolvePolicy('edit', args, exec, target.targetKey)
       // Single-slot decision: the policy plugin returns { version: vObserved } or
       // throws FS_NOT_OBSERVED; the bare default is undefined (unconditional edit).
       // No stat — the bare default never manufactures a version basis. The intent

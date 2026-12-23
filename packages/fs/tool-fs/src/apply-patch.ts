@@ -1,11 +1,12 @@
 /** Multi-file patch tool over the guarded patch executor. */
 import type { Context } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import { parsePatch } from '@deepseek-ai/dsh-fs-patch'
 import { executePatch } from './patch/index.ts'
 import { patchOutputSchema, patchToolValue, renderPatch, patchPresentationMeta } from './apply-patch-output.ts'
 import { presentPatchCall, presentPatchResult } from './apply-patch-presentation.ts'
 import type { FsEscalationArgs, FsSandboxController } from './sandbox.ts'
-import type { CallFileSelection } from './exec-host.ts'
+import type { CallFiles, CallFileSelection } from './exec-host.ts'
 
 /** Model arguments after tool-schema validation. */
 interface ApplyPatchArgs extends FsEscalationArgs { input: string }
@@ -44,12 +45,31 @@ export function applyApplyPatchTool(ctx: Context, sandbox: FsSandboxController, 
       presentationMeta: (_args, value) => patchPresentationMeta(value),
     },
     host: 'bound',
+    approvalScope: async (args: ApplyPatchArgs, exec) => patchScope(await selection.files(exec), args.input),
     async execute(args: ApplyPatchArgs, exec) {
-      const policy = await sandbox.resolvePolicy('apply_patch', args, exec)
       const files = await selection.files(exec)
+      const policy = await sandbox.resolvePolicy('apply_patch', args, exec, await patchScope(files, args.input))
       return patchToolValue(await executePatch(ctx, files, sandbox, exec, { patch: args.input, policy }))
     },
     presentCall: args => presentPatchCall(args.input),
     presentResult: (_args, result) => presentPatchResult(result),
   }))
+}
+
+/**
+ * What an approval "for this session" of a patch covers: the same patch on the same files.
+ * @param files - the files of the call's execution host.
+ * @param patch - the raw patch text.
+ * @returns the scope; undefined when the patch is malformed or one of its paths cannot be resolved.
+ */
+async function patchScope({ fs, resolveOptions }: CallFiles, patch: string): Promise<string | undefined> {
+  try {
+    const paths = parsePatch(patch).flatMap(operation =>
+      operation.kind === 'update' && operation.moveTo !== undefined ? [operation.path, operation.moveTo] : [operation.path])
+    const targets = await Promise.all(paths.map(path => fs.resolve(path, resolveOptions)))
+    return JSON.stringify([patch, ...targets.map(target => target.targetKey)])
+  } catch (_unusablePatch: unknown) {
+    // The executor reports the malformed patch or the unusable path when the call runs.
+    return undefined
+  }
 }

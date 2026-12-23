@@ -54,6 +54,24 @@ describe('Session working directories', () => {
     })])
   })
 
+  it('identifies a directory by the path it leads to, and not at all when it leads nowhere', async () => {
+    await using f = await fixture()
+    const [child, other, link] = [join(f.root, 'child'), join(f.root, 'other'), join(f.root, 'link')]
+    await mkdir(child)
+    await mkdir(other)
+    await symlink(child, link, 'junction')
+    const canonical = (path: string) => f.ctx.workingDirectory.canonical(path, new AbortController().signal)
+    expect(await canonical(child)).toBe(child)
+    expect(await canonical(`${child}${sep}..${sep}child`)).toBe(child)
+    expect(await canonical(link)).toBe(child)
+    await rm(link, { recursive: true })
+    await symlink(other, link, 'junction')
+    expect(await canonical(link)).toBe(other)
+    expect(await f.ctx.workingDirectory.canonical(`..${sep}link`, new AbortController().signal, child)).toBe(other)
+    vi.spyOn(f.ctx.fs, 'resolve').mockRejectedValueOnce(new Error('unreachable'))
+    expect(await canonical(child)).toBeUndefined()
+  })
+
   it('restores directory state from the log', async () => {
     await using f = await fixture()
     const child = join(f.root, 'child')

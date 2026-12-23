@@ -11,7 +11,7 @@ import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepsee
 import type { GenericCallView, ToolResult, WebSearchResultView, WebSource } from '@deepseek-ai/dsh-tools'
 import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
+import type { WebSearchAnswer, WebSearchResult, WebSearchSource } from '@deepseek-ai/dsh-web'
 import { EXTERNAL_WEB_CONTENT_NOTICE } from './trust.ts'
 import { addWhenRouteReady } from './readiness.ts'
 
@@ -134,6 +134,8 @@ export interface WebSearchMeta {
   truncated: boolean
   /** The provider-generated answer text, when any. */
   answer?: string
+  /** Ids of the search providers that answered; absent in results recorded before the field existed. */
+  providers?: string[]
 }
 
 /**
@@ -183,13 +185,14 @@ function modelSource(source: WebSearchSource, summaryMaxChars: number): ReturnTy
  * presentation meta ({@link WebSearchMeta} as opaque JSON).
  *
  * @param value - the canonical `web_search` output value (the seam's result shape).
- * @returns the structured sources, the truncation flag, and the answer when present.
+ * @returns the structured sources, the truncation flag, and the answer and provider ids when present.
  */
-export function searchMetaFromValue(value: WebSearchResult): JsonValue {
+export function searchMetaFromValue(value: WebSearchResult & Partial<WebSearchAnswer>): JsonValue {
   return {
     sources: value.sources.map(projectSource),
     truncated: value.truncated,
     ...value.content !== undefined ? { answer: value.content } : {},
+    ...value.providers !== undefined ? { providers: [...value.providers] } : {},
   }
 }
 
@@ -213,14 +216,16 @@ function isWebSource(value: unknown): value is WebSource {
  */
 export function searchMetaFromResult(meta: unknown): WebSearchMeta | undefined {
   if (typeof meta !== 'object' || meta === null || Array.isArray(meta)) return undefined
-  const { sources, truncated, answer } = meta as Record<string, unknown>
+  const { sources, truncated, answer, providers } = meta as Record<string, unknown>
   if (!Array.isArray(sources) || !sources.every(isWebSource)) return undefined
   if (typeof truncated !== 'boolean') return undefined
   if (answer !== undefined && typeof answer !== 'string') return undefined
+  if (providers !== undefined && !(Array.isArray(providers) && providers.every(id => typeof id === 'string'))) return undefined
   return {
     sources,
     truncated,
     ...answer !== undefined ? { answer } : {},
+    ...providers !== undefined ? { providers } : {},
   }
 }
 
@@ -270,7 +275,7 @@ async function runSearchQueries(
   maxResults: number,
   llmProvider: string | undefined,
   signal: AbortSignal,
-): Promise<WebSearchResult> {
+): Promise<WebSearchAnswer> {
   const route = llmProvider === undefined ? {} : { llmProvider }
   if (queries.length === 1) {
     return ctx.web.search({ query: queries[0] as string, maxResults, ...route }, signal)
@@ -278,7 +283,7 @@ async function runSearchQueries(
   const controller = new AbortController()
   const batchSignal = AbortSignal.any([signal, controller.signal])
   let firstFailure: { error: unknown } | undefined
-  const results: WebSearchResult[] = []
+  const results: WebSearchAnswer[] = []
   const searches = queries.map(async (query, index) => {
     try {
       results[index] = await ctx.web.search({ query, maxResults, ...route }, batchSignal)
@@ -296,9 +301,9 @@ async function runSearchQueries(
 /** Merge per-query results into one deduplicated, round-robin, capped result. */
 function mergeSearchResults(
   queries: string[],
-  results: WebSearchResult[],
+  results: WebSearchAnswer[],
   maxResults: number,
-): WebSearchResult {
+): WebSearchAnswer {
   const seen = new Set<string>()
   const sources: WebSearchSource[] = []
   let sourceRanks = 0
@@ -327,6 +332,7 @@ function mergeSearchResults(
     ...contents.length > 0 ? { content: contents.join('\n\n') } : {},
     sources,
     truncated: results.some(result => result.truncated) || droppedSource,
+    providers: [...new Set(results.flatMap(result => result.providers))],
   }
 }
 
@@ -388,6 +394,7 @@ export function applyWebSearchTool(
             },
           },
           truncated: { type: 'boolean', required: true },
+          providers: { type: 'array', required: true, items: { type: 'string' } },
         },
       },
       render: (_args, value) => [{ type: 'text', text: formatSearchOutput(value) }],
@@ -407,6 +414,7 @@ export function applyWebSearchTool(
         ...result.content !== undefined ? { content: result.content } : {},
         sources: result.sources.map(source => modelSource(source, summaryMaxChars)),
         truncated: result.truncated,
+        providers: [...result.providers],
       }
     },
     presentCall: presentSearchCall,

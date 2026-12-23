@@ -201,6 +201,7 @@ export function apply(ctx: Context, config: Config): void {
       presentationMeta: (_args, value) => ({ path: value.path }),
     },
     isConcurrencySafe: () => true,
+    approvalScope: ({ input, ...options }, exec) => documentScope(ctx, exec, input, options),
     async execute(args, exec): Promise<OfficeRenderValue> {
       checkParameterNames('document_render', args, PARAMETER_NAMES)
       checkRenderArguments(args, inputFamily('render', args.input))
@@ -215,6 +216,7 @@ export function apply(ctx: Context, config: Config): void {
     parameters: CONVERT_PARAMETERS,
     output: fileOutput('convert', OUTPUT_FORMATS),
     isConcurrencySafe: () => false,
+    approvalScope: ({ input, ...options }, exec) => documentScope(ctx, exec, input, options),
     async execute(args, exec): Promise<OfficeFileValue<'convert'>> {
       checkParameterNames('document_convert', args, PARAMETER_NAMES)
       // `inputFamily` rejects PDF for convert and recalculate.
@@ -230,6 +232,7 @@ export function apply(ctx: Context, config: Config): void {
     parameters: RECALCULATE_PARAMETERS,
     output: fileOutput('recalculate', RECALCULATION_FORMATS),
     isConcurrencySafe: () => false,
+    approvalScope: ({ input, ...options }, exec) => documentScope(ctx, exec, input, options),
     async execute(args, exec): Promise<OfficeFileValue<'recalculate'>> {
       checkParameterNames('document_recalculate', args, PARAMETER_NAMES)
       inputFamily('recalculate', args.input)
@@ -242,6 +245,14 @@ export function apply(ctx: Context, config: Config): void {
   ctx.tools.include(tools)
   // Agents created before this plugin loaded receive no creation event.
   for (const agent of ctx.agents.list()) restore(agent)
+}
+
+/** What an approval for the session of one operation covers: the file, the type its name gives it, and the other arguments. */
+async function documentScope(ctx: Context, exec: Readonly<ToolExecution>, input: string, options: object): Promise<string | undefined> {
+  if (exec.agent === undefined) return undefined
+  const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
+  const { targetKey } = await ctx.fs.resolve(input, { cwd, signal: exec.signal })
+  return JSON.stringify([targetKey, extensionOf(input), options])
 }
 
 /**

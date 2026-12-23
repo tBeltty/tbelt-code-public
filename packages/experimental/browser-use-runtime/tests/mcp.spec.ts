@@ -13,7 +13,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import BrowserUse from '@deepseek-ai/dsh-browser-use'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import Tools, { type ToolDefinition, type ToolRegistry } from '@deepseek-ai/dsh-tools'
-import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import { callSessionGrant, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import McpResources from '@deepseek-ai/dsh-mcp-resources'
 import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -246,6 +246,18 @@ describe('Session MCP Loader composition', () => {
     await expectEnded(root)
   })
 
+  it('gives a session permission only to the tools that the server marks as read-only', async () => {
+    const { ctx, root } = await load()
+    const { agent } = await ctx.agents.create({ sessionId: brandString<SessionId>('approvals'), meta: { cwd: root } })
+    await warm(ctx, agent)
+    const grant = (name: string, args: object) => callSessionGrant(ctx, {
+      definition: ctx.tools.get(name, agent), arguments: args, agent, signal: new AbortController().signal,
+    } as never, 'Confirm')
+    expect(ctx.tools.get(TOOL, agent)).toBeDefined()
+    expect(await grant(TOOL, { label: 'direct' })).toBeUndefined()
+    expect(await grant('mcp__browser-fixture__disconnect', {})).toEqual(expect.any(String))
+  })
+
   it('keeps unrelated and child Sessions running without a busy attachment and admits a later owner', async () => {
     const { ctx, root, model } = await load(true)
     registerIndependentTool(ctx)
@@ -381,7 +393,7 @@ describe('Session MCP Loader composition', () => {
   it('denies inherited browser resources and instructions while keeping unrelated MCP servers usable', async () => {
     const { ctx, root } = await load(true)
     await ctx.plugin(McpResources)
-    ctx.mcpResources.register('docs', { request: async () => ({ contents: [{ uri: 'docs://memo', text: 'Independent document.' }] }) })
+    ctx.mcpResources.register('docs', { request: async () => ({ contents: [{ uri: 'docs://memo', text: 'Independent document.' }] }), server: () => 'docs-server' })
     const parent = await ctx.agents.create({ sessionId: brandString<SessionId>('resource-parent') })
     const child = await ctx.agents.create({
       sessionId: brandString<SessionId>('resource-child'),

@@ -23,13 +23,14 @@ import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from
 import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-user-approval'
-import type {} from '@deepseek-ai/dsh-working-directory'
+import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import { deepFreeze, snapshotJsonValue, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import {
   defineTool, parameterSchemaSpecToJsonSchema, projectToolSchema, RUN_CODE_NAME, TOOL_ABORTED, ToolArgsError,
   ToolContextUnavailableError,
 } from '@deepseek-ai/dsh-tools'
+import { targetScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { WorkspaceRootChanged, type PtcCalls } from './ptc-calls.ts'
@@ -193,12 +194,28 @@ function renderRunOutput(
   return content.length > 0 ? content : [{ type: 'text', text: `(${toolName} completed with no output)` }]
 }
 
-/** Unowned programs do not require Session directory state. */
-async function resolveWorkingDirectory(ctx: Context, exec: ToolRunContext): Promise<string | undefined> {
-  if (exec.agent === undefined) return undefined
+/** Read the Session directory service, which every program of an Agent requires. */
+function sessionDirectories(ctx: Context): WorkingDirectoryService {
   const directories = ctx.get('workingDirectory')
   if (directories === undefined) throw new ToolContextUnavailableError('dsh-tools: run_code with an Agent requires workingDirectory')
-  return directories.ensure(exec.agent, exec.signal)
+  return directories
+}
+
+/** Unowned programs do not require Session directory state. */
+async function resolveWorkingDirectory(ctx: Context, exec: Pick<ToolRunContext, 'agent' | 'signal'>): Promise<string | undefined> {
+  return exec.agent === undefined ? undefined : sessionDirectories(ctx).ensure(exec.agent, exec.signal)
+}
+
+/**
+ * What an approval "for this session" of a program covers: its code in one directory, and in the directory where its
+ * tool calls run on an execution host. A runtime that retains variables gives none, because the same code can act on
+ * other values in the next call.
+ */
+async function programScope(
+  ctx: Context, runtime: PtcRuntime, code: string, cwd: string | undefined, { host, signal }: Pick<ToolRunContext, 'host' | 'signal'>,
+): Promise<string | undefined> {
+  const directory = runtime.retainsState || cwd === undefined ? undefined : await sessionDirectories(ctx).canonical(cwd, signal)
+  return directory === undefined ? undefined : JSON.stringify([code, directory, host?.cwd ?? null])
 }
 
 interface RetainedProgram {
@@ -374,6 +391,9 @@ export function createRunCodeTransport(
       render: (_args, value) => renderRunOutput(value,
         escalationGuidance(entry.sandboxMode()), undefined, toolName),
     },
+    async approvalScope(args, exec) {
+      return programScope(ctx, getRuntime(), args.code, await resolveWorkingDirectory(ctx, exec), exec)
+    },
     async execute(args, exec): Promise<RunCodeOutput> {
       if (args.description.trim().length === 0) {
         throw new ToolArgsError(['invalid description: expected a non-empty string'])
@@ -393,21 +413,24 @@ export function createRunCodeTransport(
         if (args.timeoutMs !== undefined && (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)) {
           throw new ToolArgsError(['invalid timeoutMs: expected a positive finite number'])
         }
+        // Resolved before the approval, so the program runs in the directory that was approved.
+        const cwd = await resolveWorkingDirectory(ctx, { ...exec, signal: callSignal })
         let policy = standingPolicy
         if (args.sandbox_permissions !== undefined && args.justification !== undefined) {
           const confined = standingPolicy as SandboxExecutionPolicy
+          const target = { ...exec.host === undefined ? {} : { host: exec.host }, signal: callSignal }
           const approvedMode = await approveEscalation({
             requestedMode: args.sandbox_permissions,
             justification: args.justification,
             effectiveMode: confined.mode,
             subject: 'program',
+            scope: await targetScope(ctx, target, await programScope(ctx, runtime, args.code, cwd, target)),
           }, {
             approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId,
             toolName, signal: callSignal,
           })
           policy = { ...confined, mode: approvedMode }
         }
-        const cwd = await resolveWorkingDirectory(ctx, { ...exec, signal: callSignal })
         callSignal.throwIfAborted()
 
         const runController = new AbortController()

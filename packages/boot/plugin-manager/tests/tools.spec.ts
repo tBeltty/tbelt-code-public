@@ -184,6 +184,20 @@ it.each(['read-only', 'workspace-write'] as const)('approves each action once in
   expect(manager.listPlugins).toHaveBeenCalledTimes(1)
 })
 
+it('gives one session permission to the same operation', async () => {
+  const { ctx, call } = await fixture('workspace-write', 'ask')
+  const agent = await activeAgent()
+  const grants: (string | undefined)[] = []
+  ctx.on('approval/request', async (request) => { grants.push(request.sessionGrant); return 'allowed-once' })
+  const install = { action: 'install_bundle', target: 'bundle@1.0.0' }
+  for (const args of [install, install, { ...install, target: 'other@1.0.0' }, { ...install, action: 'remove_bundle' }]) {
+    expect((await call(args, agent)).isError).toBe(false)
+  }
+  expect(grants[0]).toEqual(expect.any(String))
+  expect(grants[1]).toBe(grants[0])
+  expect(new Set(grants).size).toBe(3)
+})
+
 it.each(['rejected', 'cancelled', 'unavailable'] as const)('does not mutate the profile when approval is %s', async (outcome) => {
   const { ctx, call, manager } = await fixture('workspace-write', 'ask')
   ctx.on('approval/request', async () => outcome)

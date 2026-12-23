@@ -27,7 +27,7 @@ const providers = [
 
 function renderWebSearch(state: Partial<WebSearchCardState> = {}, view: 'page' | 'summary' = 'page') {
   const store = createSnapshotStore<WebSearchCardState>({
-    ...settled, providers, provider: field(''), apiKey: field(''), keyStatus: { kind: 'idle' }, ...state,
+    ...settled, providers, provider: field(''), free: false, apiKey: field(''), keyStatus: { kind: 'idle' }, ...state,
   })
   const actions = { edit: vi.fn(), resetField: vi.fn(), save: vi.fn(), discard: vi.fn() }
   const props = { ...actions, view, t, useWebSearchCard: bindSnapshotSelector(store) } as WebSearchCardProps
@@ -85,8 +85,20 @@ describe('WebSearchCard', () => {
     expect(screen.getByRole('button', { name: en.saving })).toHaveProperty('disabled', true)
   })
 
-  it('says when no provider is installed', () => {
-    renderWebSearch({ providers: [] })
-    expect(screen.getByText(en.noProviders)).toBeTruthy()
+  it('lists free search first and stages it when chosen', () => {
+    const actions = renderWebSearch({ provider: field('brave') })
+    const options = screen.getAllByRole('radio')
+    expect(options.map(option => option.getAttribute('value'))).toEqual(['free', 'exa', 'brave'])
+    expect(options.map(option => (option as HTMLInputElement).checked)).toEqual([false, false, true])
+
+    fireEvent.click(screen.getByLabelText(en.providerFree))
+
+    expect(actions.edit).toHaveBeenCalledWith('searchProvider', 'free')
+  })
+
+  it('asks for no key while free search is chosen', () => {
+    renderWebSearch({ provider: field('free'), free: true })
+    expect(screen.getByLabelText(en.providerFree)).toHaveProperty('checked', true)
+    expect(screen.queryByText(new RegExp(en.apiKey))).toBeNull()
   })
 })

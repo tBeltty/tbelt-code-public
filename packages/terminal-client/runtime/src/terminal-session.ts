@@ -305,8 +305,9 @@ export class TerminalSession {
    */
   async requestApproval(request: ApprovalRequestPort): Promise<ApprovalOutcomePort> {
     if (this.#closed) return 'rejected'
-    const model = approvalModel({ toolName: request.toolName, callId: request.callId, reason: request.reason })
-    if (this.#grants.allows(model.scopeKey)) return 'allowed-once'
+    const { toolName, callId, reason, sessionGrant } = request
+    const model = approvalModel({ toolName, callId, reason, sessionGrant })
+    if (model.scopeKey !== null && this.#grants.allows(model.scopeKey)) return 'allowed-once'
     const choice = await new Promise<ApprovalChoice>((resolve) => {
       const pending: PendingApproval = { model, settle: resolve }
       const withdraw = (): void => {
@@ -325,7 +326,7 @@ export class TerminalSession {
       this.#schedule(() => this.#renderer.flush())
       this.#render()
     })
-    if (choice === 'allowed-session') this.#grants.grant(model.scopeKey)
+    if (choice === 'allowed-session' && model.scopeKey !== null) this.#grants.grant(model.scopeKey)
     return approvalOutcome(choice)
   }
 
@@ -895,7 +896,7 @@ export class TerminalSession {
       this.#interrupt()
       return
     }
-    const choice = approvalKeyChoice(key)
+    const choice = approvalKeyChoice(key, this.#approvals[0]?.model.scopeKey != null)
     const pending = this.#approvals[0]
     if (choice === undefined || pending === undefined) return
     this.#approvals.shift()

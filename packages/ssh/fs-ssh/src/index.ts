@@ -1,4 +1,5 @@
 /** Filesystem provider preserving remote identities and helper-owned atomic mutations. */
+import { randomUUID } from 'node:crypto'
 import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FS_ERROR_CODES, FileSystem, FsError } from '@deepseek-ai/dsh-fs'
@@ -16,7 +17,12 @@ const errorCodes = new Set<string>(FS_ERROR_CODES)
 export class SshFileSystem extends FileSystem {
   static inject = ['ssh', 'sandboxPolicy']
 
+  /** `ctx.ssh` never reconnects, and this provider loads again with each new connection. */
+  private readonly connectionId = randomUUID()
+
   override get sandboxMode(): SandboxMode { return this.ctx.sandboxPolicy.defaultMode }
+
+  override get connection(): string { return this.connectionId }
 
   override async resolve(path: string, opts?: { cwd?: string; signal?: AbortSignal }): Promise<FsTarget> {
     return await this.call('fs.resolve', { path, cwd: opts?.cwd }, targetSchema, opts?.signal) as FsTarget

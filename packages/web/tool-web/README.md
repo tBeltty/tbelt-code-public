@@ -123,7 +123,7 @@ Each tool registers in its own `AgentToolRegistry`, which `ctx.tools` includes. 
 
 ### Presentation
 
-Each tool attaches structured metadata to its result (`output.presentationMeta`) — the faithful search sources, or the fetch summary (final URL, status code, effective truncation) — so the UI can render `web` result cards and replay reproduces them without reparsing the lossy render text. A UI without the `web` capability falls back to the raw tool result, which is the same text.
+Each tool attaches structured metadata to its result (`output.presentationMeta`) — the faithful search sources and the ids of the providers that answered, or the fetch summary (final URL, status code, effective truncation) — so the UI can render `web` result cards and replay reproduces them without reparsing the lossy render text. A UI without the `web` capability falls back to the raw tool result, which is the same text.
 
 </details>
 

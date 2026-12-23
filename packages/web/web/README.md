@@ -43,14 +43,14 @@ Load the service and let a single mounted backend auto-select, or pin a provider
 
 | Field | Default | Meaning |
 |---|---|---|
-| `searchProvider` | (unset) | Pinned search provider id; unset prefers the usable DeepSeek provider of the [request's model route](#provider-selection), and otherwise selects the search chain. Volatile: a settings surface changes it for the next search without a remount |
+| `searchProvider` | (unset) | Pinned search provider id, or `free` for the providers that need no key; unset prefers the usable DeepSeek provider of the [request's model route](#provider-selection), and otherwise selects the search chain. Volatile: a settings surface changes it for the next search without a remount |
 | `fetchProvider` | (unset) | Pinned fetch provider id; unset auto-selects when exactly one is usable |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web) is the exhaustive source for every accepted field and its JSDoc.
 
 ### Searching and fetching
 
-`search()` runs one query and returns an optional provider answer plus a list of citeable sources; the service enforces `request.maxResults` by truncating `sources[]` and setting `truncated`. `fetch()` retrieves one URL and returns its final URL, status code, decoded body, and a truncation flag; a non-2xx response is a result, not an error.
+`search()` runs one query and returns an optional provider answer plus a list of citeable sources; the service enforces `request.maxResults` by truncating `sources[]` and setting `truncated`, and names the provider that answered in `providers`. `fetch()` retrieves one URL and returns its final URL, status code, decoded body, and a truncation flag; a non-2xx response is a result, not an error.
 
 ```text
 // Search the web; sources[] is capped to maxResults:
@@ -69,6 +69,7 @@ Each call resolves its provider at execution time, and registration or load orde
 
 | Situation | Outcome |
 |---|---|
+| configured search value `free` | runs the usable free providers in registration order, ignoring providers with a key; `WEB_PROVIDER_CONFIGURED_UNAVAILABLE` when none is usable |
 | configured id registered and usable | runs that provider |
 | configured id not registered | `WEB_PROVIDER_CONFIGURED_MISSING` |
 | configured id registered but unavailable | `WEB_PROVIDER_CONFIGURED_UNAVAILABLE` |

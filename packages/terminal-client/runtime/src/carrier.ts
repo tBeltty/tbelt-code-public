@@ -33,7 +33,7 @@ export interface HostWireStream {
   }
 }
 
-/** What the client's Connection and file-upload services read from the page globals. */
+/** What the client's Connection and file-upload services call. */
 export interface InProcessTransport {
   /** Unary Remote calls and uploads. */
   readonly fetch: (input: string | URL, init: RequestInit) => Promise<Response>
@@ -74,7 +74,7 @@ async function* silentUplink(signal: AbortSignal): AsyncGenerator<never> {
  * @param handler - the Host's shared API fetch handler.
  * @param wire - the Host Gateway's stream adapter.
  * @param peer - the Host Peer every call speaks for; this process serves only its own client, so the browser Peer.
- * @returns hooks for `__DSH_TRANSPORT__` and `__DSH_FILE_UPLOAD__`.
+ * @returns the Connection transport, whose `fetch` also serves `__DSH_FILE_UPLOAD__`.
  */
 export function createInProcessTransport(handler: HostFetchHandler, wire: HostWireStream, peer: PeerScope): InProcessTransport {
   return {

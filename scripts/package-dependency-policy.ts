@@ -56,6 +56,15 @@ const BUNDLED_HOST_IMPORTS = {
   ],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 
+/**
+ * Third-party imports of a static Client library that a Host program also loads from Node. The Web shell inlines
+ * them, but Node resolves them from node_modules, so an installation needs them.
+ */
+const NODE_LOADED_STATIC_IMPORTS = {
+  // `dsh terminal` gives this store to the Client bundles it runs in the Host process.
+  '@deepseek-ai/dsh-client-store': ['immer', 'zustand'],
+} as const satisfies Readonly<Record<string, readonly string[]>>
+
 /** Workspace packages whose complete runtime surface is safe across duplicate installations. */
 const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
   '@deepseek-ai/dsh-brand',
@@ -165,6 +174,8 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   '@deepseek-ai/dsh-session-title': ['normalizeSessionTitle'],
   // Error classes have instance identity; CUA and Liveshare throw the registry's own copy so `instanceof` against it matches.
   '@deepseek-ai/dsh-tools': ['defineTool', 'ToolArgsError', 'ToolContextUnavailableError', 'RUN_CODE_NAME'],
+  // Reads the call and the caller's own services, and returns text.
+  '@deepseek-ai/dsh-tools/pipeline': ['argumentScope'],
   // Readers recognize a deadline's TimeoutReason only by `instanceof` against their own copy.
   '@deepseek-ai/dsh-timeout': ['deadline', 'timeoutOf'],
   // Imported web tool results must render exactly like the installed web tools' results and cards.
@@ -182,6 +193,7 @@ export interface PackageDependencyPolicy {
   readonly requiredServicePeers?: Readonly<Record<string, readonly string[]>>
   readonly configurationOnlyDevDependencies: Readonly<Record<string, readonly string[]>>
   readonly bundledHostImports: Readonly<Record<string, readonly string[]>>
+  readonly nodeLoadedStaticImports?: Readonly<Record<string, readonly string[]>>
   readonly duplicateSafePackages?: readonly string[]
   readonly safeHostDependencyExports: HostDependencyExports
   readonly peerRequiredHostExports: HostDependencyExports
@@ -195,6 +207,7 @@ export const PACKAGE_DEPENDENCY_POLICY: PackageDependencyPolicy = {
   requiredServicePeers: REQUIRED_SERVICE_PEERS,
   configurationOnlyDevDependencies: CONFIGURATION_ONLY_DEV_DEPENDENCIES,
   bundledHostImports: BUNDLED_HOST_IMPORTS,
+  nodeLoadedStaticImports: NODE_LOADED_STATIC_IMPORTS,
   duplicateSafePackages: DUPLICATE_SAFE_PACKAGES,
   safeHostDependencyExports: SAFE_HOST_DEPENDENCY_EXPORTS,
   peerRequiredHostExports: PEER_REQUIRED_HOST_EXPORTS,

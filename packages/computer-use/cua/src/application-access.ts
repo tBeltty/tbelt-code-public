@@ -507,6 +507,19 @@ export class ApplicationAccess {
     return this.clients.get(client)?.handles.get(handle)?.identity
   }
 
+  /**
+   * Name the consent behind a selected handle, for a permission that must end with it.
+   * @param client Helper that issued the handle.
+   * @param handle Selected application.
+   * @returns Text that only handles of the same application under the same consent share; undefined for a handle that
+   *   is not selected, was revoked, or belongs to a closed helper.
+   */
+  consentOf(client: NativeClient, handle: CuaAppHandle): string | undefined {
+    const selection = this.clients.get(client)?.handles.get(handle)
+    if (selection === undefined || selection.lifetime.signal.aborted || client.disposed) return undefined
+    return JSON.stringify([selection.identity.id, selection.sessionId, selection.revoked, selection.revision])
+  }
+
   private authorizedHandle(client: NativeClient, handle: CuaAppHandle, signal: AbortSignal) {
     const state = this.clients.get(client)
     const selected = state?.handles.get(handle)

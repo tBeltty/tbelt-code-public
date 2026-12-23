@@ -11,6 +11,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { truncateWithoutSplittingSurrogatePair } from '@deepseek-ai/dsh-output-retention'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { serverScope } from './server-identity.ts'
 import type { McpToolRegistrar } from './status.ts'
 import { publicToolName } from './tools.ts'
 
@@ -37,6 +38,8 @@ export class McpToolLoader {
   private readonly tool: ToolDefinition
   /** The published generation's tools by raw name; empty while none is published. */
   private offered: ReadonlyMap<string, ToolDefinition> = new Map()
+  /** Identity of the server and account that the latest generation reached. */
+  private server = ''
   private readonly loads = new Map<Agent, AgentLoads>()
 
   /**
@@ -64,6 +67,7 @@ export class McpToolLoader {
         schema: { type: 'string' },
         render: (_args, value) => [{ type: 'text', text: value }],
       },
+      approvalScope: (_args, exec) => serverScope(ctx, this.server, exec),
       // The executor turns a synchronous validation failure into a rejected call.
       execute: (args, exec) => new Promise((resolve) => { resolve(this.load(args.tools, exec.agent)) }),
     })
@@ -83,12 +87,14 @@ export class McpToolLoader {
   /**
    * Publish one generation: register the loader, then re-register each agent's loaded tools the generation still offers.
    * @param tools - the generation's tool definitions by raw name, without a tool named like the loader.
+   * @param server - identity of the server and account that the generation reaches.
    * @returns the withdrawal, which unregisters the loader and the loaded tools while keeping the loaded names for the next generation.
    * @throws when the loader name is already registered; nothing is published then.
    */
-  publish(tools: ReadonlyMap<string, ToolDefinition>): () => void {
+  publish(tools: ReadonlyMap<string, ToolDefinition>, server: string): () => void {
     const unregister = this.registrar.register(this.ctx, this.tool)
     this.offered = tools
+    this.server = server
     for (const loads of this.loads.values()) {
       for (const name of loads.names) {
         const definition = tools.get(name)

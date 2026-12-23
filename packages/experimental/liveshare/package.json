@@ -163,7 +163,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "@deepseek-ai/dsh-error": "workspace:*",
-    "@deepseek-ai/dsh-session-data-persisted": "workspace:*"
+    "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
+    "@deepseek-ai/dsh-permission-rules": "workspace:*",
+    "@deepseek-ai/dsh-user-approval": "workspace:*"
   },
   "dsh": {
     "bundle": {

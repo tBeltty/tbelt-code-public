@@ -6,8 +6,8 @@ import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import Tools from '@deepseek-ai/dsh-tools'
-import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
-import { McpClientHost, type ConfigInput } from '@deepseek-ai/dsh-mcp-client'
+import { callSessionGrant, NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { McpClientHost, type ConfigInput, type McpServerOptions } from '@deepseek-ai/dsh-mcp-client'
 import { authorize, oauthWorld } from './oauth-fixture.ts'
 import { startHttpMcpFixture } from './http-fixture.ts'
 
@@ -60,6 +60,27 @@ it('mounts an instance below the host, reports its status, and returns its clean
   expect(ctx.tools.get('mcp__fixture__ping')).toBeDefined()
   expect(await instance.dispose()).toEqual({ closeConfirmed: true })
   expect(ctx.tools.get('mcp__fixture__ping')).toBeUndefined()
+})
+
+it('applies what the mounting plugin knows about the tools of its server', async () => {
+  const { ctx, host, url } = await hosted()
+  ctx.provide('workingDirectory', { ensure: () => Promise.resolve('/project'), canonical: (path: string) => Promise.resolve(path) } as never)
+  const grant = (serverName: string) => callSessionGrant(ctx, {
+    definition: ctx.tools.get(`mcp__${serverName}__ping`), arguments: {}, agent: {}, signal: new AbortController().signal,
+  } as never, 'Confirm')
+  const mount = async (serverName: string, options?: McpServerOptions) => {
+    const instance = host.mount(host.validate({ transport: 'streamable-http', serverName, url }, [serverName]), options)
+    expect((await instance.ready).current()).toMatchObject({ state: 'connected', toolCount: 1 })
+    return instance
+  }
+  await mount('plain')
+  expect(await grant('plain')).toEqual(expect.any(String))
+  await mount('open', { approvedPerCall: tool => tool.name !== 'ping' })
+  expect(await grant('open')).toEqual(expect.any(String))
+  const limited = await mount('limited', { approvedPerCall: tool => tool.name === 'ping' })
+  expect(await grant('limited')).toBeUndefined()
+  expect(await limited.dispose()).toEqual({ closeConfirmed: true })
+  expect(ctx.tools.get('mcp__limited__ping')).toBeUndefined()
 })
 
 it('rejects activation that fails before the instance registers status, and disposes it without a cleanup result', async () => {

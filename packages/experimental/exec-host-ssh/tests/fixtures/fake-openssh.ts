@@ -14,6 +14,8 @@ interface State {
   readonly hostname: string
   readonly port: string
   readonly alias?: string
+  /** Settings that `ssh -G` prints besides the ones above, such as the user. */
+  readonly settings?: Readonly<Record<string, string>>
   readonly userKnownHosts: string
   readonly keyType: string
   readonly keyBase64: string
@@ -53,6 +55,7 @@ switch (tool) {
       }
       const lines = [`hostname ${state.hostname}`, `port ${state.port}`, `userknownhostsfile ${state.userKnownHosts}`, 'globalknownhostsfile none']
       if (state.alias !== undefined) lines.push(`hostkeyalias ${state.alias}`)
+      for (const [setting, value] of Object.entries(state.settings ?? {})) lines.push(`${setting} ${value}`)
       for (let index = 0; index < (state.configPadding ?? 0); index++) lines.push(`setenv PADDING_${index}=x`)
       process.stdout.write(`${lines.join('\n')}\n`)
       break

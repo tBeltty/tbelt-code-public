@@ -15,6 +15,7 @@ export function provideWorkingDirectoryFixture(ctx: Context, defaultDirectory = 
     defaultDirectory,
     get,
     ensure: (agent: Agent): Promise<string> => Promise.resolve(get(agent.session)),
+    canonical: (directory: string): Promise<string> => Promise.resolve(directory),
     host: (): undefined => undefined,
   })
 }

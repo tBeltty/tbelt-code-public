@@ -244,6 +244,7 @@ describe('web e2e: Search API web search', () => {
     expect(searchResult.data.meta).toEqual({
       sources: KEPT_SOURCES,
       truncated: true,
+      providers: ['deepseek-search-api'],
     })
   })
 

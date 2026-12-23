@@ -1,5 +1,5 @@
 /** preview accepts existing files and loopback URLs and names the target in its result. */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -16,6 +16,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import * as Present from '../src/index.ts'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -132,4 +133,29 @@ it('registers no preview tool when disabled', async () => {
   const { ctx, owner } = await setup(false)
   expect(ctx.tools.get('preview', owner)).toBeUndefined()
   expect(ctx.tools.get('present', owner)).toBeDefined()
+})
+
+it('gives one session permission to show the same file or URL', async () => {
+  const { ctx, owner, root } = await setup()
+  const [real, other, link] = [join(root, 'real'), join(root, 'other'), join(root, 'link')]
+  for (const path of [real, other]) {
+    await mkdir(path)
+    await writeFile(join(path, 'index.html'), '<h1>hi</h1>')
+  }
+  await symlink(real, link, 'junction')
+  const grant = (target: string, caller = owner) => callSessionGrant(ctx, {
+    definition: ctx.tools.get('preview', owner), arguments: { target }, agent: caller, signal: new AbortController().signal,
+  } as never, 'Confirm')
+  const [file, url] = [await grant('link/index.html'), await grant('http://localhost:5173')]
+  expect([await grant('link/index.html'), await grant('http://localhost:5173')]).toEqual([file, url])
+  const others = [await grant('other/index.html'), await grant('http://localhost:3000')]
+  await rename(link, join(root, 'old'))
+  await symlink(other, link, 'junction')
+  others.push(await grant('link/index.html'))
+  const values = [file, url, ...others]
+  expect(values).not.toContain(undefined)
+  expect(new Set(values).size).toBe(5)
+  const noWorkspace = await agent(ctx, undefined)
+  expect(await grant('index.html', noWorkspace)).toBeUndefined()
+  expect(await grant('http://localhost:1/', noWorkspace)).toEqual(expect.any(String))
 })

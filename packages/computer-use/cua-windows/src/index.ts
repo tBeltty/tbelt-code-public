@@ -106,6 +106,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       : watchWindowActivity(ctx, config, runtime),
     getGuidance: (_kind, systemInput) => windowsGuidance(systemInput, config.inputGap, config.recentActivityWindowMs !== 'off'),
     capabilities: CAPABILITIES,
+    // The helper scrolls with SendInput. It types and pastes with messages to the window.
+    systemInputMethods: ['scroll'],
     disposeNative: () => runtime.dispose(), heldInputState: true,
     permissionParameters: (_method, permission) => ({ permission }),
   })

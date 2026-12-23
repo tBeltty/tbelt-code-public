@@ -30,31 +30,37 @@ describe('approvalModel', () => {
   })
 
   it('offers allow once as the primary action, allow for the session in its menu, and reject', () => {
-    expect(approvalModel({ toolName: 'bash' }).choices).toEqual([
+    expect(approvalModel({ toolName: 'bash', sessionGrant: 'make in /srv' }).choices).toEqual([
       { id: 'allowed-once', labelKey: 'allowOnce', role: 'primary' },
       { id: 'allowed-session', labelKey: 'allowSession', role: 'menu' },
       { id: 'rejected', labelKey: 'reject', role: 'reject' },
     ])
   })
+
+  it('leaves out allow for the session when the requester names no session permission', () => {
+    const model = approvalModel({ toolName: 'bash', reason: 'It writes outside the workspace' })
+    expect(model.choices.map(choice => choice.id)).toEqual(['allowed-once', 'rejected'])
+    expect(model.scopeKey).toBeNull()
+  })
 })
 
 describe('approvalScopeKey', () => {
-  it('names the same permission for the same tool and reason', () => {
-    expect(approvalModel({ toolName: 'bash', reason: 'net' }).scopeKey).toBe(approvalScopeKey({ toolName: 'bash', reason: 'net' }))
+  it('names the same permission for the same tool and session permission, whatever the reason says', () => {
+    const facts = { toolName: 'bash', sessionGrant: 'make in /srv' }
+    expect(approvalModel({ ...facts, reason: 'net' }).scopeKey).toBe(approvalScopeKey({ ...facts, reason: 'disk' }))
   })
 
-  it('separates tools, reasons and a missing reason', () => {
-    const keys = new Set([
-      approvalScopeKey({ toolName: 'bash', reason: 'net' }),
-      approvalScopeKey({ toolName: 'bash', reason: 'disk' }),
-      approvalScopeKey({ toolName: 'edit', reason: 'net' }),
-      approvalScopeKey({ toolName: 'bash' }),
-    ])
-    expect(keys.size).toBe(4)
+  it('separates tools and session permissions, and never uses the reason alone', () => {
+    expect(new Set([
+      approvalScopeKey({ toolName: 'bash', sessionGrant: 'make in /srv' }),
+      approvalScopeKey({ toolName: 'bash', sessionGrant: 'make in /tmp' }),
+      approvalScopeKey({ toolName: 'edit', sessionGrant: 'make in /srv' }),
+    ]).size).toBe(3)
+    expect(approvalScopeKey({ toolName: 'bash', reason: 'net' })).toBeNull()
   })
 
-  it('does not let a tool name run into a reason', () => {
-    expect(approvalScopeKey({ toolName: 'a', reason: 'b\nc' })).not.toBe(approvalScopeKey({ toolName: 'a\nb', reason: 'c' }))
+  it('does not let a tool name run into a session permission', () => {
+    expect(approvalScopeKey({ toolName: 'a', sessionGrant: 'b\nc' })).not.toBe(approvalScopeKey({ toolName: 'a\nb', sessionGrant: 'c' }))
   })
 })
 
@@ -69,11 +75,10 @@ describe('approvalOutcome', () => {
 describe('ApprovalGrants', () => {
   it('answers only for permissions that were granted', () => {
     const grants = new ApprovalGrants()
-    const key = approvalScopeKey({ toolName: 'bash', reason: 'net' })
-    expect(grants.allows(key)).toBe(false)
-    grants.grant(key)
-    expect(grants.allows(key)).toBe(true)
-    expect(grants.allows(approvalScopeKey({ toolName: 'bash', reason: 'disk' }))).toBe(false)
+    expect(grants.allows('make in /srv')).toBe(false)
+    grants.grant('make in /srv')
+    expect(grants.allows('make in /srv')).toBe(true)
+    expect(grants.allows('make in /tmp')).toBe(false)
   })
 
   it('forgets every grant on clear', () => {

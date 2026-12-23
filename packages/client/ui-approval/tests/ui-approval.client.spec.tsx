@@ -23,6 +23,7 @@ type ApprovalListener = (
     callId?: string
     reason?: string
     displayReason?: PendingApproval['displayReason']
+    sessionGrant?: string
     signal?: AbortSignal
   },
   next: () => Promise<'unavailable'>,
@@ -273,18 +274,21 @@ describe('approval Remote Event consumer', () => {
     const scope = createScope(bench.ctx, id('s1'))
     await scope.fiber.await()
     const next = vi.fn(() => Promise.resolve<'unavailable'>('unavailable'))
-    const first = bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs network' }, next)
+    const first = bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs network', sessionGrant: 'make in /srv' }, next)
+    expect(bench.pending.getSnapshot()[0]!.sessionGrant).toBe('make in /srv')
     await bench.pending.getSnapshot()[0]!.answer('allowed-session')
     await expect(first).resolves.toBe('allowed-once')
 
-    await expect(bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs network' }, next))
+    await expect(bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs disk', sessionGrant: 'make in /srv' }, next))
       .resolves.toBe('allowed-once')
     expect(bench.pending.getSnapshot()).toEqual([])
 
-    const other = bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs disk' }, next)
-    expect(bench.pending.getSnapshot()).toHaveLength(1)
-    await bench.pending.getSnapshot()[0]!.answer('rejected')
-    await expect(other).resolves.toBe('rejected')
+    for (const sessionGrant of ['make in /tmp', undefined]) {
+      const other = bench.listener.call(scope.ctx, { toolName: 'bash', reason: 'needs network', ...sessionGrant === undefined ? {} : { sessionGrant } }, next)
+      expect(bench.pending.getSnapshot()).toHaveLength(1)
+      await bench.pending.getSnapshot()[0]!.answer('rejected')
+      await expect(other).resolves.toBe('rejected')
+    }
     await scope.fiber.dispose()
   })
 
@@ -295,11 +299,11 @@ describe('approval Remote Event consumer', () => {
     await one.fiber.await()
     await two.fiber.await()
     const next = () => Promise.resolve<'unavailable'>('unavailable')
-    const first = bench.listener.call(one.ctx, { toolName: 'bash', reason: 'r' }, next)
+    const first = bench.listener.call(one.ctx, { toolName: 'bash', sessionGrant: 'g' }, next)
     await bench.pending.getSnapshot()[0]!.answer('allowed-session')
     await first
 
-    const second = bench.listener.call(two.ctx, { toolName: 'bash', reason: 'r' }, next)
+    const second = bench.listener.call(two.ctx, { toolName: 'bash', sessionGrant: 'g' }, next)
     expect(bench.pending.getSnapshot()).toHaveLength(1)
     await bench.pending.getSnapshot()[0]!.answer('allowed-once')
     await expect(second).resolves.toBe('allowed-once')
@@ -560,13 +564,19 @@ describe('ApprovalPanel', () => {
   })
 
   it('offers allow for this session from the arrow beside Allow once', async () => {
-    const pending = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const pending = new PendingApproval(id('s1'), { toolName: 'bash', sessionGrant: 'make in /srv' })
     render(<ApprovalPanel {...panelProps(pending)} />)
     expect(screen.queryByRole('menuitem')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More ways to allow' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Allow for this session' }))
     await expect(pending.result).resolves.toBe('allowed-session')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'More ways to allow' }).disabled).toBe(true)
+  })
+
+  it('has no arrow beside Allow once when the request names no session permission', () => {
+    render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), { toolName: 'bash' }))} />)
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'More ways to allow' })).toBeNull()
   })
 
   it('re-enables actions when answering fails', async () => {

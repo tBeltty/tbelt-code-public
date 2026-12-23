@@ -57,6 +57,14 @@ interface WebSearchResult {
 ```
 
 ```ts type-equiv
+/** A search result as `ctx.web.search()` returns it: the provider's result plus which provider answered. */
+interface WebSearchAnswer extends WebSearchResult {
+  /** Ids of the search providers that answered; a consumer that merges searches lists each id once. */
+  readonly providers: readonly string[]
+}
+```
+
+```ts type-equiv
 /**
  * One citeable source. A source always has a URL; `title`, `snippet`, `summary`,
  * and `publishedAt` are optional because not every provider returns them — forcing
@@ -131,7 +139,7 @@ A provider's `available(): boolean` is a cheap LOCAL check (credential presence,
 
 A search or fetch provider may also implement `ready(llmProvider): Promise<boolean>`, a configuration-only check that must not make network calls: it answers whether an operation made for a model request on that chat route has a credential to send. `searchReady(llmProvider?)` and `fetchReady(llmProvider?)` ask only the provider that `search()` or `fetch()` would select (the first of the search chain), treat a provider without `ready()` as ready, and answer true when selection fails, because the operation reports that failure as a `WebError`. Readiness is not a selection input; `dsh-tool-web` offers `web_search` and `web_fetch` to an Agent only while readiness answers true for its route and checks again when the route, a credential, or the registered providers change, so a model step that starts after a false answer neither declares nor dispatches the tool. The DeepSeek Search and Fetch API providers use the route to choose between the account token and the API key, as the [web-deepseek-api authentication](../../packages/web/web-deepseek-api/README.md#authentication) section describes.
 
-Selection never depends on registration, config, or HMR order: a capability has an explicit provider id (config `searchProvider`/`fetchProvider`, or the matching env var feeding the same field), or auto-selects when exactly one usable provider is registered; multiple usable providers with no configured id is `WEB_PROVIDER_AMBIGUOUS`, not first-wins. One fixed preference precedes that rule for search: with no configured id, among the usable providers with a credential a search prefers `deepseek-official` (DeepSeek Messages search, which has no per-search charge) for a model request on the `deepseek-official` or `deepseek-account` route, and `deepseek-search-api` on every other route and outside a model request. `searchReady(llmProvider)` selects the same provider as a search whose request carries that `llmProvider`. A search provider flagged `free` (no credential, such as `exa-free`) is outside that count: it is used only when no provider with a credential is usable, and several usable free providers form a chain tried in registration order, where a provider's failure other than `WEB_ABORTED` moves to the next one and the last failure names the earlier ones. A provider with a credential that fails never falls back to a free provider, so a query reaches only services the user chose or the free default. Each operation reads the configured id when it runs, so a saved settings change applies to the next search or fetch without remounting `ctx.web`.
+Selection never depends on registration, config, or HMR order: a capability has an explicit provider id (config `searchProvider`/`fetchProvider`, or the matching env var feeding the same field), or auto-selects when exactly one usable provider is registered; multiple usable providers with no configured id is `WEB_PROVIDER_AMBIGUOUS`, not first-wins. One fixed preference precedes that rule for search: with no configured id, among the usable providers with a credential a search prefers `deepseek-official` (DeepSeek Messages search, which has no per-search charge) for a model request on the `deepseek-official` or `deepseek-account` route, and `deepseek-search-api` on every other route and outside a model request. `searchReady(llmProvider)` selects the same provider as a search whose request carries that `llmProvider`. A search provider flagged `free` (no credential, such as `exa-free`) is outside that count: it is used only when no provider with a credential is usable, and several usable free providers form a chain tried in registration order, where a provider's failure other than `WEB_ABORTED` moves to the next one and the last failure names the earlier ones. The configured value `free` selects that chain even while a provider with a credential is usable, and fails with `WEB_PROVIDER_CONFIGURED_UNAVAILABLE` when no free provider is. A provider with a credential that fails never falls back to a free provider, so a query reaches only services the user chose or the free default. Each operation reads the configured id when it runs, so a saved settings change applies to the next search or fetch without remounting `ctx.web`.
 
 ## Fetch network policy
 
@@ -163,6 +171,7 @@ The web access service. Registered as `ctx.web` (one instance per context) and e
 
 Selection semantics (resolved at execution time, never order-dependent):
 
+- The configured search value `free` → the usable providers flagged `free`, tried in registration order; none usable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
 - A configured id that is registered and `available()` → that provider.
 - A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.
 - A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
@@ -208,9 +217,9 @@ registerFetchProvider(provider: WebFetchProvider): () => void
  * if the provider over-returns, `sources[]` is truncated and `truncated` set.
  * @param request - the query, the optional result limit, and the route of the model request the search serves.
  * @param signal - optional cancellation signal forwarded to the provider.
- * @returns the provider's results, capped to `request.maxResults`.
+ * @returns the provider's results, capped to `request.maxResults`, and the id of the provider that answered.
  */
-async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>
+async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchAnswer>
 
 /**
  * Whether the provider `search()` would select can authenticate a search made for a

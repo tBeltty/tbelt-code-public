@@ -21,6 +21,7 @@ import LlmRuntime, {
   type StreamChunk,
   type ToolSchema,
 } from '@deepseek-ai/dsh-llm'
+import * as PermissionRules from '@deepseek-ai/dsh-permission-rules'
 import PermissionPresetService, {
   AUTO_PRESET,
   type Config as PermissionConfig,
@@ -45,7 +46,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import ToolRuntime, { RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, projectToolSchema, type PreToolDecision, type ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import ApprovalService, { setApprovalPolicy, type ApprovalOutcome } from '@deepseek-ai/dsh-user-approval'
+import ApprovalService, { setApprovalPolicy, type ApprovalOutcome, type ApprovalRequest } from '@deepseek-ai/dsh-user-approval'
 import * as AutoReview from '@deepseek-ai/dsh-experimental-auto-review'
 
 const EXPECTED_REVIEW_POLICY = `REVIEW_POLICY
@@ -1040,6 +1041,30 @@ describe('native review request', () => {
     ])
   })
 
+  it('gives one session permission to the same call that the reviewer denies for the same reason', async () => {
+    const deny = (reason?: string) => decisionChunks(JSON.stringify({ risk: 'high', decision: 'deny', ...reason === undefined ? {} : { reason } }))
+    const { ctx } = await harness([deny(), deny(), deny(), deny('sends a file'), deny('sends a file'), deny('deletes a file')])
+    registerProbe(ctx)
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => {
+      grants.push(request.sessionGrant)
+      return Promise.resolve<ApprovalOutcome>('rejected')
+    })
+    const { session, agent } = await autoSession(ctx, 'ask-grants')
+    appendHeader(session, [{ name: 'probe', description: 'probe', parameters: { type: 'object' } }])
+    session.append('turn/start', { turn: 1 })
+    for (const [index, path] of ['a', 'a', 'b', 'a', 'b', 'a'].entries()) {
+      const callId = brandString<ToolCallId>(`ask-grants-${index}`)
+      appendAssistant(session, [{ type: 'tool-call', id: callId, name: 'probe', arguments: JSON.stringify({ path }) }], 1, index + 1)
+      appendNativeCall(session, callId, 'probe', JSON.stringify({ path }), 1, index + 1)
+      await executeToolFixture(ctx, { signal: new AbortController().signal, callId, name: 'probe', arguments: { path }, agent })
+    }
+    expect(grants).toHaveLength(6)
+    expect(grants[0]).toEqual(expect.any(String))
+    expect(grants[1]).toBe(grants[0])
+    expect(new Set(grants).size).toBe(5)
+  })
+
   it('keeps a downstream denial ahead of asking the user', async () => {
     const { ctx } = await harness([decisionChunks('{"risk":"medium","decision":"deny"}')])
     const probe = registerProbe(ctx)
@@ -1063,6 +1088,65 @@ describe('native review request', () => {
     expect(result).toMatchObject({ isError: true, error: { message: 'downstream guard' } })
     expect(asked).toBe(false)
     expect(probe.runs()).toBe(0)
+  })
+
+  it.each([
+    { reason: 'sends a file', asked: 'Auto review denied tool "probe": sends a file; rule question', shown: 'Auto review denied this call: sends a file; rule question' },
+    { reason: undefined, asked: 'Auto review denied tool "probe"; rule question', shown: 'Auto review denied this call. rule question' },
+  ])('asks one question with the reasons of the reviewer and of a later listener (reviewer reason: $reason)', async ({ reason, asked, shown }) => {
+    const { ctx } = await harness([decisionChunks(JSON.stringify({ risk: 'high', decision: 'deny', ...reason === undefined ? {} : { reason } }))])
+    const probe = registerProbe(ctx)
+    const requests: ApprovalRequest[] = []
+    ctx.on('approval/request', (request) => {
+      requests.push(request)
+      return Promise.resolve<ApprovalOutcome>('rejected')
+    })
+    ctx.on('tools/pre-execute', () => Promise.resolve<PreToolDecision>({ kind: 'ask', reason: 'rule question' }))
+    const { session, agent } = await autoSession(ctx, 'ask-later-question')
+    appendHeader(session, [{ name: 'probe', description: 'probe', parameters: { type: 'object' } }])
+    session.append('turn/start', { turn: 1 })
+    const callId = brandString<ToolCallId>('ask-later-question-call')
+    appendAssistant(session, [{ type: 'tool-call', id: callId, name: 'probe', arguments: '{}' }])
+    appendNativeCall(session, callId, 'probe', '{}')
+
+    await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId, name: 'probe', arguments: {}, agent,
+    })
+
+    expect(requests.map(request => [request.reason, request.displayReason?.en])).toEqual([[asked, shown]])
+    expect(probe.runs()).toBe(0)
+  })
+
+  it('a reversible permission rule asks again after the user rejects the question of the reviewer', async () => {
+    const deny = decisionChunks('{"risk":"medium","decision":"deny"}')
+    const allow = decisionChunks('{"risk":"low","decision":"allow"}')
+    const { ctx } = await harness([deny, allow, allow])
+    await ctx.plugin(PermissionRules, {
+      rules: [{ priority: 0, match: { tool: 'probe' }, outcome: 'ask', risk: 'reversible', description: 'rule question' }],
+    })
+    const probe = registerProbe(ctx)
+    const review = 'Auto review denied tool "probe"'
+    const asked: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => {
+      asked.push(request.reason)
+      return Promise.resolve<ApprovalOutcome>(request.reason === review ? 'rejected' : 'allowed-once')
+    })
+    const { session, agent } = await autoSession(ctx, 'ask-rule-again')
+    appendHeader(session, [{ name: 'probe', description: 'probe', parameters: { type: 'object' } }])
+    session.append('turn/start', { turn: 1 })
+
+    const seen: unknown[] = []
+    for (const step of [1, 2, 3]) {
+      const callId = brandString<ToolCallId>(`ask-rule-again-${step}`)
+      appendAssistant(session, [{ type: 'tool-call', id: callId, name: 'probe', arguments: '{}' }], 1, step)
+      appendNativeCall(session, callId, 'probe', '{}', 1, step)
+      asked.length = 0
+      await executeToolFixture(ctx, { signal: new AbortController().signal, callId, name: 'probe', arguments: {}, agent })
+      seen.push([[...asked], probe.runs()])
+    }
+
+    // The third call is the first one after an accepted call that ran.
+    expect(seen).toEqual([[['rule question', review], 0], [['rule question'], 1], [[], 2]])
   })
 
   it('fails every non-protocol result with its specific error instead of a denial', async () => {

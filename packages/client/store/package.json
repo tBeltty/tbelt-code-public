@@ -22,13 +22,15 @@
     "./package.json": "./package.json"
   },
   "license": "MIT",
+  "dependencies": {
+    "immer": "^10.1.1",
+    "zustand": "~4.5.7"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "workspace:~",
-    "zustand": "~4.5.7",
-    "immer": "^10.1.1"
+    "@deepseek-ai/cordis": "workspace:~"
   },
   "files": [
     "lib/index.js",

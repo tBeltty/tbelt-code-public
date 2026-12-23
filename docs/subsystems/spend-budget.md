@@ -6,7 +6,7 @@ Source: [`packages/guard/spend-budget/src/index.ts`](../../packages/guard/spend-
 
 ## Data
 
-`SpendSummary` reports one session and the current month as `SpendScopeSummary` values: `spentUsd`, the optional `limitUsd`, and `unpricedCalls`, the requests whose route publishes no price. `SpendLimitBreach` names one reached limit by `scope` (`session` or `month`).
+`SpendSummary` reports one session and the current month as `SpendScopeSummary` values: `spentUsd`, the optional `limitUsd`, and `unpricedCalls`, the requests whose route publishes no price. `SpendLimitBreach` names one reached limit by `scope` (`session` or `month`). `SpendLimitChange` names the limit a client changes by the same `scope`, with its new `limitUsd`; an absent value removes the limit.
 
 ## Placement
 
@@ -52,7 +52,18 @@ summary(session: SessionId): SpendSummary
 @Remote('month') async settledMonth(): Promise<SpendMonthReading>
 
 /**
- * Set or clear the spend limit of a Session's budget Session.
+ * Change one limit for a client and read the result back.
+ * @param session - the Session in view; a `session` change applies to its budget Session.
+ * @param change - the limit to change and its new value.
+ * @returns the figures after the change is stored and pending accounting has settled.
+ * @throws RangeError when the new limit is not a finite number at or above 0.
+ * @throws HarnessError `SPEND_LIMIT_NOT_EDITABLE` when the monthly limit cannot be changed here.
+ */
+@Remote('changeLimit') async changeLimit(session: SessionId, change: SpendLimitChange): Promise<SpendSummaryReading>
+
+/**
+ * Set or clear the spend limit of a Session's budget Session, then emit
+ * `spend-budget/session-limits-changed`.
  * @param session - any Session; a subagent Session sets its top Session's limit.
  * @param limitUsd - limit in US dollars, or `undefined` to remove the limit.
  * @returns after the limit is durably stored.
@@ -82,4 +93,28 @@ async whenSettled(): Promise<void>
 Types: [SessionId](core.md)
 
 Source: [`packages/guard/spend-budget/src/index.ts`](../../packages/guard/spend-budget/src/index.ts)
+
+<a id="spend-budget-events"></a>
+
+### `spend-budget/*` events
+
+<a id="spend-budgetsession-limits-changed--emit"></a>
+
+#### `spend-budget/session-limits-changed` — emit
+
+A Session spend limit was stored or removed. Payload-free; consumers re-read `ctx.spendBudget.summary()` (Remote `spendBudget/summary`). Fires after the durable write. A monthly limit change is announced by `settings/document-updated` instead, because Settings owns that value. Observer failures are contained and cannot veto the change.
+
+```ts cordis-catalog
+/**
+ * A Session spend limit was stored or removed. Payload-free; consumers
+ * re-read `ctx.spendBudget.summary()` (Remote `spendBudget/summary`). Fires
+ * after the durable write. A monthly limit change is announced by
+ * `settings/document-updated` instead, because Settings owns that value.
+ * Observer failures are contained and cannot veto the change.
+ * @mode emit
+ */
+'spend-budget/session-limits-changed'(): void
+```
+
+Source: [`packages/guard/spend-budget/src/types.ts`](../../packages/guard/spend-budget/src/types.ts)
 <!-- END GENERATED cordis-surface -->

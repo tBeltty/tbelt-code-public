@@ -139,7 +139,6 @@ Append-only tool results follow the reusable request prefix.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
 These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
 
 - **The tool requires an owning agent and a real PTY backend** — agent-less calls and backends that cannot start an interactive shell fail.

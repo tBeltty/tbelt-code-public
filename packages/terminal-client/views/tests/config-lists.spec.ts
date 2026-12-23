@@ -4,7 +4,7 @@ import { permissionItems } from '../src/permission.ts'
 import { bundleItems, PLUGIN_INSTALL, PLUGIN_SINGLE, pluginItems } from '../src/plugins.ts'
 import { presetItems } from '../src/presets.ts'
 import { CUSTOM_PROVIDER, providerItems } from '../src/providers.ts'
-import { namespaceItems, SETTINGS_DOCUMENT, settingItems, shownValue, WEB_SEARCH_AUTOMATIC, webSearchItems } from '../src/settings.ts'
+import { namespaceItems, SETTINGS_DOCUMENT, settingItems, shownValue, WEB_SEARCH_AUTOMATIC, WEB_SEARCH_FREE, webSearchItems } from '../src/settings.ts'
 import type { ProviderListRow } from '../src/providers.ts'
 
 describe('provider list', () => {
@@ -43,13 +43,15 @@ describe('settings lists', () => {
     expect(shownValue({ list: 'a'.repeat(80) }).length).toBeLessThanOrEqual(40)
   })
 
-  it('lists automatic first and marks the pinned web search provider', () => {
+  it('lists free search first, then automatic, and marks the current web search choice', () => {
     const rows = [{ id: 'brave', keyConfigured: true }, { id: 'tavily', keyConfigured: false }]
     const pinned = webSearchItems(rows, 'tavily')
-    expect(pinned.map(item => item.value)).toEqual([WEB_SEARCH_AUTOMATIC, 'brave', 'tavily'])
-    expect(pinned.map(item => item.current)).toEqual([false, false, true])
-    expect(pinned.map(item => item.detail)).toEqual([expect.any(String), 'key stored', 'no key'])
-    expect(webSearchItems(rows, undefined)[0]!.current).toBe(true)
+    expect(pinned.map(item => item.value)).toEqual([WEB_SEARCH_FREE, WEB_SEARCH_AUTOMATIC, 'brave', 'tavily'])
+    expect(pinned.map(item => item.current)).toEqual([false, false, false, true])
+    expect(pinned[0]!.label).toBe('Free, no key (Exa and DuckDuckGo)')
+    expect(pinned.map(item => item.detail)).toEqual([undefined, expect.any(String), 'key stored', 'no key'])
+    expect(webSearchItems(rows, undefined).map(item => item.current)).toEqual([false, true, false, false])
+    expect(webSearchItems(rows, 'free').map(item => item.current)).toEqual([true, false, false, false])
   })
 
   it('shows each value, or whether a secret is stored without reading it', () => {

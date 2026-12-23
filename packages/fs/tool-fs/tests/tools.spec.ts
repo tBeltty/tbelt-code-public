@@ -1109,6 +1109,69 @@ describe('sandbox escalation API (write/edit)', () => {
     }])
   })
 
+  it.each(['write', 'edit'] as const)('gives one session permission to %s the same file', async (tool) => {
+    const { ctx, fs } = await setupConfining({ approval: true })
+    onTestFinished(() => ctx.fiber.dispose())
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve('allowed-once' as const) })
+    const agent = await escalationAgent()
+    const grant = async (args: Record<string, unknown>) => {
+      const asked = grants.length
+      await call(ctx, tool, { file_path: 'a.txt', ...tool === 'write' ? { content: 'x' } : { old_string: 'x', new_string: 'y' }, ...args }, agent)
+      expect(grants).toHaveLength(asked + 1)
+      return grants.at(-1)
+    }
+    const differing = async (args: Record<string, unknown>) => {
+      const values = [await grant({ ...args, file_path: 'b.txt' })]
+      // The path stays and the file that it leads to changes.
+      const target = await fs.resolve('moved.txt')
+      const resolve = vi.spyOn(fs, 'resolve').mockResolvedValueOnce(target).mockResolvedValueOnce(target)
+      values.push(await grant(args))
+      resolve.mockRestore()
+      return values
+    }
+    const wider = { sandbox_permissions: 'danger-full-access', justification: 'the test needs it' }
+    const escalated = await grant(wider)
+    expect(escalated).toEqual(expect.any(String))
+    expect(await grant({ ...wider, ...tool === 'write' ? { content: 'z' } : { new_string: 'z' } })).toBe(escalated)
+    for (const value of await differing(wider)) expect(value).not.toBe(escalated)
+    expect(await grant({ ...wider, justification: 'another reason' })).not.toBe(escalated)
+
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    const confirmed = await grant({})
+    expect(confirmed).toEqual(expect.any(String))
+    expect(await grant({})).toBe(confirmed)
+    for (const value of await differing({})) expect(value).not.toBe(confirmed)
+  })
+
+  it.each(['read', 'read_image'] as const)('gives one session permission to %s the same file', async (tool) => {
+    const { ctx, fs } = await setupConfining({ approval: true })
+    onTestFinished(() => ctx.fiber.dispose())
+    // The image tool loads with an attachment store, which it reaches after the approval.
+    ctx.provide('attachments', {} as never)
+    await vi.waitFor(() => { expect(ctx.tools.get(tool)).toBeDefined() })
+    ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+    const grants: (string | undefined)[] = []
+    ctx.on('approval/request', (request) => { grants.push(request.sessionGrant); return Promise.resolve('allowed-once' as const) })
+    const agent = await escalationAgent()
+    const grant = async (args: Record<string, unknown> = {}) => {
+      await call(ctx, tool, { file_path: 'a.png', ...args }, agent)
+      return grants.at(-1)
+    }
+    const first = await grant()
+    expect(first).toEqual(expect.any(String))
+    expect(await grant(tool === 'read' ? { offset: 1 } : {})).toBe(first)
+    expect(await grant({ file_path: 'b.png' })).not.toBe(first)
+    // The path stays and the file that it leads to changes.
+    const target = await fs.resolve('moved.png')
+    vi.spyOn(fs, 'resolve').mockResolvedValueOnce(target)
+    expect(await grant()).not.toBe(first)
+    if (tool === 'read') for (const args of [{ offset: 2 }, { limit: 5 }]) expect(await grant(args)).not.toBe(first)
+    vi.spyOn(fs, 'resolve').mockRejectedValueOnce(new FsError('unreachable', 'FS_IO_ERROR'))
+    expect(await grant()).toBeUndefined()
+    expect(grants).toHaveLength(tool === 'read' ? 7 : 5)
+  })
+
   it.each(['workspace-write', 'danger-full-access'] as const)('writes under repeated %s without approval', async (mode) => {
     const { ctx, fs } = await setupConfining()
     const result = await call(ctx, 'write', {

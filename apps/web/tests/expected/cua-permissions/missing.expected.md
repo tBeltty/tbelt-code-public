@@ -19,7 +19,7 @@
   - paragraph: Animate the virtual cursor during actions. Adds a brief delay to pointer actions and uses extra resources; turn off for better performance.
   - switch "Show operation animations" [checked]
   - strong: Allow requests to use the system mouse and keyboard
-  - paragraph: Let the agent request control of your mouse and keyboard during a session. Your manual approval is still required once per session.
+  - paragraph: Let the agent request control of your mouse and keyboard during a session. You approve each action.
   - switch "Allow requests to use the system mouse and keyboard"
 - region "Saved application permissions":
   - heading "Saved application permissions" [level=3]

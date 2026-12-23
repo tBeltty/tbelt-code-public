@@ -18,10 +18,10 @@ export async function prepareFixture(ctx) {
   })
 }
 
-/** Accept the session prompts for the recorded programs. */
+/** Accept every prompt of the recorded programs. */
 export async function apply(ctx) {
   await prepareFixture(ctx)
   ctx.on('user-questions/request', async request => ({ answers: request.questions.map(question => ({
-    id: question.id, selected: ['Allow for this session'],
+    id: question.id, selected: [question.intent.approve],
   })) }))
 }

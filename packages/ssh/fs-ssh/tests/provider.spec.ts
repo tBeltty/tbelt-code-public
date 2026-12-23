@@ -264,3 +264,10 @@ it.each([
   dispatch.mockResolvedValue(outcome)
   await expect(fs.moveFile(target, target, {})).rejects.toMatchObject({ code: 'FS_IO_ERROR' })
 })
+
+it('names each connection to the remote machine, unlike a provider of local files', async () => {
+  const [first, second] = [await setup(), await setup()]
+  expect(first.fs.connection).toEqual(expect.any(String))
+  expect(first.fs.connection).toBe(first.fs.connection)
+  expect(second.fs.connection).not.toBe(first.fs.connection)
+})

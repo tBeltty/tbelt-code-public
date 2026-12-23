@@ -35,7 +35,9 @@ import { settlementUsage, usageCostUsd, utcMonthOf } from './cost.ts'
 import { findBreaches, SPEND_LIMIT_CODE, spendLimitMessage } from './limits.ts'
 import { spendDomainSpec } from './spec.ts'
 import type { MonthSpendRecord, SessionSpendRecord } from './spec.ts'
-import type { SpendMonth, SpendMonthReading, SpendScopeSummary, SpendSummary, SpendSummaryReading } from './types.ts'
+import type {
+  SpendLimitChange, SpendMonth, SpendMonthReading, SpendScopeSummary, SpendSummary, SpendSummaryReading,
+} from './types.ts'
 
 export type * from './types.ts'
 export type { MonthSpendRecord, SessionSpendRecord } from './spec.ts'
@@ -173,7 +175,24 @@ export default class SpendBudget extends TypertRemoteService {
   }
 
   /**
-   * Set or clear the spend limit of a Session's budget Session.
+   * Change one limit for a client and read the result back.
+   * @param session - the Session in view; a `session` change applies to its budget Session.
+   * @param change - the limit to change and its new value.
+   * @returns the figures after the change is stored and pending accounting has settled.
+   * @throws RangeError when the new limit is not a finite number at or above 0.
+   * @throws HarnessError `SPEND_LIMIT_NOT_EDITABLE` when the monthly limit cannot be changed here.
+   */
+  @Remote('changeLimit')
+  async changeLimit(session: SessionId, change: SpendLimitChange): Promise<SpendSummaryReading> {
+    await (change.scope === 'session'
+      ? this.setSessionLimit(session, change.limitUsd)
+      : this.setMonthlyLimit(change.limitUsd))
+    return this.settledSummary(session)
+  }
+
+  /**
+   * Set or clear the spend limit of a Session's budget Session, then emit
+   * `spend-budget/session-limits-changed`.
    * @param session - any Session; a subagent Session sets its top Session's limit.
    * @param limitUsd - limit in US dollars, or `undefined` to remove the limit.
    * @returns after the limit is durably stored.
@@ -187,6 +206,12 @@ export default class SpendBudget extends TypertRemoteService {
       const { limitUsd: _previous, ...current } = table.get(budgetSession) ?? EMPTY_SESSION
       await table.put(budgetSession, limitUsd === undefined ? current : { ...current, limitUsd })
     })
+    try {
+      this.ctx.emit('spend-budget/session-limits-changed')
+    } catch (error: unknown) {
+      // The limit is stored; a failing observer must not report the change as failed.
+      this.ctx.logger.warn('spend-budget: a spend-budget/session-limits-changed listener failed: %s', errorMessage(error))
+    }
   }
 
   /**

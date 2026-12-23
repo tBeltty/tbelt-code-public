@@ -33,8 +33,8 @@ function ApprovalFlow({ pending, reason, detail, t }: {
 }) {
   const [answered, setAnswered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const { toolName, callId } = pending
-  const model = useMemo(() => approvalModel({ toolName, callId, reason }), [toolName, callId, reason])
+  const { toolName, callId, sessionGrant } = pending
+  const model = useMemo(() => approvalModel({ toolName, callId, reason, sessionGrant }), [toolName, callId, reason, sessionGrant])
   const menuChoices = useMemo(() => model.choices.filter(choice => choice.role === 'menu'), [model])
   const waiting = useRef(false)
   const active = useRef(true)
@@ -107,7 +107,7 @@ function ApprovalFlow({ pending, reason, detail, t }: {
             <Button variant="primary" disabled={answered} onClick={allowOnce}>
               {t('allowOnce')}
             </Button>
-            <Menu
+            {menuChoices.length > 0 && <Menu
               open={menuOpen}
               onClose={closeMenu}
               items={menuChoices.map(choice => ({ id: choice.id, label: t(choice.labelKey) }))}
@@ -123,7 +123,7 @@ function ApprovalFlow({ pending, reason, detail, t }: {
                   <IconChevronDownOutlineRegular />
                 </Button>
               )}
-            />
+            />}
           </div>
         </div>
       </div>

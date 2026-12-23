@@ -1,5 +1,6 @@
 /**
- * Session-scoped memory of a granted `reversible`-tier `ask` decision, so an
+ * Session-scoped memory of a `reversible`-tier `ask` that the user accepted for
+ * a call that then reached dispatch, so an
  * identical later call in the same session can be auto-approved without
  * asking again. Deliberately narrow: nothing in this module, or any caller
  * of it, ever stores or consults an `irreversible`-tier decision — the only
@@ -16,18 +17,18 @@ import type { SessionId } from '@deepseek-ai/dsh-session'
 
 /**
  * Build the cache key for one call shape: same tool, same arguments, same
- * question. Two calls with the same tool name but different arguments (e.g.
+ * directory, same question. Two calls with the same tool name but different arguments (e.g.
  * two different shell commands both classified `reversible`) are deliberately
  * distinct entries — "the identical call" means identical arguments, not merely
  * the same matched rule. A rule edited later asks another question, which an
  * earlier grant does not answer.
  * @param toolName - the registry tool name of the pending call.
  * @param args - the pending call's raw arguments (losslessly JSON-serializable, per `ToolExecutionInput.arguments`'s own contract).
- * @param reason - the question that the user answers.
+ * @param sessionGrant - the permission to repeat the call, which holds its directory and the question that the user answers.
  * @returns a stable string key for this exact call shape and question.
  */
-export function reversibleAskCacheKey(toolName: string, args: unknown, reason: string): string {
-  return JSON.stringify([toolName, args, reason])
+export function reversibleAskCacheKey(toolName: string, args: unknown, sessionGrant: string): string {
+  return JSON.stringify([toolName, args, sessionGrant])
 }
 
 /**
@@ -50,7 +51,7 @@ export class ReversibleAskCache {
   }
 
   /**
-   * Record that this exact call shape was just granted in this session.
+   * Record that this exact call shape was granted and dispatched in this session.
    * @param sessionId - the session the call belongs to.
    * @param key - a key from {@link reversibleAskCacheKey}.
    */

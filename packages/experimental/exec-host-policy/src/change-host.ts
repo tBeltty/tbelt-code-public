@@ -1,7 +1,9 @@
 /** The `change_host` tool. @module */
-import type { ExecHostContext, ExecHostRegistry } from '@deepseek-ai/dsh-exec-host'
+import type { Context } from '@deepseek-ai/cordis'
+import type { ExecHostContext } from '@deepseek-ai/dsh-exec-host'
 import { defineTool, RUN_CODE_NAME, ToolArgsError, ToolContextUnavailableError, type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
+import { argumentScope } from '@deepseek-ai/dsh-tools/pipeline'
+import type {} from '@deepseek-ai/dsh-working-directory'
 import { z } from 'zod'
 import type { ExecHostAliases } from './aliases.ts'
 import type { ExecHostSelection } from './selection.ts'
@@ -49,16 +51,14 @@ export async function resolveDirectory(
  * among the machines its Session may use. The tool records the selection through `workingDirectory.setHost()` after
  * it checked the requested directory on the host, so the rejection of a `working-directory/access` listener fails
  * the call at that point.
- * @param execHosts - registry that runs the directory check on the selected execution host.
+ * @param ctx - context with the registry that runs the directory check on the selected execution host, and the service
+ *   that records each selection and keeps the Session's local directory.
  * @param aliases - names of the selectable execution hosts.
  * @param selection - per-Session allowed hosts and the last directory of each execution host.
- * @param workingDirectory - the service that records each selection and keeps the Session's local directory.
  * @returns the definition; it declares `host: 'explicit'` and no concurrency safety, so it orders the calls around it.
  */
-export function changeHostTool(
-  execHosts: ExecHostRegistry, aliases: ExecHostAliases, selection: ExecHostSelection,
-  workingDirectory: Pick<WorkingDirectoryService, 'setHost'>,
-): ToolDefinition {
+export function changeHostTool(ctx: Context, aliases: ExecHostAliases, selection: ExecHostSelection): ToolDefinition {
+  const { execHosts, workingDirectory } = ctx
   const resolve = execHosts.define(resolveDirectory, { result: directorySchema })
 
   return defineTool({
@@ -96,6 +96,16 @@ export function changeHostTool(
             : `Tool calls now run on ${where}.`,
         }]
       },
+    },
+    // The next calls run on the selected machine, so an approval covers the one that the host name reaches now.
+    async approvalScope(args, exec) {
+      const scope = await argumentScope(ctx, exec)
+      if (scope === undefined || exec.agent === undefined) return undefined
+      const { session } = exec.agent
+      const { host } = aliases.resolve(args.host, selection.allowed(session))
+      if (host === undefined) return scope
+      const identity = await execHosts.identity(execHosts.handle(host), exec.signal)
+      return identity === undefined ? undefined : JSON.stringify([scope, identity, selection.cwd(session, host)])
     },
     async execute(args, exec) {
       const agent = exec.agent

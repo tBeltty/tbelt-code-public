@@ -1,5 +1,5 @@
 /** The registered patch capability shares native/PTC values and preserves known partial effects. */
-import { chmod, mkdir, symlink } from 'node:fs/promises'
+import { chmod, mkdir, rm, symlink } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
@@ -70,6 +70,26 @@ it('returns exact native values and applied metadata for all four operation kind
   expect(await t.bytes('edit')).toBe('new\n')
   expect(await t.bytes('destination')).toBe('new\n')
   await expect(t.bytes('source')).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('covers the same patch on the same files with one session permission', async () => {
+  const t = await setup()
+  for (const name of ['one', 'two']) await mkdir(resolve(t.workspace, name))
+  const link = resolve(t.workspace, 'link')
+  await symlink(resolve(t.workspace, 'one'), link, 'junction')
+  const scope = (text: string) => t.ctx.tools.get('apply_patch')!.approvalScope!({ input: text }, t.exec)
+  const text = patch(update('a'), move('b', 'link/c'))
+  const first = await scope(text)
+  expect(first).toEqual(expect.any(String))
+  expect(await scope(text)).toBe(first)
+  expect(await scope(patch(update('a'), move('b', 'link/d')))).not.toBe(first)
+  expect(await scope(patch(update('a', 'old', 'other'), move('b', 'link/c')))).not.toBe(first)
+  await rm(link, { recursive: true })
+  await symlink(resolve(t.workspace, 'two'), link, 'junction')
+  expect(await scope(text)).not.toBe(first)
+  expect(await scope('invalid')).toBeUndefined()
+  vi.spyOn(t.fs, 'resolve').mockRejectedValueOnce(new Error('unreachable'))
+  expect(await scope(text)).toBeUndefined()
 })
 
 it('returns the empty patch confirmation', async () => {

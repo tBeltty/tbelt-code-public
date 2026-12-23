@@ -16,11 +16,11 @@ import type {
   WebFetchResult,
   WebProviderInfo,
   WebProviderList,
+  WebSearchAnswer,
   WebSearchKeyCheck,
   WebSearchProvider,
   WebSearchProviderInfo,
   WebSearchRequest,
-  WebSearchResult,
 } from './types.ts'
 import { WebError } from './types.ts'
 
@@ -34,6 +34,7 @@ export type {
   WebFetchResult,
   WebProviderInfo,
   WebProviderList,
+  WebSearchAnswer,
   WebSearchKeyCheck,
   WebSearchProvider,
   WebSearchProviderInfo,
@@ -74,6 +75,9 @@ const DEEPSEEK_ROUTE_SEARCH_PROVIDER = 'deepseek-official'
 /** Search provider preferred on every other route and outside a model request while none is configured. */
 const OTHER_ROUTE_SEARCH_PROVIDER = 'deepseek-search-api'
 
+/** `searchProvider` value that selects the usable free providers and ignores every provider with a key. */
+const FREE_SEARCH_PROVIDERS = 'free'
+
 /**
  * Config for the web seam. `searchProvider` / `fetchProvider` pin which provider
  * wins for each capability; both are optional (a single registered usable
@@ -84,8 +88,9 @@ const OTHER_ROUTE_SEARCH_PROVIDER = 'deepseek-search-api'
  */
 export interface WebRuntimeConfig {
   /**
-   * Explicit search provider id. Omitted = the usable DeepSeek provider assigned to the route of the model
-   * request, and otherwise the search chain that `search()` tries.
+   * Explicit search provider id, or `free` for the search providers that need no key. Omitted = the usable
+   * DeepSeek provider assigned to the route of the model request, and otherwise the search chain that
+   * `search()` tries.
    */
   readonly searchProvider?: Volatile<string | undefined>
   /** Explicit fetch provider id. Omitted = auto-select when exactly one usable. */
@@ -97,6 +102,8 @@ export interface WebRuntimeConfig {
  * and exposed to Clients as the `web` Remote namespace (`listProviders`).
  *
  * Selection semantics (resolved at execution time, never order-dependent):
+ * - The configured search value `free` → the usable providers flagged `free`, tried in registration
+ *   order; none usable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.
  * - A configured id that is registered and `available()` → that provider.
  * - A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.
  * - A configured id registered but unavailable →
@@ -226,9 +233,9 @@ export class WebRuntime extends TypertRemoteService {
    * if the provider over-returns, `sources[]` is truncated and `truncated` set.
    * @param request - the query, the optional result limit, and the route of the model request the search serves.
    * @param signal - optional cancellation signal forwarded to the provider.
-   * @returns the provider's results, capped to `request.maxResults`.
+   * @returns the provider's results, capped to `request.maxResults`, and the id of the provider that answered.
    */
-  async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+  async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchAnswer> {
     const chain = this.selectSearchChain(request.llmProvider)
     return capSources(await searchThrough(chain, request, signal), request.maxResults)
   }
@@ -411,13 +418,21 @@ function resolveProvider<P extends ResolvableProvider>(selection: Selection<P>):
 }
 
 /**
- * Resolve the providers one search tries, in order. A pinned provider is the
- * whole chain; otherwise a usable provider with a credential wins, and the
- * usable free providers apply only when there is none.
+ * Resolve the providers one search tries, in order. `free` selects the usable
+ * free providers alone, and a pinned provider is the whole chain; otherwise a
+ * usable provider with a credential wins, and the usable free providers apply
+ * only when there is none.
  */
 function resolveSearchChain(selection: Selection<WebSearchProvider>): [WebSearchProvider, ...WebSearchProvider[]] {
-  if (selection.configuredId !== undefined) return [resolveProvider(selection)]
   const usable = [...selection.providers.values()].filter(provider => provider.available())
+  if (selection.configuredId === FREE_SEARCH_PROVIDERS) {
+    const [first, ...rest] = usable.filter(provider => provider.free === true)
+    if (first === undefined) {
+      throw new WebError('free web search is selected but no free search provider is usable', 'WEB_PROVIDER_CONFIGURED_UNAVAILABLE')
+    }
+    return [first, ...rest]
+  }
+  if (selection.configuredId !== undefined) return [resolveProvider(selection)]
   const keyed = usable.filter(provider => provider.free !== true)
   if (keyed.length > 0) {
     return [resolveProvider({ ...selection, providers: new Map(keyed.map(provider => [provider.id, provider])) })]
@@ -436,23 +451,28 @@ async function searchThrough(
   chain: readonly [WebSearchProvider, ...WebSearchProvider[]],
   request: WebSearchRequest,
   signal?: AbortSignal,
-): Promise<WebSearchResult> {
+): Promise<WebSearchAnswer> {
   const failures: string[] = []
   const last = chain.at(-1) as WebSearchProvider
   for (const provider of chain.slice(0, -1)) {
     try {
-      return await provider.search(request, signal)
+      return await searchWith(provider, request, signal)
     } catch (error: unknown) {
       if (!isFailover(error, signal)) throw error
       failures.push(`${provider.id}: ${error.message}`)
     }
   }
   try {
-    return await last.search(request, signal)
+    return await searchWith(last, request, signal)
   } catch (error: unknown) {
     if (failures.length === 0 || !isFailover(error, signal)) throw error
     throw new WebError(`${error.message} (earlier: ${failures.join('; ')})`, error.code, { cause: error })
   }
+}
+
+/** Run one search through one provider and name that provider in the result. */
+async function searchWith(provider: WebSearchProvider, request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchAnswer> {
+  return { ...await provider.search(request, signal), providers: [provider.id] }
 }
 
 /** True for a provider failure the next provider of a chain may answer; cancellation is not one. */
@@ -461,7 +481,7 @@ function isFailover(error: unknown, signal: AbortSignal | undefined): error is W
 }
 
 /** Enforce `maxResults` on a search result: truncate `sources[]` and flag it. */
-function capSources(result: WebSearchResult, maxResults: number | undefined): WebSearchResult {
+function capSources(result: WebSearchAnswer, maxResults: number | undefined): WebSearchAnswer {
   if (maxResults === undefined || result.sources.length <= maxResults) return result
   return { ...result, sources: result.sources.slice(0, maxResults), truncated: true }
 }

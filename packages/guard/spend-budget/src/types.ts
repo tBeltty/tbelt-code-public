@@ -6,6 +6,20 @@
 import type { ReachedSpendLimit } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * A Session spend limit was stored or removed. Payload-free; consumers
+     * re-read `ctx.spendBudget.summary()` (Remote `spendBudget/summary`). Fires
+     * after the durable write. A monthly limit change is announced by
+     * `settings/document-updated` instead, because Settings owns that value.
+     * Observer failures are contained and cannot veto the change.
+     * @mode emit
+     */
+    'spend-budget/session-limits-changed'(): void
+  }
+}
+
 /** A UTC calendar month as `YYYY-MM`, the key of one month record. */
 export type SpendMonth = `${number}-${number}`
 
@@ -42,6 +56,14 @@ export interface SpendSummaryReading extends Omit<SpendSummary, 'month'> {
 
 /** The current month's figures as the `spendBudget` Remote's `month` read returns them. */
 export type SpendMonthReading = Pick<SpendSummaryReading, 'month' | 'monthly'>
+
+/** A limit change requested over the `spendBudget` Remote. */
+export interface SpendLimitChange {
+  /** `session` changes the budget Session's limit, `month` the monthly limit. */
+  readonly scope: 'session' | 'month'
+  /** New limit in US dollars, at or above 0; absent removes the limit. */
+  readonly limitUsd?: number
+}
 
 /** One limit that refuses the next model step. */
 export type SpendLimitBreach = ReachedSpendLimit

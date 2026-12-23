@@ -71,6 +71,11 @@ export interface ApprovalRequestEvent {
   readonly reason?: string
   /** Localized presentation only; never persisted in approval audit events. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /**
+   * Names the permission that an answer for the whole session gives: a later request for the same tool with the same
+   * text is that permission. Without it an answerer can allow this request only. Never persisted.
+   */
+  readonly sessionGrant?: string
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }

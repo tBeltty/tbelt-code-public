@@ -313,6 +313,10 @@ export function applyReadImageTool(ctx: Context, selection: CallFileSelection): 
     // of the same file cannot conflict.
     isConcurrencySafe: () => true,
     host: 'bound',
+    async approvalScope(args, exec) {
+      const files = await selection.files(exec)
+      return (await files.fs.resolve(args.file_path, files.resolveOptions)).targetKey
+    },
     async execute(args, exec) {
       if (args.file_path.trim().length === 0) throw new ToolArgsError(['file_path must be a non-empty string'])
 

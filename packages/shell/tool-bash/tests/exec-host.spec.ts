@@ -386,12 +386,12 @@ describe('exec-host bash', () => {
     await first
     await callOnExecHost(ctx, { command: 'true' }, dir)
     await callOnExecHost(ctx, { command: 'true' }, dir)
-    // One definition per registry instance: the command run, defined once when the registry loads.
-    expect((ctx.get('execHosts') as InProcessExecHosts).defined).toBe(1)
+    // The command run and the lookup of its directory, each defined once when the registry loads.
+    expect((ctx.get('execHosts') as InProcessExecHosts).defined).toBe(2)
     await first.dispose()
     await ctx.plugin(InProcessExecHosts, registryConfig)
     expect(text(await callOnExecHost(ctx, { command: 'echo again' }, dir))).toBe('again\n')
-    expect((ctx.get('execHosts') as InProcessExecHosts).defined).toBe(1)
+    expect((ctx.get('execHosts') as InProcessExecHosts).defined).toBe(2)
   })
 
   it('refuses a Windows exec host', async () => {

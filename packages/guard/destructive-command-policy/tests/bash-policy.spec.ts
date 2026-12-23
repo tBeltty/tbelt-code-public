@@ -119,7 +119,7 @@ describe('code that the line downloads or completes at runtime', () => {
   })
 })
 
-describe('the reason, by which a client remembers an approval for the session', () => {
+describe('the reason, which an approval for the session holds', () => {
   const reason = (command: string, tool = 'bash'): string => classifyShellCommand(tool, command).reason ?? ''
 
   it('quotes the whole text when a command runs another one', () => {

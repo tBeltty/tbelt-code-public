@@ -32,6 +32,7 @@ const ToolCatalog = z.object({
     description: z.string().optional(),
     inputSchema: z.record(z.string(), z.unknown()),
     outputSchema: z.unknown().optional(),
+    annotations: z.object({ readOnlyHint: z.boolean().optional() }).optional(),
   })),
 })
 
@@ -110,6 +111,8 @@ export async function apply(ctx: Context): Promise<void> {
         description: tool.description ?? '',
         inputSchema: tool.inputSchema,
         outputSchema: tool.outputSchema,
+        // The driver marks the tools that only read. Any other acts on the desktop as it is at that moment.
+        approvedPerCall: tool.annotations?.readOnlyHint !== true,
         async call(args, execution) {
           const combined = AbortSignal.any([execution.signal, lifetime.signal])
           combined.throwIfAborted()

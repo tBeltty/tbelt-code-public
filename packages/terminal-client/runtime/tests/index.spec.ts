@@ -117,6 +117,22 @@ describe('terminal-client plugin', () => {
     expect(hoisted.run.mock.calls[1]![1]).toMatchObject({ cwd: home })
   })
 
+  it('waits until the Host plugins have mounted before it connects', async () => {
+    const fake = fakeContext()
+    let mounted = (): void => {}
+    const loader = { await: () => new Promise<void>((resolve) => { mounted = resolve }) }
+    const get = fake.ctx.get.bind(fake.ctx) as (service: string) => unknown
+    Object.assign(fake.ctx, { get: (service: string): unknown => service === 'loader' ? loader : get(service) })
+    hoisted.boot.mockResolvedValue(tree())
+    hoisted.run.mockResolvedValue({ stop: vi.fn() })
+    apply(fake.ctx, config())
+    await settle()
+    expect(hoisted.boot).not.toHaveBeenCalled()
+    mounted()
+    await settle()
+    expect(hoisted.boot).toHaveBeenCalledOnce()
+  })
+
   it('fails before booting when --cwd is not a directory', async () => {
     const fake = fakeContext()
     const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
@@ -132,10 +148,11 @@ describe('terminal-client plugin', () => {
     hoisted.boot.mockResolvedValue(tree())
     hoisted.run.mockResolvedValue({ stop: vi.fn() })
     vi.stubEnv('TERM_PROGRAM', 'iTerm.app')
-    apply(fakeContext().ctx, config())
-    apply(fakeContext().ctx, config({ images: 'off' }))
-    apply(fakeContext().ctx, config({ images: 'kitty' }))
-    await settle()
+    // One at a time: each start reads the file system, so concurrent starts finish in any order.
+    for (const [index, images] of (['auto', 'off', 'kitty'] as const).entries()) {
+      apply(fakeContext().ctx, config({ images }))
+      await vi.waitFor(() => { expect(hoisted.run).toHaveBeenCalledTimes(index + 1) })
+    }
     expect(hoisted.run.mock.calls.map(call => (call[1] as { imageProtocol: string }).imageProtocol)).toEqual(['iterm2', 'none', 'kitty'])
   })
 

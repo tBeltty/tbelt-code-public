@@ -19,6 +19,7 @@ import { probeServer } from './probe.ts'
 import type { McpProbeOptions } from './probe.ts'
 import { connectionStatusIn } from './status.ts'
 import type { McpConnectionStatusHandle } from './status.ts'
+import type { McpServerOptions } from './tools.ts'
 import { assertTemplateSyntax } from './templates.ts'
 import type { McpCloseResult, McpProbeResult } from './types.ts'
 
@@ -85,12 +86,18 @@ export class McpClientHost extends Service {
   /**
    * Mount one server instance below the host. The instance registers its tools and holds its `serverName` until disposed.
    * @param config - resolved server configuration, usually from {@link McpClientHost.validate}.
+   * @param options - what the caller knows about the server's tools; a server that the user configured gets none.
    * @returns the instance's activation and disposal.
    */
-  mount(config: Config): McpServerInstance {
+  mount(config: Config, options?: McpServerOptions): McpServerInstance {
     // The host mounts this package's own entry, so every server instance is one plugin runtime: a reload of this
-    // package replaces the host's instances together with the entries that load the same module.
-    const fiber = this.ownerContext.plugin(McpClient, config)
+    // package replaces the host's instances together with the entries that load the same module. An instance with
+    // options is its own runtime, because a plugin receives only its configuration, and lives as long as the host.
+    const fiber = options === undefined ? this.ownerContext.plugin(McpClient, config) : this.ownerContext.plugin({
+      name: McpClient.name,
+      inject: McpClient.inject,
+      apply: (scope: Context, resolved: Config) => McpClient.apply(scope, resolved, options),
+    }, config)
     return {
       ready: fiber.await().then(() => {
         const status = connectionStatusIn(fiber)

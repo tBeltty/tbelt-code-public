@@ -19,7 +19,7 @@ export async function apply(ctx) {
   const choiceFor = (question) => {
     if (question.question.includes('Denied Fixture')) return 'Deny'
     if (denyRevocable && question.question.includes('Revocable Fixture')) return 'Always deny'
-    return 'Allow for this session'
+    return question.intent.approve
   }
   ctx.on('user-questions/request', async (request) => ({ answers: request.questions.map(question => ({
     id: question.id,

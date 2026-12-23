@@ -103,6 +103,16 @@ set(agent: Agent, path: string, signal?: AbortSignal, host?: WorkingDirectoryHos
  *   inactive-context error of an Agent that was disposed.
  */
 async setHost(agent: Agent, host: WorkingDirectoryHost | null, signal?: AbortSignal): Promise<void>
+
+/**
+ * Identify a directory or a file by its canonical path: two spellings of one path are equal, and a symbolic link
+ * that was pointed elsewhere is not the directory it was.
+ * @param path - absolute path, or a path relative to `cwd`.
+ * @param signal - cancellation of the filesystem inspection.
+ * @param cwd - absolute directory that a relative path starts from; required for one.
+ * @returns the canonical absolute path, or undefined when the path cannot be resolved.
+ */
+async canonical(path: string, signal: AbortSignal, cwd?: string): Promise<string | undefined>
 ```
 
 Types: [Agent](core.md) · [Session](session.md)

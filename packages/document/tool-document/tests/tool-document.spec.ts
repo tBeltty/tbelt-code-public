@@ -8,7 +8,7 @@ import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as PtcToolRegistry from '@deepseek-ai/dsh-tool-registry-ptc'
 import { createUnpublishedSession, MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
@@ -19,8 +19,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { LlmAdapter, LlmRuntime, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { RUN_CODE_NAME, defineTool } from '@deepseek-ai/dsh-tools'
-import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
+import ToolRuntime, { RUN_CODE_NAME, defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { callSessionGrant, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LocalAttachmentStore from '@deepseek-ai/dsh-attachment-local'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -263,6 +263,36 @@ describe('office schema', () => {
     expect(kit.renderImages).not.toHaveBeenCalled()
     expect(kit.convertTo).not.toHaveBeenCalled()
     expect(kit.recalculate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['document_render', 'deck.pptx', { pages: [1] }],
+    ['document_convert', 'book.xlsx', { format: 'csv' }],
+    ['document_recalculate', 'book.xlsx', { format: 'xlsx' }],
+  ])('gives one session permission to %s the same file with the same options', async (name, file, options) => {
+    const { ctx } = await setup()
+    const [real, other, link] = [join(dir, 'real'), join(dir, 'other'), join(dir, 'link')]
+    for (const path of [real, other]) {
+      await mkdir(path)
+      await writeFile(join(path, file), 'bytes')
+    }
+    await symlink(real, link, 'junction')
+    const agent = await agentOn(ctx, 'vision')
+    const grant = (args: object, caller: object | undefined = agent) => callSessionGrant(ctx, {
+      definition: ctx.tools.get(name), arguments: { input: `link/${file}`, ...options, ...args }, agent: caller, signal,
+    } as never, 'Confirm')
+    const first = await grant({})
+    expect(first).toEqual(expect.any(String))
+    expect(await grant({ input: `./link/${file}` })).toBe(first)
+    const others = [await grant({ input: `other/${file}` }), await grant(name === 'document_render' ? { pages: [2] } : { format: 'ods' })]
+    await rename(link, join(dir, 'old'))
+    await symlink(other, link, 'junction')
+    others.push(await grant({}))
+    for (const value of others) {
+      expect(value).toEqual(expect.any(String))
+      expect(value).not.toBe(first)
+    }
+    expect(await ctx.tools.get(name)!.approvalScope!({ input: file, ...options }, { signal } as ToolExecution)).toBeUndefined()
   })
 
   it('presents pending calls with their files', async () => {

@@ -1721,6 +1721,45 @@ describe('ModelsSection', () => {
     expect(screen.getByLabelText<HTMLInputElement>(en.baseUrl).placeholder).toBe('https://api.example.test/v1')
   })
 
+  /** Open the add card's editor for one catalog route whose variables have the given state. */
+  async function openCloudRoute(describe: (refs: string[]) => Promise<unknown>): Promise<void> {
+    const scripted = scriptedFace()
+    scripted.face.llm.listConfigurableProviders.mockImplementation(() => Promise.resolve(remoteOk([{
+      provider: 'cloud', displayName: 'cloud', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'cloud'],
+      baseURLEnv: ['CLOUD_PROJECT', 'CLOUD_REGION'],
+      nativeAuth: { env: ['CLOUD_OAUTH_TOKEN', 'CLOUD_KEY', 'CLOUD_PROFILE', 'CLOUD_PROJECT'], oauth: true },
+    }])))
+    scripted.face.credentials.describe.mockImplementation(describe as never)
+    await mountFace(scripted)
+    fireEvent.click(screen.getByText(en.add))
+    fireEvent.click(await screen.findByRole('button', { name: en.addWithoutKey }))
+  }
+
+  it('lists the variables a route accepts in order and names the one to set when none has a key', async () => {
+    // A project variable builds the endpoint and holds no key, so it does not count as one.
+    await openCloudRoute(refs => Promise.resolve(remoteOk(
+      Object.fromEntries(refs.map(ref => [ref, { configured: ref === 'CLOUD_PROJECT', writable: true }])),
+    )))
+    const missing = en.keyEnvMissing.replace('{name}', 'CLOUD_KEY')
+    expect(await screen.findByText(missing)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.keyEnvHelp }))
+    expect(screen.getByRole('tooltip').textContent)
+      .toBe(en.keyEnvHelpText.replace('{names}', 'CLOUD_KEY, CLOUD_PROFILE'))
+
+    fireEvent.change(screen.getByLabelText(en.keyInput), { target: { value: 'sk-typed' } })
+    expect(screen.queryByText(missing)).toBeNull()
+
+    fireEvent.click(screen.getByText(en.customized))
+    const hint = screen.getByText(en.baseUrlEnvironment.replace('{names}', 'CLOUD_PROJECT, CLOUD_REGION'))
+    expect(screen.getByLabelText(en.baseUrl).getAttribute('aria-describedby')).toBe(hint.id)
+  })
+
+  it('says that the key was not checked when the credential read fails', async () => {
+    await openCloudRoute(() => Promise.resolve(remoteFail('credentials are unavailable')))
+    expect(await screen.findByText(en.keyUnchecked)).toBeTruthy()
+    expect(screen.queryByText(en.keyEnvMissing.replace('{name}', 'CLOUD_KEY'))).toBeNull()
+  })
+
   it('adds a dormant provider with a derived reference and stores its key', async () => {
     const { mutate, set } = await mountSection()
     fireEvent.click(screen.getByText(en.add))

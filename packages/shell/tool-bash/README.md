@@ -92,7 +92,7 @@ The sandbox policy `ctx.sandboxPolicy` resolves for this call travels with it as
 
 A target that cannot confine a command under a confined policy fails the call with `SANDBOX_UNAVAILABLE` before the command runs there; this tool never retries the command unconfined. When the composition advertises escalation, the failure keeps its class and code and ends with `[sandbox: no confined mode can run commands on this host — retry this exact command once with sandbox_permissions: danger-full-access + justification; the approval prompt asks the user]`, because every confined mode needs the runner that is missing or failing there. The result reports the sandbox facts the target observed — `mode`, `enforcement`, and `denied` — rather than facts recomputed here, and marks them `remote: true`. A denial means the command ran and was blocked, and renders the same `[sandbox: file access denied under <mode> mode]` marker and escalation hint a local run produces. A call that times out before the target answers reports the mode it sent and no denial.
 
-A remote call escalates as a local one does: `sandbox_permissions` and `justification` ask through `ctx.approval` on this host before the call runs there, and only the call that asked runs under the granted mode there. The prompt names the exec host and the directory the call runs in — `Allow this operation on <host> in <directory> with <mode> permissions: <justification>` — and the logged approval reason reads `escalate sandbox to <mode> on <host> in <directory>: <justification>`. Granting `danger-full-access` is the way to run a command on a target with no usable sandbox runner.
+A remote call escalates as a local one does: `sandbox_permissions` and `justification` ask through `ctx.approval` on this host before the command runs there, and only the call that asked runs under the granted mode there. The prompt names the exec host and the directory the call runs in — `Allow this operation on <host> in <directory> with <mode> permissions: <justification>` — and the logged approval reason reads `escalate sandbox to <mode> on <host> in <directory>: <justification>`. Granting `danger-full-access` is the way to run a command on a target with no usable sandbox runner.
 
 `dsh-tool-bash-persistent`, `dsh-tool-pwsh`, and `dsh-tool-pwsh-persistent` stay local-only: their calls on a non-local exec host fail as `HOST_UNSUPPORTED` before policy. Persistent shells keep a local process between calls, and PowerShell executors run local programs.
 
@@ -130,7 +130,7 @@ This section explains the design decisions behind the tool and points at the cod
 
 ### Request resolution
 
-The tool resolves the workdir before `ctx.shell.resolve()` runs: an explicit relative `workdir` is resolved against the Session's current directory, independently of the sandbox permission root. Sandbox policy resolves per call through `ctx.sandboxPolicy`; an escalation request goes through `ctx.approval` before anything executes, and the tool fails at load if the executor confines but no policy service is mounted. A remote call reuses that same resolution rather than deriving a mode of its own: the mode it resolves is the mode its target host enforces.
+The tool resolves the workdir before `ctx.shell.resolve()` runs: an explicit relative `workdir` is resolved against the Session's current directory, independently of the sandbox permission root. Sandbox policy resolves per call through `ctx.sandboxPolicy`; an escalation request goes through `ctx.approval` before the command executes, and the tool fails at load if the executor confines but no policy service is mounted. A remote call reuses that same resolution rather than deriving a mode of its own: the mode it resolves is the mode its target host enforces.
 
 ### Rendering story
 
@@ -236,7 +236,6 @@ Append-only; newly visible content follows the reusable request prefix and does 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
-
 
 These limits define when the tool is a poor fit or needs special care. They are current package constraints, not a task backlog.
 

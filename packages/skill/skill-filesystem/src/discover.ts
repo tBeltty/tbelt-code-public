@@ -34,6 +34,13 @@ export interface SkillDiscoveryRootSpec {
 export interface SkillDiscoveryRequest {
   /** Working directory from which to locate `.git` and scan `.dsh/skills`, `.agents/skills`, and `.claude/skills`. */
   readonly projectCwd?: string | undefined
+  /**
+   * Home directory of the scanned machine. Its `.agents/skills` and `.claude/skills` hold the user's skills for other
+   * agent tools, so they are skipped when this directory is the project root. Omitted, no project root skips them.
+   */
+  readonly home?: string | undefined
+  /** Sources read in `home` all the same, because the configuration names their directory. */
+  readonly namedInHome?: readonly ('project-agents' | 'project-claude')[] | undefined
   /** Explicit roots to scan (appended after project roots when `projectCwd` is also set). */
   readonly roots?: readonly SkillDiscoveryRootSpec[] | undefined
   /** When true, only resolve root paths without listing or reading files. */
@@ -165,6 +172,18 @@ export async function scanSkillRoots(
     }
   }
 
+  const isSameDirectory = async (left: string, right: string): Promise<boolean> => {
+    if (host.path.relative(left, right) === '') return true
+    let targets
+    try {
+      targets = await Promise.all([host.files.resolve(left, resolveOptions), host.files.resolve(right, resolveOptions)])
+    } catch (_unresolvable) {
+      // A backend may reject or hide either directory; only their spelling can be compared then.
+      return false
+    }
+    return host.files.processPath(targets[0]) === host.files.processPath(targets[1])
+  }
+
   const specs: SkillDiscoveryRootSpec[] = []
   if (request.projectCwd !== undefined) {
     const start = host.path.resolve(host.cwd, request.projectCwd)
@@ -180,12 +199,13 @@ export async function scanSkillRoots(
       if (parent === current) break
       current = parent
     }
+    const isHome = request.home !== undefined && await isSameDirectory(projectRoot, request.home)
     host.signal?.throwIfAborted()
-    specs.push(
-      { source: 'project-dsh', path: host.path.join(projectRoot, '.dsh', 'skills') },
-      { source: 'project-agents', path: host.path.join(projectRoot, '.agents', 'skills') },
-      { source: 'project-claude', path: host.path.join(projectRoot, '.claude', 'skills') },
-    )
+    specs.push({ source: 'project-dsh', path: host.path.join(projectRoot, '.dsh', 'skills') })
+    for (const [source, directory] of [['project-agents', '.agents'], ['project-claude', '.claude']] as const) {
+      if (isHome && request.namedInHome?.includes(source) !== true) continue
+      specs.push({ source, path: host.path.join(projectRoot, directory, 'skills') })
+    }
   }
   if (request.roots !== undefined) {
     specs.push(...request.roots)

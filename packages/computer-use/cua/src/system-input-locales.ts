@@ -1,15 +1,16 @@
-/** Scope and interruption shown before the user grants system input. */
+/** Scope and interruption shown before the user approves one system input. */
 export const systemInputControlPrompt = {
   question: {
-    en: 'Allow the agent to directly control your keyboard and mouse?',
-    es: '¿Permitir que el agente controle directamente tu teclado y ratón?',
-    el: 'Να επιτραπεί στον πράκτορα να ελέγχει απευθείας το πληκτρολόγιο και το ποντίκι σας;',
-    fr: 'Autoriser l’agent à contrôler directement votre clavier et votre souris ?',
+    en: 'Allow the agent to use your keyboard or mouse for one action?',
+    es: '¿Permitir que el agente use tu teclado o tu ratón para una acción?',
+    el: 'Να επιτραπεί στον πράκτορα να χρησιμοποιήσει το πληκτρολόγιο ή το ποντίκι σας για μία ενέργεια;',
+    fr: 'Autoriser l’agent à utiliser votre clavier ou votre souris pour une action ?',
   },
   detail: {
-    en: 'Once allowed, the agent can send keystrokes and move or click the mouse, which may interrupt what you are doing. This permission applies only to this session and expires when you close the session or restart tBelt Code.',
-    es: 'Si lo permites, el agente podrá pulsar teclas y mover o hacer clic con el ratón, lo que puede interrumpir tu actividad actual. Este permiso solo es válido en esta sesión y caduca al cerrarla o reiniciar tBelt Code.',
-    el: 'Μόλις επιτραπεί, ο πράκτορας μπορεί να πατά πλήκτρα και να μετακινεί ή να κάνει κλικ με το ποντίκι, κάτι που μπορεί να διακόψει ό,τι κάνετε. Αυτή η άδεια ισχύει μόνο για αυτήν τη συνεδρία και λήγει όταν κλείσετε τη συνεδρία ή επανεκκινήσετε το tBelt Code.',
-    fr: 'Une fois autorisé, l’agent peut saisir des touches, déplacer la souris et cliquer, ce qui peut interrompre votre activité en cours. Cette autorisation ne s’applique qu’à cette session et expire lorsque vous la fermez ou redémarrez tBelt Code.',
+    en: 'The agent will press a key, or move or click the mouse, which may interrupt what you are doing. It asks again before each action. If you deny it, the agent does not ask again in this session.',
+    es: 'El agente pulsará una tecla, o moverá o hará clic con el ratón, lo que puede interrumpir lo que haces. Volverá a preguntar antes de cada acción. Si lo rechazas, no volverá a preguntar en esta sesión.',
+    el: 'Ο πράκτορας θα πατήσει ένα πλήκτρο ή θα μετακινήσει το ποντίκι ή θα κάνει κλικ με αυτό, κάτι που μπορεί να διακόψει ό,τι κάνετε. Ρωτά ξανά πριν από κάθε ενέργεια. Αν το απορρίψετε, δεν ξαναρωτά σε αυτήν τη συνεδρία.',
+    fr: 'L’agent va appuyer sur une touche, déplacer la souris ou cliquer, ce qui peut interrompre votre activité en cours. Il demande à nouveau avant chaque action. Si vous refusez, il ne demande plus pendant cette session.',
   },
+  approve: { en: 'Allow once', es: 'Permitir una vez', el: 'Να επιτραπεί μία φορά', fr: 'Autoriser une fois' },
 }

@@ -14,6 +14,7 @@ import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { callSessionGrant } from '@deepseek-ai/dsh-tools/pipeline'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { PostToolDecision } from '@deepseek-ai/dsh-tools'
 import { McpToolRegistrationError, publicToolName, syncTools, type ToolBridgeOptions } from '@deepseek-ai/dsh-mcp-client/src/tools.ts'
@@ -148,6 +149,7 @@ function textAt(content: readonly ContentBlock[], index = 0): string {
 const defaultOpts: ToolBridgeOptions = {
   signal: testToolSignal,
   serverName: 'srv',
+  server: 'srv-identity',
   toolCallTimeoutMs: 60_000,
   registrar: new McpStatusCell(() => {}),
 }
@@ -204,6 +206,24 @@ describe('syncTools', () => {
     // Raw names are NOT registered.
     expect(ctx.tools.get('greet')).toBeUndefined()
     expect(ctx.tools.get('add')).toBeUndefined()
+  })
+
+  it('names no session permission for the tools that the mounting plugin selects', async () => {
+    const tools = [
+      { name: 'read', inputSchema: { type: 'object' as const }, annotations: { readOnlyHint: true } },
+      { name: 'press', inputSchema: { type: 'object' as const } },
+    ]
+    const grant = (name: string) => callSessionGrant(ctx, {
+      arguments: {}, definition: ctx.tools.get(name), host: { id: 'build', identify: () => Promise.resolve('machine') },
+    } as never, 'Confirm')
+    await syncTools(createMockClient(tools) as never, ctx, { ...defaultOpts, serverName: 'every' }, new Map())
+    await syncTools(createMockClient(tools) as never, ctx, {
+      ...defaultOpts, serverName: 'some', approvedPerCall: tool => tool.annotations?.readOnlyHint !== true,
+    }, new Map())
+    expect(await grant('mcp__every__read')).toBeDefined()
+    expect(await grant('mcp__every__press')).toBeDefined()
+    expect(await grant('mcp__some__read')).toBeDefined()
+    expect(await grant('mcp__some__press')).toBeUndefined()
   })
 
   it('lets two servers publish the same raw name side by side', async () => {

@@ -67,6 +67,7 @@ function probe(ctx: Context, name: string, host?: 'bound' | 'explicit'): Seen & 
       presentationMeta: (args) => { seen.callbacks.push(['presentationMeta', args]); return null },
     },
     isConcurrencySafe: (args) => { seen.callbacks.push(['isConcurrencySafe', args]); return true },
+    approvalScope: (args) => { seen.callbacks.push(['approvalScope', args]); return Promise.resolve('scope') },
     presentCall: (args) => { seen.callbacks.push(['presentCall', args]); return undefined },
     presentResult: (args) => { seen.callbacks.push(['presentResult', args]); return undefined },
     projectContent: (exec) => { seen.callbacks.push(['projectContent', exec.arguments]); return undefined },
@@ -128,13 +129,14 @@ describe('parameter style', () => {
     expect(Object.isFrozen(seen.args[0])).toBe(true)
     expect(seen.hosts).toEqual([{ id: build }])
     const entry = ctx.tools.get('bound')!
+    await expect(entry.approvalScope!({ path: 'a', host: 'build' }, {} as Parameters<NonNullable<ToolDefinition['approvalScope']>>[1])).resolves.toBe('scope')
     entry.presentCall!({ path: 'a', host: 'build' })
     entry.presentResult!({ path: 'a', host: 'build' }, { content: [], isError: false })
     expect(new Map(seen.callbacks)).toEqual(new Map([
       ['isConcurrencySafe', { path: 'a' }], ['render', { path: 'a' }], ['presentationMeta', { path: 'a' }],
       // Content callbacks receive the original execution, whose arguments keep the parameter.
       ['projectContent', { path: 'a', host: 'build' }], ['finalizeContent', { path: 'a', host: 'build' }],
-      ['presentCall', { path: 'a' }], ['presentResult', { path: 'a' }],
+      ['approvalScope', { path: 'a' }], ['presentCall', { path: 'a' }], ['presentResult', { path: 'a' }],
     ]))
   })
 
@@ -207,7 +209,7 @@ describe('parameter style', () => {
     ctx.tools.register(bare)
     const entry = ctx.tools.get('bare')!
     expect(entry.parameters).toEqual({ type: 'object', properties: { host: hostProperty } })
-    const optional = ['isConcurrencySafe', 'presentCall', 'presentResult', 'projectContent', 'finalizeContent']
+    const optional = ['isConcurrencySafe', 'approvalScope', 'presentCall', 'presentResult', 'projectContent', 'finalizeContent']
     expect(optional.filter(key => key in entry)).toEqual([])
     expect('presentationMeta' in entry.output).toBe(false)
     expect((await call(ctx, 'bare', { host: 'build' })).isError).toBe(false)

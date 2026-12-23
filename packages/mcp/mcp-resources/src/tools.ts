@@ -5,12 +5,13 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { defineTool, ToolArgsError, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { argumentScope } from '@deepseek-ai/dsh-tools/pipeline'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
-import type { McpResourceRequest } from './index.ts'
+import type { McpResourceProvider, McpResourceRequest } from './index.ts'
 import { renderResourceResult } from './render.ts'
 
-type RequestResource = (server: string, request: McpResourceRequest, exec: ToolExecution) => Promise<JsonValue>
+type ResolveProvider = (server: string, exec: Readonly<ToolExecution>) => McpResourceProvider
 
 const listParameters = {
   server: { type: 'string', required: true, description: 'Configured MCP server name.' },
@@ -25,10 +26,25 @@ const output = {
 /**
  * Register resource operations in the consumer's tool scope.
  * @param ctx - context owning the tool registrations.
- * @param request - caller-aware resource operation.
+ * @param provider - resolves a server name in the caller's scope; an unknown name throws.
  * @returns the effect disposer that removes all three tools synchronously.
  */
-export function registerResourceTools(ctx: Context, request: RequestResource): () => void {
+export function registerResourceTools(ctx: Context, provider: ResolveProvider): () => void {
+  /** The server that each question to the user named; the name can reach another one before the user answers. */
+  const asked = new WeakMap<Readonly<ToolExecution>, string | undefined>()
+  const approvalScope = async (args: { server: string }, exec: Readonly<ToolExecution>): Promise<string | undefined> => {
+    const server = provider(args.server, exec).server()
+    asked.set(exec, server)
+    const scope = await argumentScope(ctx, exec)
+    return server === undefined || scope === undefined ? undefined : JSON.stringify([server, scope])
+  }
+  const request = async (name: string, operation: McpResourceRequest, exec: ToolExecution): Promise<JsonValue> => {
+    const target = provider(name, exec)
+    if (asked.has(exec) && asked.get(exec) !== target.server()) {
+      throw new ToolArgsError([`server: MCP server "${name}" changed while the user was asked; call the tool again`])
+    }
+    return await target.request(operation, exec)
+  }
   // All three tools are read-only and parallel-safe; `McpResourceProvider.request` settles concurrent requests independently.
   const dispose = ctx.effect(function* () {
     yield ctx.tools.register(defineTool({
@@ -37,6 +53,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       parameters: listParameters,
       output,
       isConcurrencySafe: () => true,
+      approvalScope,
       execute: (args, exec) => request(args.server, {
         method: 'resources/list', ...args.cursor === undefined ? {} : { cursor: args.cursor },
       }, exec),
@@ -47,6 +64,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       parameters: listParameters,
       output,
       isConcurrencySafe: () => true,
+      approvalScope,
       execute: (args, exec) => request(args.server, {
         method: 'resources/templates/list', ...args.cursor === undefined ? {} : { cursor: args.cursor },
       }, exec),
@@ -60,6 +78,7 @@ export function registerResourceTools(ctx: Context, request: RequestResource): (
       },
       output,
       isConcurrencySafe: () => true,
+      approvalScope,
       execute: (args, exec) => request(args.server, { method: 'resources/read', uri: args.uri }, exec),
     }))
   }, 'mcpResources.resourceTools')

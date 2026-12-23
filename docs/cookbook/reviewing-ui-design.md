@@ -30,7 +30,7 @@ Identify the user task and affected page or modal. Record scope when several reg
 
 Use the [judgment priorities](../ui-design-review-cases.md#judgment) across that scope: alignment and spatial grouping first, then density, hierarchy, states, component choice, icon optics and geometry. Express each finding as an observable relationship, such as content appearing closer to the next group than to its own label. Follow the user’s requested order and authorization; a full review can identify multiple related defects, and permission to implement routine adjustments does not replace the required designer/product review.
 
-Read the client UI skill and the applicable architecture before editing. Use the responsive skill for width and input changes, the [style reference](../web-styling.md) for tokens, and the [radius standard](../ui-radius.md) for corner geometry. This workflow adds review and evidence steps, not another set of visual tokens.
+Read the client UI skill and the applicable architecture before editing. Use the [style reference](../web-styling.md) for tokens and the [radius standard](../ui-radius.md) for corner geometry. This workflow adds review and evidence steps, not another set of visual tokens.
 
 <a id="review-scope"></a>
 ### Select scope by visual impact

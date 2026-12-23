@@ -21,16 +21,17 @@ export function approvalPromptLines(style: Style, model: ApprovalModel): string[
   const technical = [t('technical.tool', { toolName: sanitizeOutput(model.technical.toolName) })]
   if (model.technical.callId !== undefined) technical.push(t('technical.call', { callId: model.technical.callId }))
   lines.push(style.dim(`  ${technical.join(' · ')}`))
-  lines.push(style.dim(`  ${t('approval.keys')}`))
+  lines.push(style.dim(`  ${t(model.scopeKey === null ? 'approval.keysOnce' : 'approval.keys')}`))
   return lines
 }
 
 /**
  * Map a key to a decision.
  * @param key - a decoded key while an approval is pending.
+ * @param session - whether the request offers a session grant.
  * @returns the decision, or undefined when the key answers nothing.
  */
-export function approvalKeyChoice(key: Key): ApprovalChoice | undefined {
+export function approvalKeyChoice(key: Key, session: boolean): ApprovalChoice | undefined {
   if (key.type === 'key') {
     if (key.name === 'enter') return 'allowed-once'
     return key.name === 'escape' ? 'rejected' : undefined
@@ -38,7 +39,7 @@ export function approvalKeyChoice(key: Key): ApprovalChoice | undefined {
   if (key.type !== 'text') return undefined
   switch (key.text.toLowerCase()) {
     case 'y': return 'allowed-once'
-    case 's': return 'allowed-session'
+    case 's': return session ? 'allowed-session' : undefined
     case 'n': return 'rejected'
     default: return undefined
   }

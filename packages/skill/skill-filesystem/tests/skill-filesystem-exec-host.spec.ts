@@ -106,7 +106,7 @@ interface InProcessExecHostOptions {
 }
 
 function createInProcessExecHosts(settings: InProcessExecHostOptions): {
-  readonly service: Pick<ExecHostRegistry, 'define' | 'handle' | 'limits'>
+  readonly service: Pick<ExecHostRegistry, 'capabilities' | 'define' | 'handle' | 'limits'>
   readonly calls: () => number
 } {
   let runCount = 0
@@ -182,6 +182,9 @@ function createInProcessExecHosts(settings: InProcessExecHostOptions): {
 
   return {
     service: {
+      capabilities: () => Promise.resolve({
+        platform: process.platform, cwd: settings.cwd, home: join(settings.cwd, 'no-home'), sandbox: { runners: [], enforcement: 'none' },
+      }),
       define,
       handle: (value: string) => value as ReturnType<ExecHostRegistry['handle']>,
       limits: { maxMessageBytes },
@@ -324,7 +327,8 @@ describe('skill roots in a non-local execution host', () => {
     const remoteHome = join(await tempDir(), 'remote-home')
     await writeSkill(join(remoteHome, '.dsh/skills'), 'remote-user-skill', 'In the remote DSH home', 'Remote user body.')
     await writeSkill(join(remoteHome, '.dsh/skills/.system'), 'remote-system-skill', 'Remote system skill', 'System body.')
-    await writeSkill(join(remoteHome, '.agents/skills'), 'remote-agents-skill', 'In the remote agents home', 'Remote agents body.')
+    await writeSkill(join(remoteHome, '.dsh/agents/skills'), 'remote-agents-skill', 'In the remote agents home', 'Remote agents body.')
+    await writeSkill(join(remoteHome, '.agents/skills'), 'remote-shared-skill', 'For any agent tool on the remote host', 'Shared body.')
     const { ctx, registry } = await countingSetup(home, { home: remoteHome })
     try {
       const lookup = { cwd: workspace, host: 'build', hostIsOnlyMachine: true }
@@ -342,9 +346,10 @@ describe('skill roots in a non-local execution host', () => {
       // The home roots ride the project discovery run.
       expect(registry.requests.at(-1)).toEqual({
         projectCwd: workspace,
+        home: remoteHome,
         roots: [
           { source: 'user-dsh', path: join(remoteHome, '.dsh', 'skills'), skipSystem: true },
-          { source: 'user-agents', path: join(remoteHome, '.agents', 'skills') },
+          { source: 'user-agents', path: join(remoteHome, '.dsh', 'agents', 'skills') },
         ],
       })
       const runs = registry.rpcCount
@@ -354,15 +359,40 @@ describe('skill roots in a non-local execution host', () => {
       // For a host that is one machine among several, installed skills stay on this machine and the home roots stay unread.
       lookup.hostIsOnlyMachine = false
       expect(await listed()).toEqual([['installed-skill', 'user-agents'], ['project-skill', 'project-agents']])
-      expect(registry.requests.at(-1)).toEqual({ projectCwd: workspace })
+      expect(registry.requests.at(-1)).toEqual({ projectCwd: workspace, home: remoteHome })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  }, 30_000)
+
+  it.each([true, false])('leaves out the skills of other tools in an execution host home that is the project root, only machine: %s', async (hostIsOnlyMachine) => {
+    const remoteHome = join(await tempDir(), 'remote-home')
+    const project = join(remoteHome, 'work', 'app')
+    await writeSkill(join(remoteHome, '.agents/skills'), 'remote-shared-skill', 'For any agent tool on the remote host', 'Shared body.')
+    await writeSkill(join(remoteHome, '.claude/skills'), 'remote-claude-skill', 'For Claude Code on the remote host', 'Claude body.')
+    await writeSkill(join(remoteHome, '.dsh/skills'), 'remote-own-skill', 'In the remote DSH home', 'Own body.')
+    await writeSkill(join(project, '.agents/skills'), 'project-skill', 'Of the remote project', 'Project body.')
+    await writeSkill(join(project, '.claude/skills'), 'project-claude-skill', 'Of the remote project', 'Project body.')
+    // `agentsHome` names the `~/.agents` of this machine, which does not name the one of the execution host.
+    const { ctx } = await countingSetup(join(await tempDir(), 'home'), { home: remoteHome })
+    try {
+      const listed = async (cwd: string) => (await ctx.skills.list({ cwd, host: 'build', hostIsOnlyMachine }))
+        .map(skill => skill.name)
+      const ownWhenOnlyMachine = hostIsOnlyMachine ? ['remote-own-skill'] : []
+      expect(await listed(remoteHome)).toEqual(['remote-own-skill'])
+      expect(await listed(project)).toEqual(['project-claude-skill', 'project-skill', ...ownWhenOnlyMachine])
+      await mkdir(join(remoteHome, '.git'))
+      expect(await listed(project)).toEqual(['remote-own-skill'])
+      await mkdir(join(project, '.git'))
+      expect(await listed(project)).toEqual(['project-claude-skill', 'project-skill', ...ownWhenOnlyMachine])
     } finally {
       await ctx.fiber.dispose()
     }
   }, 30_000)
 
   it.each([
-    ['win32', 'C:\\Users\\builder', ['C:\\Users\\builder\\.dsh\\skills', 'C:\\Users\\builder\\.agents\\skills']],
-    ['linux', '/home/builder', ['/home/builder/.dsh/skills', '/home/builder/.agents/skills']],
+    ['win32', 'C:\\Users\\builder', ['C:\\Users\\builder\\.dsh\\skills', 'C:\\Users\\builder\\.dsh\\agents\\skills']],
+    ['linux', '/home/builder', ['/home/builder/.dsh/skills', '/home/builder/.dsh/agents/skills']],
   ] as const)('joins the home roots of a %s execution host with its own separators', async (platform, remoteHome, paths) => {
     const { home, workspace } = await checkouts()
     const { ctx, registry } = await countingSetup(home, { home: remoteHome, platform })

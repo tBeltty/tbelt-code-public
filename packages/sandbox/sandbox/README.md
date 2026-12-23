@@ -171,7 +171,6 @@ Append-only; escalation text follows the retained prefix and does not invalidate
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
 These limits define when the seam is a poor fit or needs special operational care. They are current package constraints, not a general sandbox comparison or a task backlog.
 
 - **File effects are the whole policy vocabulary** — the seam expresses no network, process, syscall, device, or credential restrictions.

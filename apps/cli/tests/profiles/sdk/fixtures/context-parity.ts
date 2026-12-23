@@ -164,6 +164,8 @@ export async function contextFixture(test: TestContext) {
       { insert: [{ id: 'tool-parity-observer', name: observer,
         config: { output, cwd, directories: { '<cwd>': cwd, '<root>': root },
           ...(side === 'desktop' ? { preset: options.preset ?? 'standard', clientTimeZone: TIME_ZONE } : {}) } }] },
+      // Desktop ships without a model provider; the user adds one. This is the provider the fixture server answers for.
+      ...(side === 'desktop' ? [{ id: 'llm-deepseek', disabled: false }] : []),
       ...mutations,
     ]))
     const before = requests.length

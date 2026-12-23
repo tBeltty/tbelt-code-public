@@ -9,7 +9,7 @@ import type { TypertClientEventListener } from '@deepseek-ai/dsh-typert-protocol
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { ApprovalGrants, approvalModel, approvalOutcome } from '@deepseek-ai/dsh-presentation-approval'
+import { ApprovalGrants, approvalOutcome, approvalScopeKey } from '@deepseek-ai/dsh-presentation-approval'
 import { ApprovalCard } from './ApprovalCard.tsx'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
 import { PendingApproval } from './contract/slots.ts'
@@ -48,9 +48,8 @@ async function answerApproval(
   const sessionId = ctx.sessions.scopeOf(owner)
   if (sessionId === undefined) return next()
   const grants = grantsOf(sessionId)
-  // The audit reason, not the localized copy, so a language switch keeps the grant.
-  const scopeKey = approvalModel({ toolName: request.toolName, reason: request.reason }).scopeKey
-  if (grants.allows(scopeKey)) return 'allowed-once'
+  const scopeKey = approvalScopeKey(request)
+  if (scopeKey !== null && grants.allows(scopeKey)) return 'allowed-once'
   const pending = new PendingApproval(sessionId, {
     toolName: request.toolName,
     ...(request.callId === undefined
@@ -58,6 +57,7 @@ async function answerApproval(
       : { callId: request.callId }),
     ...(request.reason === undefined ? {} : { reason: request.reason }),
     ...(request.displayReason === undefined ? {} : { displayReason: request.displayReason }),
+    ...(request.sessionGrant === undefined ? {} : { sessionGrant: request.sessionGrant }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   })
   const completed = Promise.withResolvers<void>()
@@ -68,7 +68,7 @@ async function answerApproval(
   try {
     try {
       const choice = await pending.result
-      if (choice === 'allowed-session') grants.grant(scopeKey)
+      if (choice === 'allowed-session' && scopeKey !== null) grants.grant(scopeKey)
       return approvalOutcome(choice)
     } catch (error) {
       if (pending.isDelegation(error)) return await next()

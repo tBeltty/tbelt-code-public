@@ -35,6 +35,8 @@ export interface ApprovalRequestFacts {
   callId?: string | undefined
   /** Requester-written explanation already resolved to the active language. */
   reason?: string | undefined
+  /** What an "allow this session" answer covers; without it the answer is not offered. */
+  sessionGrant?: string | undefined
 }
 
 /** Everything a client needs to draw one approval prompt. */
@@ -51,8 +53,8 @@ export interface ApprovalModel {
   }
   /** Decisions in display order: primary action, its drop-down entry, then the refusal. */
   choices: readonly ApprovalChoiceModel[]
-  /** Identity of the permission for "allow this session"; equal keys are the same permission. */
-  scopeKey: string
+  /** Identity of the permission for "allow this session"; equal keys are the same permission; null when not offered. */
+  scopeKey: string | null
 }
 
 const NEED_KEYS = {
@@ -73,13 +75,13 @@ const CHOICES: readonly ApprovalChoiceModel[] = [
 ]
 
 /**
- * Identify a permission for session-scoped grants: the same tool asking for the
- * same stated reason is the same permission.
+ * Identify a permission for session-scoped grants: the same tool asking for what
+ * the requester named as one permission.
  * @param request - the request facts.
- * @returns a stable key.
+ * @returns a stable key, or null when the requester named none.
  */
-export function approvalScopeKey(request: ApprovalRequestFacts): string {
-  return JSON.stringify([request.toolName, request.reason ?? null])
+export function approvalScopeKey(request: ApprovalRequestFacts): string | null {
+  return request.sessionGrant === undefined ? null : JSON.stringify([request.toolName, request.sessionGrant])
 }
 
 /**
@@ -89,12 +91,13 @@ export function approvalScopeKey(request: ApprovalRequestFacts): string {
  */
 export function approvalModel(request: ApprovalRequestFacts): ApprovalModel {
   const reason = request.reason === undefined || request.reason.trim() === '' ? undefined : request.reason
+  const scopeKey = approvalScopeKey(request)
   return {
     needKey: NEED_KEYS[classifyTool(request.toolName)],
     because: reason ?? null,
     technical: { toolName: request.toolName, callId: request.callId, reason },
-    choices: CHOICES,
-    scopeKey: approvalScopeKey({ toolName: request.toolName, reason }),
+    choices: scopeKey === null ? CHOICES.filter(choice => choice.id !== 'allowed-session') : CHOICES,
+    scopeKey,
   }
 }
 

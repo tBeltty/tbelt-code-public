@@ -62,9 +62,12 @@ function forCommandGlob(value: string): string {
   return value.replaceAll('/', SLASH_PLACEHOLDER)
 }
 
+/** A rule as one reading of the table evaluates it: with `dot`, a leading wildcard also matches a dot. */
+type ReadRule = PermissionRule & { readonly dot?: boolean }
+
 /** Whether `pattern` matches a command text from its first to its last character. */
-function matchesText(pattern: string, text: string, nocase = false): boolean {
-  return picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern), { nocase })
+function matchesText({ dot = false }: ReadRule, pattern: string, text: string, nocase = false): boolean {
+  return picomatch.isMatch(forCommandGlob(text), forCommandGlob(pattern), { nocase, dot })
 }
 
 /**
@@ -92,8 +95,8 @@ export function commandSegments(command: string): string[] | undefined {
  * its separators. An `allow` rule needs a readable line in which every command matches with its case kept. Both also
  * read the line as POSIX text: a match there is enough for `deny` and `ask`, and `allow` needs it too.
  */
-function powerShellMatches(rule: PermissionRule, pattern: string, command: string): boolean {
-  const matches = (text: string, nocase: boolean): boolean => matchesText(pattern, text, nocase)
+function powerShellMatches(rule: ReadRule, pattern: string, command: string): boolean {
+  const matches = (text: string, nocase: boolean): boolean => matchesText(rule, pattern, text, nocase)
   const segments = powerShellSegments(command)
   if (rule.outcome === 'allow') {
     return segments !== undefined && matchesPosix(rule, pattern, command) && segments.every(segment => matches(segment.written, false))
@@ -104,13 +107,13 @@ function powerShellMatches(rule: PermissionRule, pattern: string, command: strin
 }
 
 /** Whether `pattern` matches `command` itself or, per `rule.outcome`, its individual commands (see `PermissionRuleMatch`). */
-function commandMatches(rule: PermissionRule, pattern: string, toolName: string, command: string): boolean {
+function commandMatches(rule: ReadRule, pattern: string, toolName: string, command: string): boolean {
   return toolName === 'pwsh' ? powerShellMatches(rule, pattern, command) : matchesPosix(rule, pattern, command)
 }
 
 /** {@link commandMatches} for text read as a POSIX shell line. */
-function matchesPosix(rule: PermissionRule, pattern: string, command: string): boolean {
-  const matches = (text: string): boolean => matchesText(pattern, text)
+function matchesPosix(rule: ReadRule, pattern: string, command: string): boolean {
+  const matches = (text: string): boolean => matchesText(rule, pattern, text)
   const segments = commandSegments(command)
   if (rule.outcome === 'allow') return segments !== undefined && matches(command) && segments.every(matches)
   return matches(command) || (segments?.some(matches) ?? false)
@@ -136,12 +139,12 @@ function matchesPosix(rule: PermissionRule, pattern: string, command: string): b
  * @returns the first matching rule, or `undefined`.
  */
 export function matchRule(
-  rules: readonly PermissionRule[],
+  rules: readonly ReadRule[],
   toolName: string,
   command: string | undefined,
   agentPreset?: string,
-): PermissionRule | undefined {
-  const firstMatch = (matches: (rule: PermissionRule, pattern: string, text: string) => boolean): PermissionRule | undefined =>
+): ReadRule | undefined {
+  const firstMatch = (matches: (rule: ReadRule, pattern: string, text: string) => boolean): ReadRule | undefined =>
     firstRule(rules, toolName, agentPreset, (rule, pattern) => command !== undefined && matches(rule, pattern, command))
   // A `deny` that the POSIX reading finds first holds, whatever an earlier rule matches in the PowerShell reading.
   const posix = toolName === 'pwsh' ? firstMatch(matchesPosix) : undefined
@@ -150,9 +153,9 @@ export function matchRule(
 
 /** The first rule for the tool and agent whose `commandPattern`, when it has one, passes `matches`. */
 function firstRule(
-  rules: readonly PermissionRule[], toolName: string, agentPreset: string | undefined,
-  matches: (rule: PermissionRule, pattern: string) => boolean,
-): PermissionRule | undefined {
+  rules: readonly ReadRule[], toolName: string, agentPreset: string | undefined,
+  matches: (rule: ReadRule, pattern: string) => boolean,
+): ReadRule | undefined {
   return rules.find((rule) => {
     if (!picomatch.isMatch(toolName, rule.match.tool)) return false
     if (rule.match.agent !== undefined) {
@@ -167,12 +170,12 @@ function firstRule(
  * of a substitution, and those can hide this rule.
  */
 function ownRule(
-  rules: readonly PermissionRule[], toolName: string, { source, written, resolved }: ClassifiedCommand,
+  rules: readonly ReadRule[], toolName: string, { source, written, resolved }: ClassifiedCommand,
   agentPreset: string | undefined,
-): PermissionRule | undefined {
+): ReadRule | undefined {
   return firstRule(rules, toolName, agentPreset, (rule, pattern) => rule.outcome === 'allow'
-    ? [source, written].every(text => matchesText(pattern, text))
-    : [source, written, resolved ?? written].some(text => matchesText(pattern, text, toolName === 'pwsh')))
+    ? [source, written].every(text => matchesText(rule, pattern, text))
+    : [source, written, resolved ?? written].some(text => matchesText(rule, pattern, text, toolName === 'pwsh')))
 }
 
 /** One resolved evaluation: the outcome to enforce and the fact that produced it. */
@@ -210,7 +213,7 @@ const STRICTNESS: Readonly<Record<RuleOutcome, number>> = { allow: 0, ask: 1, de
 
 /**
  * Combine two decisions about one call: the one that lets less run without a question, or both questions when both ask.
- * A client remembers an approval by its reason, so no question is left out of it.
+ * No question is left out, because the user answers all of them at once.
  */
 function combined(first: PermissionDecision, second: PermissionDecision): PermissionDecision {
   if (first.questions === undefined || second.questions === undefined) {
@@ -225,6 +228,11 @@ function combined(first: PermissionDecision, second: PermissionDecision): Permis
 
 /**
  * Resolve one pending tool call's full permission decision.
+ *
+ * A wildcard at the start of a `commandPattern` matches a dot in `deny` and
+ * `ask` rules, and does not in `allow` rules. Such a match only adds to the
+ * decision: the table is also read without it, and the stricter decision
+ * counts, so a rule that matches a dot never hides a stricter rule after it.
  *
  * With rules in the table, a shell text is decided as a whole and once per
  * command as if that command stood alone. The strictest decision counts, and
@@ -261,6 +269,16 @@ export function evaluateCall(
   args: unknown,
   agentPreset?: string,
 ): PermissionDecision {
+  const decision = readTable(rules, toolName, args, agentPreset)
+  if (!rules.some(rule => rule.outcome !== 'allow' && rule.match.commandPattern !== undefined)) return decision
+  const dotted = rules.map((rule): ReadRule => rule.outcome === 'allow' ? rule : { ...rule, dot: true })
+  return combined(readTable(dotted, toolName, args, agentPreset), decision)
+}
+
+/** Decide one call by one reading of the table (see {@link evaluateCall}). */
+function readTable(
+  rules: readonly ReadRule[], toolName: string, args: unknown, agentPreset: string | undefined,
+): PermissionDecision {
   const command = commandTextOf(toolName, args)
   const written = decideText(rules, toolName, command, agentPreset)
   if (command === undefined || rules.length === 0) return written
@@ -291,7 +309,7 @@ function holds(whole: PermissionDecision, command: PermissionDecision): boolean 
 
 /** Decide the parts of a text that cannot be separated into commands. */
 function decideParts(
-  rules: readonly PermissionRule[], toolName: string, command: string, agentPreset: string | undefined,
+  rules: readonly ReadRule[], toolName: string, command: string, agentPreset: string | undefined,
 ): PermissionDecision[] {
   // No `allow` rule covers such a text, and the other rules match its parts.
   const restricting = rules.filter(rule => rule.outcome !== 'allow' || rule.match.commandPattern === undefined)
@@ -328,7 +346,7 @@ const LEADING_KEYWORDS = /^\s*(?:(?:!|if|then|elif|else|while|until|do|time(?:\s
 
 /** Decide one text by the first rule that matches it, or by the classifier when none does. */
 function decideText(
-  rules: readonly PermissionRule[], toolName: string, command: string | undefined, agentPreset: string | undefined,
+  rules: readonly ReadRule[], toolName: string, command: string | undefined, agentPreset: string | undefined,
   classify = (text: string): DestructiveClassification => classifyShellCommand(toolName, text),
 ): PermissionDecision {
   const rule = matchRule(rules, toolName, command, agentPreset)

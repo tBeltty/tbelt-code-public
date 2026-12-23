@@ -21,5 +21,6 @@ export function keyLabels(
     configured: t('keyConfigured'),
     replace: t('keyReplace'),
     cancel: t('keyKeep'),
+    reveal: { show: t('keyReveal'), hide: t('keyHide') },
   }
 }

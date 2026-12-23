@@ -13,11 +13,13 @@ export const catalog = {
       description: 'Capture a Cua Driver window screenshot.',
       inputSchema: { type: 'object', properties: { pid: { type: 'integer' }, window_id: { type: 'integer' } }, required: ['pid', 'window_id'] },
       outputSchema: { type: 'object', properties: { window_id: { type: 'integer' }, clicked: { type: 'boolean' } }, required: ['window_id', 'clicked'] },
+      annotations: { readOnlyHint: true },
     },
     {
       name: 'click',
       description: 'Click the selected Cua Driver window.',
       inputSchema: { type: 'object', properties: { pid: { type: 'integer' }, window_id: { type: 'integer' } }, required: ['pid', 'window_id'] },
+      annotations: { readOnlyHint: false },
     },
     {
       name: 'check_permissions',

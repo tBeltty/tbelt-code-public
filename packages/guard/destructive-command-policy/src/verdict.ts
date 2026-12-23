@@ -18,11 +18,10 @@ export const HARMLESS: Verdict = { destructive: false }
 /**
  * Verdict for a command that is not known to be harmless.
  *
- * A client that remembers an approval for the session recognizes the same permission by its reason, so the reason
- * quotes the command unless `named` says that it names a program the person can approve as a whole.
+ * The reason quotes the command unless `named` says that it already names the program.
  * @param reason - why the command needs approval.
  * @param text - the command text, which decides whether a destructive command is recognized in it.
- * @param named - whether `reason` names the program, so that one approval can cover its other calls.
+ * @param named - whether `reason` names the program.
  * @returns a verdict that asks, marked `unrecognized` when the text shows no known destructive command.
  */
 export function needsApproval(reason: string, text: string, named = false): Verdict {
@@ -69,7 +68,7 @@ export function wrapped(verdict: Verdict): Verdict {
 }
 
 /**
- * Quote a whole text in its reason, so that an approval remembered by the reason covers that text only.
+ * Quote a whole text in its reason, so that the question shows it.
  * @param verdict - a verdict that asks.
  * @param command - the text it was given for.
  * @returns the verdict with the text at the end of its reason.

@@ -49,7 +49,7 @@ Download the installer for your system from [code.tbelt.online](https://code.tbe
 | Platform | Package | Updates |
 | --- | --- | --- |
 | Windows 10 or 11, x64 | `.exe` | In the app |
-| macOS 12 or later, Apple silicon | `.dmg` | Manual |
+| macOS 13 or later, Apple silicon | `.dmg` | Manual |
 | Linux x64 | AppImage | In the app |
 
 Builds are not code-signed yet. tBelt Code is a developer preview.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read and cut releases in CHANGELOG.md (Keep a Changelog format).
+# Read and cut releases in CHANGELOG.md (format: docs/changelog-standard.md).
 #
 # Usage: scripts/release-notes.sh version          newest released version
 #        scripts/release-notes.sh notes <version>  that version's section body
@@ -24,20 +24,22 @@
 # has `Changelog-for: <sha>` (its lines were added afterwards). Exits non-zero
 # when it prints anything.
 #
-# `features` fails when [Unreleased] has an "Added" entry but README.md has not
+# `features` fails when [Unreleased] has a "New" entry but README.md has not
 # changed since the last `Release <version>` commit. Add the feature to the
 # README Features list, or put the line `README: none` in a commit message
 # since that release.
 #
 # `features-pr` applies the same rule to one branch: it fails when the commits
-# after <base> (default origin/main) add an "Added" entry under [Unreleased]
+# after <base> (default origin/main) add a "New" entry under [Unreleased]
 # but neither change README.md nor carry `README: none` in a message. Running
 # it before the branch merges keeps `features` from failing at release time.
 #
-# `lint` applies docs/changelog-standard.md to one section: every line is a
-# single sentence that ends with a period, has no parentheses or dashes outside
-# code spans, stays under 200 characters, avoids internal vocabulary, and does
-# not open with a screen element such as "The ... dialog".
+# `lint` applies docs/changelog-standard.md to one section: the groups are
+# "Before you update", "New", "Improvements" and "Fixes", in that order; every
+# line ends with a period, has no parentheses or dashes outside code spans,
+# stays under 200 characters, avoids internal vocabulary, and does not open with
+# a screen element such as "The ... dialog"; and the whole section fits in the
+# 1200 characters that the update dialog shows.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -53,14 +55,14 @@ section() {
   ' "${2:-$changelog}" | sed -e '/./,$!d'
 }
 
-# "- ..." lines under [Unreleased] > "### Added" in the CHANGELOG file given as $1.
+# "- ..." lines under [Unreleased] > "### New" in the CHANGELOG file given as $1.
 added_entries() {
-  section Unreleased "$1" | awk '/^### /{on=($0=="### Added")} on && /^- /{print}'
+  section Unreleased "$1" | awk '/^### /{on=($0=="### New")} on && /^- /{print}'
 }
 
 # One-line failure for a missing README change: names the entries and the fix.
 features_failure() {
-  echo 'release-notes: README.md Features list not updated. Add these "Added" entries to the README.md Features list in a commit, or put the line "README: none" in a commit message if the README needs no change:' >&2
+  echo 'release-notes: README.md Features list not updated. Add these "New" entries to the README.md Features list in a commit, or put the line "README: none" in a commit message if the README needs no change:' >&2
   printf '%s\n' "$1" >&2
   exit 1
 }
@@ -168,6 +170,31 @@ case "${1:-}" in
     ;;
   lint)
     status=0
+    body=$(section "${2:-Unreleased}")
+    last=0
+    while IFS= read -r heading; do
+      case "$heading" in
+        '### Before you update') rank=1 ;;
+        '### New') rank=2 ;;
+        '### Improvements') rank=3 ;;
+        '### Fixes') rank=4 ;;
+        *) rank=0 ;;
+      esac
+      if (( rank == 0 )); then
+        printf 'release-notes: unknown group: %s\n' "$heading" >&2; status=1
+      elif (( rank <= last )); then
+        printf 'release-notes: group out of order or repeated: %s\n' "$heading" >&2; status=1
+      fi
+      (( rank == 0 )) || last=$rank
+    done < <(grep '^### ' <<<"$body" || true)
+    # The dialog drops heading markers and keeps one character per bullet; see
+    # apps/desktop/src/update-release-notes.ts. Older sections are not shown there.
+    if [[ -z "${2:-}" || "${2:-}" == "$("$0" version)" ]]; then
+      size=$(sed -E 's/^#{1,6} +//' <<<"$body" | node -e 'console.log(require("fs").readFileSync(0, "utf8").replace(/\n{3,}/g, "\n\n").trim().length)')
+      if (( size > 1200 )); then
+        echo "release-notes: the section has $size characters and the update dialog shows 1200" >&2; status=1
+      fi
+    fi
     while IFS= read -r line; do
       [[ -n "$line" ]] || continue
       text=${line//\`[^\`]*\`/}
@@ -181,7 +208,7 @@ case "${1:-}" in
       elif grep -q -i -E '\b(upstream|fork|refactor|runner|lockfile|dependenc(y|ies)|bump(ed)?|CI)\b' <<<"$text"; then problem='uses internal vocabulary'
       fi
       [[ -z "$problem" ]] || { printf 'release-notes: %s: %s\n' "$problem" "$line" >&2; status=1; }
-    done < <(section "${2:-Unreleased}" | grep -v -E '^(### .*)?$' || true)
+    done < <(grep -v -E '^(### .*)?$' <<<"$body" || true)
     [[ "$status" == 0 ]] || { echo 'release-notes: see docs/changelog-standard.md' >&2; exit 1; }
     ;;
   *)

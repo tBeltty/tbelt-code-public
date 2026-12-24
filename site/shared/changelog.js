@@ -25,7 +25,7 @@ function inline(text) {
 }
 
 /**
- * Parses the released sections of a Keep a Changelog file, newest first.
+ * Parses the released sections of CHANGELOG.md, newest first.
  * An empty or absent Unreleased section is skipped.
  * @param {string} markdown Contents of CHANGELOG.md.
  * @returns {{version: string, date: string, url: string | null, groups: {title: string, items: string[]}[]}[]} Releases.

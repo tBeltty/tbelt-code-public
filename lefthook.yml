@@ -24,7 +24,7 @@ pre-commit:
 
 pre-push:
   jobs:
-    # A new "Added" changelog entry needs a README Features change in the same
+    # A line under "New" in the changelog needs a README Features change in the same
     # branch, or the release script refuses to publish. Cheap git-only check.
     - name: changelog needs README
       run: scripts/release-notes.sh features-pr origin/main

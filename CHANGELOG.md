@@ -1,584 +1,487 @@
 # Changelog
 
-Notable changes to tBelt Code, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+What changed in each version of tBelt Code, newest first. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
 ## [0.3.0-rc.4.20261223.3] - 2026-12-23
 
-### Added
+### Before you update
 
-- When a spending limit stops a message, the notice in the chat raises or removes that limit. Your message stays in the text box until you send it.
-- When the monthly spending limit stops a message, the chat and the terminal say when the month starts over, in your time zone.
-- Free search with Exa and DuckDuckGo is the first option in the Web search settings and in `/web-search` in the terminal. It needs no key, and choosing it keeps the keys you saved.
-- Each web search in a conversation shows which search engine answered.
-- When you add a model provider, the API key field can show what you typed, lists the environment variables that provider accepts, and says when it could not check for a key.
-- Providers without a fixed address, such as Amazon Bedrock and Google Vertex, name the environment variables that set it.
+- Personal skills in `~/.agents/skills` and `~/.claude/skills` no longer load. To keep one, copy its folder to `~/.dsh/agents/skills` on the same computer. Skills inside your projects still load.
 
-### Changed
+### New
 
-- The app no longer loads skills from `~/.agents/skills` or `~/.claude/skills` in any mode, on your computer or on a remote host. To get one back, copy its folder to `~/.dsh/agents/skills` there.
-- Allow for this session covers the same command in the same folder, or changes by the same tool to the same file. Another command, folder, file or justification asks again.
-- After you allow `rm -rf build`, `git push --force` or `git reset --hard` for the session, the app asks again when the command or its folder changes.
-- Allow for this session appears only when the app can tell which folder the action uses.
-- In a shell or terminal that stays open between commands, and for programs that keep their variables between runs, the app offers to allow an action once and not for the session.
-- You approve each action of the agent with your real mouse or keyboard, and each signal that it sends to a terminal. One approval no longer covers the rest of the session.
-- When a rule asks about clicks and text that the agent sends to an application without your real mouse or keyboard, allowing them for the session covers that application only.
-- When the agent reads, searches, presents, converts or looks up code, Allow for this session covers the real file behind a link. If the link later points to another file, the app asks again.
-- On a remote machine, allowing an action for the session covers that machine and user. If its SSH alias later reaches another one, the app asks again.
-- With the Playwright and Chrome DevTools browser plugins, when a rule asks about clicks, keys and other actions on a page, you approve each one. The app no longer reuses the answer on another site.
-- When you allow an action of an MCP server for the session, the app asks again if that name later reaches another server or account.
-- When Auto review, a hook and a permission rule have questions about the same action, one approval request gives all their reasons.
-- A permission rule marked `reversible` can ask in a request of its own, before the one from Auto review or a hook.
-- The app remembers your approval for a rule marked `reversible` only when the action goes ahead.
-- In a shared session, an action that a permission rule or a hook asks about runs after you approve it when its files are inside the shared folder.
-- A `PreToolUse` hook answers before the approval request appears, and an action that it blocks does not ask for approval.
-- In a permission rule that denies or asks, a `*` at the start of the command pattern also matches a command that starts with a dot, such as `./deploy`.
+- When a spending limit stops a message, raise or remove the limit in the chat. Your message stays in the message box, ready to send.
+- When you reach your monthly spending limit, the app tells you the day and time it resets.
+- Free web search with Exa and DuckDuckGo, which needs no API key, now comes first in the search engine list.
+- Each web search shows which search engine answered.
+- When you add a model provider, you can see the API key as you type it.
 
-### Fixed
+### Improvements
 
-- The spending figure under the text box updates as soon as a limit changes.
-- `dsh terminal` opens in the installed app on macOS, Windows and Linux. It used to stop with an error about a missing package.
-- The permission mode under the message box shows its whole name in Spanish, French and Greek when the row has room for it.
+- "Allow for this session" now covers only the same command in the same folder, or changes to the same file. Anything else asks you again.
+- If you let the agent use your real mouse and keyboard, it now asks before each action.
+
+### Fixes
+
+- `dsh terminal` opens from the installed app on macOS, Windows and Linux.
+- The spending figure under the message box updates as soon as you change a limit.
+- The permission mode under the message box shows its full name in Spanish, French and Greek when it fits.
 
 ## [0.3.0-rc.4.20261223.2] - 2026-12-23
 
-### Changed
+### Improvements
 
-- When the agent runs several commands in one line or script, the app checks each one on its own, and the strictest result decides whether it needs your approval.
-- A line that runs what it downloads, such as `curl … | sh`, and `bash -c` with a variable in its command need your approval. A session with full access rejects them.
-- When several commands of a line need your approval, the question gives the reason of each one, including those that your own rules ask about.
-- Allowing a command for the session covers only that exact text when it runs another command, as `bash -c`, `sudo` and `ssh` do.
-- In PowerShell, when a rule of yours asks about commands with a wide pattern such as `*`, each line that the app cannot check asks for its own approval.
+- When the agent runs several commands at once, the app checks each one and asks for your approval if any of them needs it.
+- Lines that download and run a script, such as `curl … | sh`, now need your approval. Full access never asks, so it blocks them. Have the agent save the script to a file first.
 
 ## [0.3.0-rc.4.20261223] - 2026-12-23
 
-### Added
+### Before you update
 
-- Chat mode joins the agent presets: a plain conversation that searches the web and reads links, and never reads or changes files or runs commands.
-- With the Connectors plugin switched on, the Connectors tab can import the MCP servers you already set up in Codex or Claude Code.
-- In Settings, Remote connection lists the devices signed in to this app, and you can sign any of them out.
-- Dropping a conversation on the message box adds a reference to it.
-- While computer use works, the app outlines the window it controls, shows a pointer moving across it, and lists the apps in use in the session panel.
-- The first time computer use starts, a notice explains that you approve each app before the agent uses it and that Stop ends every action.
-- Claude Opus 5.6 and Claude Sonnet 5.6 join the model lists for Anthropic, Amazon Bedrock, OpenCode, OpenRouter and Vercel AI Gateway. Your default model stays the same.
+- The workflow tools and the Ralph loop, which repeated a task in rounds, are gone. Ask the agent to split the work among subagents instead. Conversations that used them still open.
+- MCP servers that redirect to another address no longer connect. Copy the new address from the error into the server's settings.
+- If you installed `dsh terminal` with npm, update Node.js to 24.24.0 or a later 24.x version, or to 26.15.1 or later. The desktop app does not need this.
 
-### Changed
+### New
 
-- Computer use on macOS and Windows moves from the experimental plugins to the basic ones.
-- The sidebar and the right panel keep the width you dragged them to after a reload.
-- Every plugin on the Plugins page has a name in English, Spanish, French and Greek, and tBelt Code's own plugins now say what they do.
-- Installing `dsh terminal` with npm or running it from a source checkout needs Node.js 24.24.0 or a newer 24.x release, or Node.js 26.15.1 or newer.
-- On macOS, System Settings lists the computer use helper as tBelt Code, and on Windows its processes show the same name.
-- The agent checks shell commands more closely before it runs them, and on Windows it asks for your approval more often.
-- A command the agent runs without a description now shows in a terminal card with its exit status, like any other command.
-- When an MCP server redirects to a different address, the connection fails with an error that names the address to set in its configuration.
-- The agent receives the map of your code once, and again when the code changes or the conversation is condensed. Before, every step added a copy that used up the model's context.
+- Chat mode gives you a plain conversation that can search the web and never touches your files or runs commands. Pick it when you start a conversation.
+- When the agent uses your computer, the app outlines the window it controls, shows its pointer and lists the apps in use.
+- Claude Opus 5.6 and Claude Sonnet 5.6 are available through Anthropic, Amazon Bedrock, OpenCode, OpenRouter and Vercel AI Gateway.
+- Import the MCP servers you already use in Codex or Claude Code. Turn on Connectors in Plugins, then open the Connectors tab.
+- See which devices are signed in to your app in Settings > Remote connection, and sign out any of them.
+- Drag a conversation onto the message box to mention it in your message.
+
+### Improvements
+
+- The app checks the agent's commands more closely before running them. On Windows it asks for your approval more often.
+- Computer use on macOS and Windows is now a basic plugin and is on by default. The agent controls only the apps you approve, and you can turn it off in Plugins.
+- The agent's map of your code takes up less of the model's context, which leaves more room for your conversation.
 - The Mac download is about a quarter smaller.
+- The sidebar and the right panel keep the width you gave them.
+- Plugin names appear in English, Spanish, French and Greek.
 
-### Fixed
+### Fixes
 
-- A folder the app cannot read, or a file search that does not start, no longer makes every message fail. The agent works with the rest of the code map, or without it.
-- The agent's instructions, built-in skills and tool descriptions call the app tBelt Code everywhere, so its answers no longer name it DSH.
-- Fast mode and the two audit modes start again. They failed because they loaded a plugin path that no longer exists.
-- When tBelt Code fails to start and the system refuses the clipboard, the error window no longer says that the report was copied.
-- When a plugin change waits for a restart, the agent tells you to restart tBelt Code, instead of calling the app DSH.
-- The agent can hand tasks to the Inspector role, which used to refuse every one.
-- In Creator mode, the agent calls the app tBelt Code.
-- In a large project, a message no longer fails before it reaches the model.
-- In Spanish, French and Greek, the plugin notice that asks for a restart now says why.
-- A quote looks the same in the message box and in the sent message. A second quote used to appear as loose blue text.
-- In a narrow Mac or Windows window, the font fields in Settings fill their row again.
-- The message box no longer jumps when you connect your first folder.
-- Typing the full name of a command and pressing Enter runs that command. With the Side conversations plugin on, `/side` used to open the side question dialog.
-- The sidebar shows the whole Workspaces title in Spanish and French, and shortens it with an ellipsis when it does not fit.
-- Fast mode no longer offers the tool that waits for subagents until the agent turns subagents on.
-- On touch screens, every changed line in a diff shows the button that adds a comment.
-- Installing the web version from a phone or desktop browser gives it the tBelt Code icon and keeps the status bar visible.
-- On Linux, the first start creates the default workspace in your home folder when your account has no Documents folder. It used to ask you to choose a folder.
-- When the command pattern of a permission rule is not valid, the error names the rule and no longer repeats the pattern, which can hold a key.
-- When the model metadata address is not valid, the startup error no longer repeats the address, which can hold a key.
-- When DeepSeek web search cannot read its API key, the error gives the reason without an internal error name.
-- When macOS cannot make a fast copy of a file into a new worktree, the warning gives the reason without an internal error name.
-- On Windows, computer use ships a JSON library release that fixes GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89, where crafted input could slow down or stop its helper.
-- When the Python SDK unpacks the runtime it downloads, it refuses an archive that would write outside the runtime folder.
-- When a script the agent runs ends itself with an exit code, the agent sees that code. In the sandbox it sometimes saw a termination signal instead.
-- A message a spending limit stops returns with its attachments to the text box of the page that sent it, and goes out only if you send it again.
-- When you move a new conversation to a folder that is itself a Git worktree, the option to start in another worktree no longer stays disabled with the wrong reason.
-- When a spending limit stops a message, the notice says so in Spanish, French or Greek if the app uses that language, instead of always in English.
-- On Windows, when another program holds a file during an update, the installer waits and tries again instead of stopping at once.
-- When the Windows installer cannot replace the installed app, the error names the folder and the cause and lets you copy the details.
-- The Windows installer rejects a drive root written with extra trailing separators.
-- When you open tBelt Code with a provider key already saved, it no longer asks for a key again, and Models in Settings lists that provider as ready instead of opening its setup form.
-
-### Removed
-
-- The workflow engine and the Ralph loop are gone, along with their tools and the workflow run panel. Conversations recorded with them still open.
-- In Settings, Models no longer shows a guide link under a provider error until the tBelt Code site has its own guide page.
+- Computer use on Windows and the Python SDK include security fixes.
+- You can send messages in very large projects and when the app cannot read a folder.
+- Fast mode and both audit modes start again when you choose them.
+- The agent can hand tasks to the Inspector, the subagent that reads your code without changing it.
+- tBelt Code recognizes a provider key you already saved and does not ask for it again.
+- A message that a spending limit stops comes back to the message box with its attachments.
+- On Windows, updates wait and try again when another program is using a file.
+- Typing the full name of a command and pressing Enter runs that command.
+- On touch screens, you can comment on any changed line in a diff.
 
 ## [0.2.3-alpha.3.20261128] - 2026-11-28
 
-### Added
+### New
 
-- In Settings, the Subagent page under Plugins lets you choose the model that subagents use by default.
+- Choose the default model for subagents in Settings > Plugins > Subagent.
 
-### Changed
+### Improvements
 
-- In Settings, the General page sorts its options into Preferences, Chat experience, Interaction and shortcuts, Notifications, Data management, and Version and updates.
+- General settings are grouped by topic, such as chat, shortcuts, notifications and updates.
 
 ## [0.2.2-rc.4.20261118] - 2026-11-18
 
-### Added
+### New
 
-- When the agent hands work to subagents, each one has a name, and the agent and the task list refer to them by that name.
-- The agent can hand a task to a helper that already knows the conversation so far, and the conversation shows that handoff on its own row.
-- In a conversation, the right-click menu on a file link can add that file to the message you are writing.
-- On the automation page, the app suggests a weekly review task that covers only your own work.
-- With the optional chat import plugin switched on, you can bring in the chats you exported from a chat website as conversations, once you have saved that service's API key under Models.
+- Each subagent has a name, so you can tell who is working on what.
+- The agent can pass a task to a subagent that already knows your conversation so far.
+- Right-click a file link in a conversation to add that file to your message.
+- Import the chats you exported from the DeepSeek website and continue them here. Turn on DeepSeek chat import in Plugins and add a DeepSeek API key in Settings > Models.
+- You can start from a suggested weekly review of your own work on the Automation tasks page.
 
-### Changed
+### Improvements
 
-- The agent no longer has to read a file before it writes or edits it.
-- A single web search can run up to 10 queries and returns 10 sources by default.
-- When a conversation holds more than 50 images, the oldest ones are left out of the next request to the model.
-- Agent teams are off in new conversations, and you turn them on for one conversation from its menu.
-- When you open the plugins list to manage Git worktrees, they sit in the same entry as change requests instead of a card of their own.
-- Export dialogs stay open when you switch to another conversation.
-- Lists of background jobs, subagents and shared team tasks show the first five rows and fold the rest, with running ones first.
+- Agent teams, where several agents work together, are now off in new conversations. Turn them on from the conversation's menu when you want them.
+- One web search can now cover up to 10 queries and returns 10 sources by default.
+- The agent can edit a file without reading it first, which saves a step. You can still undo its changes with `/undo`.
+- In conversations with more than 50 images, the model receives only the most recent ones.
+- Lists of background jobs, subagents and team tasks show running items first and fold long lists.
+- You can switch conversations while an export dialog is open.
 
 ## [0.2.2-alpha.2.20261117.2] - 2026-11-17
 
-### Added
+### New
 
-- When you open the app with no model provider set up, it asks whether you already have an account or key, and links to free keys from OpenRouter, Groq and Google if you have none.
+- If you have no model provider yet, the app helps you add one and links to free API keys from OpenRouter, Groq and Google.
 
 ## [0.2.2-alpha.2.20261117] - 2026-11-17
 
-### Removed
+### Before you update
 
-- The app no longer opens a welcome window at startup, and no model provider asks you to sign in with an account.
-- In Settings, the Models page lists each provider with its API key field and no Sign in button.
+- You can no longer sign in with a DeepSeek account. To keep using those models, add a DeepSeek API key in Settings > Models.
+
+### Improvements
+
+- The app opens straight to your workspace, without a welcome window.
 
 ## [0.2.2-alpha.2.20261106] - 2026-11-06
 
-### Added
+### New
 
-- When you open an image in a conversation, you can save the original file or copy the image to the clipboard.
-- The agent can edit a file by applying a patch, and the conversation shows each patch as its own row.
-- The agent can list and edit your scheduled tasks when you ask it to.
-- In the app, saving the original file of an image can ask where to put it, and images hosted on other sites can be copied.
-- The app menu has a Developer tools item.
+- Open an image in a conversation to save the original file or copy it to the clipboard.
+- Ask the agent to list or edit your scheduled tasks.
 
-### Changed
+### Improvements
 
-- When tBelt Code fails to start, the error window appears in the language you last chose instead of the system language.
-- When tBelt Code fails to start and its report is still being saved, the error window says so and the Copy report button waits for the report.
-- In Settings, the Models page always lists the provider that signs in with an account and gives it its own Sign in button.
-- Model lists show providers in the same order as the catalog, with no provider placed first.
-
-### Fixed
-
-- In the sidebar, the Settings button at the bottom now lines up with the conversation rows above it.
+- If tBelt Code cannot start, the error message appears in the language you chose in the app.
 
 ## [0.2.1-rc.3.20261030.2] - 2026-10-30
 
-### Added
+### New
 
-- When tBelt Code fails to start, the error window has a Copy report button that copies your system details to attach to a bug report.
+- If tBelt Code cannot start, copy a report from the error window and attach it when you report the problem on GitHub.
 
 ## [0.2.1-rc.3.20261030] - 2026-10-30
 
-### Added
+### New
 
-- Web search works without an account or an API key.
-- When the free web search refuses a query, tBelt Code retries it through DuckDuckGo.
+- The agent can search the web without an account or an API key.
+- If the free web search refuses a query, the app tries again with DuckDuckGo.
 
-### Changed
+### Improvements
 
-- Web pages the agent fetches no longer include navigation menus, footers and sidebars.
-- When you add an API key for a provider, the agent searches the web through that provider without further setup.
+- When you add a provider's API key, the agent can also search the web through that provider, with nothing else to set up.
+- Web pages reach the agent without menus, footers and sidebars.
 
-### Fixed
+### Fixes
 
-- In Settings, a provider whose API key is set in an environment variable such as `OPENAI_API_KEY` no longer shows a missing key, and each provider shows its default endpoint.
+- Settings recognizes API keys that you set as environment variables, such as `OPENAI_API_KEY`.
 
 ## [0.2.1-rc.3.20261026] - 2026-10-26
 
-### Added
+### New
 
-- Image and PDF previews can be zoomed in and out.
-- The scheduled tasks list has a Clear all inactive tasks action that removes every task that is not active.
-- You can copy a whole session as Markdown from its menu.
-- In Settings, a model on a custom provider can define which reasoning levels it supports.
+- Zoom in and out of images and PDFs in the preview.
+- Copy a whole conversation as Markdown from its menu.
+- Clear all your inactive scheduled tasks at once.
+- Choose which reasoning levels a model supports when you add it to a custom provider.
 
-### Changed
+### Improvements
 
-- The model lists for OpenCode, OpenRouter, Fireworks, MiniMax and Google include their newest models.
-- Your answers to an agent's questions appear together as one message.
+- The newest models from OpenCode, OpenRouter, Fireworks, MiniMax and Google are in the model lists.
+- Your answers to the agent's questions appear together in one message.
 
-### Fixed
+### Fixes
 
-- Display math written across several lines renders as a formula.
+- Math formulas written across several lines display correctly.
 
 ## [0.2.1-rc.2.20261020.4] - 2026-10-20
 
-### Added
+### New
 
-- An agent definition file can set the agent's provider, model, reasoning effort and skills.
-- Changes to agent definition files apply without a restart, and the agent can delegate tasks to each defined agent.
-- You can create, edit and delete agents in Settings and in `dsh terminal`.
+- Create, edit and delete your own agents in Settings and in `dsh terminal`.
+- Give each agent its own provider, model, reasoning effort and skills.
+- The agent can hand tasks to the agents you create.
 
-### Changed
+### Improvements
 
-- An agent defined in a file and started by another agent runs one task and ends after its final answer.
+- Changes to an agent's file apply without restarting the app.
 
 ## [0.2.1-rc.2.20261020.3] - 2026-10-20
 
-### Fixed
+### Fixes
 
-- New sessions open again. The previous release failed to start them.
+- New conversations open again.
 
 ## [0.2.1-rc.2.20261020.2] - 2026-10-20
 
-### Fixed
+### Fixes
 
-- The OpenCode model list includes its newest free model.
+- The newest free model from OpenCode is in its model list.
 
 ## [0.2.1-rc.2.20261020] - 2026-10-20
 
-### Added
+### New
 
-- Keys, tokens and passwords you paste into a message are hidden until you click the eye icon next to them.
+- Keys, tokens and passwords you paste into a message stay hidden on screen until you click the eye icon.
 
-### Fixed
+### Fixes
 
-- When tBelt Code exits while the agent is working, the session shows after the restart that the turn did not finish and that unfinished tool calls have unknown outcomes.
+- If the app closes while the agent is working, the conversation shows what was left unfinished.
 
 ## [0.2.1-alpha.2.20261015.2] - 2026-10-15
 
-### Fixed
+### Fixes
 
-- Signing in to ChatGPT no longer fails with a missing `credentials` error.
+- You can sign in with ChatGPT again.
 
 ## [0.2.1-alpha.2.20261015] - 2026-10-15
 
-### Added
+### New
 
-- Sign in to a provider with your browser instead of an API key. ChatGPT is available for OpenAI, in the app and in `dsh terminal`.
+- Use OpenAI models by signing in with your ChatGPT account in the browser. It works in the app and in `dsh terminal`, with no API key.
 
-### Fixed
+### Fixes
 
-- Workflow subagents run when tBelt Code is installed as an AppImage on Linux.
-- Answers in the `/btw` side question dialog show formatting, such as bold text, code and headings, instead of raw Markdown symbols.
+- Workflows run in the Linux app.
+- Answers to `/btw` side questions show bold text, code and headings.
 
 ## [0.2.1-alpha.2.20261014.4] - 2026-10-14
 
-### Fixed
+### Fixes
 
-- The model search box in provider setup is one line tall instead of filling the dialog.
-- When the app's background process stops, the error names the signal that ended it and the log says whether the app or the process itself asked to stop.
+- In provider setup, the model search box has its normal size.
 
 ## [0.2.1-alpha.2.20261014.3] - 2026-10-14
 
-### Added
+### New
 
-- Manual audit mode and Autonomous audit mode split multi-phase work into numbered tasks with checks. The agent approves a task only after re-running its checks. In the manual mode you launch each implementer yourself. The autonomous mode launches them for you and reports once per finished phase. Neither is selected by default.
+- Two audit modes help you with long jobs. The agent splits the work into numbered tasks, hands them to other agents and approves each one only after it repeats the checks.
+- In Manual audit mode you start those agents yourself. Autonomous audit mode starts them for you and reports after each phase.
 
 ## [0.2.1-alpha.2.20261014.2] - 2026-10-14
 
-### Fixed
+### Fixes
 
-- Greek translation corrections in the app and `dsh terminal`.
-- French translation corrections in the app and `dsh terminal`.
+- Greek and French translations are corrected in the app and in `dsh terminal`.
 
 ## [0.2.1-alpha.2.20261014] - 2026-10-14
 
-### Added
+### New
 
-- `/btw` asks the model a side question while the agent keeps working. Send context to chat hands the conversation to the agent, which reads it at its next step. In the terminal, `/btw --send` does the same.
-- The app and `dsh terminal` are available in Greek and French. Pick one in Settings, or leave Automatic to follow your system language.
+- Type `/btw` to ask a side question while the agent keeps working. You can send the answer to the agent if it helps.
+- The app and `dsh terminal` are available in Greek and French.
 
 ## [0.2.1-alpha.2.20261013.2] - 2026-10-13
 
-### Fixed
+### Fixes
 
-- The Windows installer builds again. The previous release shipped without it.
+- The Windows installer is available again.
 
 ## [0.2.1-alpha.2.20261013] - 2026-10-13
 
-### Added
+### New
 
-- Fast mode sends about a quarter of Standard's prompt and tool schemas. The agent turns on search, web, subagents and other tool groups when a task needs them.
+- Fast mode keeps each step quick in small, well-defined tasks. It sends the model about a quarter of the instructions that Standard mode sends.
 
-### Fixed
+### Fixes
 
-- The macOS, Windows and Linux installers build again. The previous release shipped without them.
+- The macOS, Windows and Linux installers are available again.
 
 ## [0.2.1-alpha.2.20261012] - 2026-10-12
 
-### Added
+### New
 
-- An Automation tasks page lists the tasks and reminders agents schedule. Search them, edit when they run, or open the conversation they came from.
-- Choose the font for text, code and the terminal in Settings.
-- An agent can switch its working directory during a session.
+- See every task and reminder the agent scheduled on the Automation tasks page. Search them, change when they run or open their conversation.
+- Choose the fonts for text, code and the terminal in Settings.
+- The agent can move to another folder during a conversation.
 
 ## [0.2.0-rc.2.20261012.4] - 2026-10-12
 
-### Fixed
+### Fixes
 
-- The Windows installer builds again. The previous release shipped without it.
+- The Windows installer is available again.
 
 ## [0.2.0-rc.2.20261012.3] - 2026-10-12
 
-### Added
+### Before you update
 
-- Settings > General > Language has an Automatic option that follows the system language.
-- The desktop menus, dialogs and Windows installer are available in Spanish.
-- `dsh terminal` is available in Spanish. It follows the terminal language, and `/language` saves a choice that the app shares.
-- Spanish uses its own decimal and thousands separators, clock times and plural forms.
+- Chinese is no longer available as an app language. If you used it, the app now follows your system language, and you can pick another in Settings > General.
 
-### Removed
+### New
 
-- Chinese as an app language. A saved Chinese choice falls back to Automatic.
+- `dsh terminal`, the app's menus and dialogs, and the Windows installer are available in Spanish.
+- The app can follow your system language. Choose Automatic in Settings > General > Language.
+
+### Improvements
+
+- Numbers and times follow Spanish formats when you use the app in Spanish.
 
 ## [0.2.0-rc.2.20261012.2] - 2026-10-12
 
-### Added
+### New
 
-- A light theme. Choose Light, Dark or System in Settings > General. Dark is the default.
-- A worktree's row in the sidebar shows its branch.
+- The app has a light theme. Choose Light, Dark or System in Settings > General.
+- In the sidebar, each git worktree shows its branch.
 
 ## [0.2.0-rc.2.20261012] - 2026-10-12
 
-### Added
+### New
 
-- Spanish as an app language, selectable in Settings > General.
+- The app is available in Spanish. Choose it in Settings > General.
+- Open a folder straight from the welcome screen.
 
-### Changed
+### Improvements
 
-- Settings, presets, plugin messages and errors say tBelt Code wherever they said DSH.
-- The first-run balance step no longer names a provider or credits.
-- The preset list shows a short Default tag and hides the ids of built-in presets.
-- Spending has its own icon in Settings.
-- The first-run provider list shows readable names, popular providers first, then local servers and the rest.
-- The empty welcome screen has an Open folder button.
-- The send button looks disabled until a message can be sent.
-- Notifications stay above every dialog and move to the top edge while one is open.
-- "Show hidden files" in the folder picker has a visible checkbox.
-- Settings > Built-in plugins is now System inspector.
-- Three Settings rows have plainer names and descriptions: Timing and token usage, Tool call details, and Sending while the agent works.
-- A disabled Save button in Settings is outlined, not grey on grey, and Open configuration file has no filled background.
-- Menus, job lists and preset cards use 12 px text, and the sidebar and composer icon buttons have a larger click area.
-- The sidebar logo no longer takes a Tab stop next to New session.
-
-### Removed
-
-- The session log upload switch in Settings > General.
-- The second Preview badge on the welcome screen. The sidebar keeps one.
+- Settings and error messages use plainer names.
+- Provider setup lists popular providers first, then local servers.
+- Notifications stay visible while a dialog is open.
+- Small text is larger, and icon buttons are easier to click.
 
 ## [0.2.0-rc.2.20261011] - 2026-10-11
 
-### Added
+### New
 
-- Questions with a time limit appear in `dsh terminal`, with the seconds the agent waits.
+- When the agent asks a question with a time limit, `dsh terminal` shows how many seconds you have left.
 
 ## [0.2.0-rc.2.20261009.2] - 2026-10-09
 
-### Added
+### New
 
-- `dsh terminal` asks the questions the agent asks, one at a time. Enter answers and Escape declines.
-- `--resume <id>` and `--model <provider/model>` work with `dsh --profile headless`.
-- `/queue` in `dsh terminal` edits queued messages.
-- `/jobs` shows background jobs and `/subagents` opens subagent sessions.
-- `/schedule` lists scheduled follow-ups.
-- `/goal` sets the session goal and `/skills` runs a skill.
-- `/feedback` rates a reply.
-- `/budget` shows spend and `/status` reports the session.
-- `/deliverables` lists the files each turn changed.
-- `/trajectory` shows the turns with their timing.
-- `/workspaces` and `/worktrees` manage workspaces and git worktrees.
-- `/fork`, `/organize` and `/open` work on sessions.
-- `/commands` lists every command and `/plan show` prints the latest plan.
-- Tab after `@` completes a file, directory or session name.
-- `/attach` adds files of any type.
+- Answer the agent's questions in `dsh terminal`.
+- Type `@` and press Tab in `dsh terminal` to mention a file, a folder or a conversation. `/attach` adds files of any type.
+- Follow the work with `/jobs`, `/subagents` and `/schedule`, and change waiting messages with `/queue`.
+- Check your spending with `/budget`, and see the files the agent changed with `/deliverables`.
+- Manage workspaces and git worktrees with `/workspaces` and `/worktrees`.
+- Type `/commands` to see everything you can do in `dsh terminal`.
 
-### Fixed
+### Fixes
 
-- Plan mode in `dsh terminal` no longer waits until Ctrl+C. It shows the plan and waits for Approve or Keep planning.
-- `dsh terminal` prints what a slash command answers and says when a command does not exist.
+- Plan mode in `dsh terminal` shows you the plan, and you choose to approve it or keep planning.
+- Commands in `dsh terminal` show their answer, and an unknown command tells you that it does not exist.
 
 ## [0.2.0-rc.2.20261009] - 2026-10-09
 
-### Added
+### New
 
-- `dsh terminal` runs sessions in your terminal. It streams replies, shows tool calls as short lines and asks for permission in plain words. Ctrl+C cancels the running turn. It sends no telemetry.
-- `dsh terminal` reopens earlier sessions with `--resume <id>` and `--continue`. `/sessions` switches between them, `/rename` names one and `/new [directory]` starts one elsewhere. `--cwd` sets the directory at launch.
-- `/attach <image>` adds an image to your next message. Kitty, Ghostty, iTerm2 and WezTerm draw images inline.
-- `dsh terminal` sets up a fresh install without the app. `/providers` adds a provider or a local server such as Ollama and checks its key. `/model`, `/web-search`, `/settings`, `/plugins`, `/agents` and `/permissions` cover the rest.
-- `dsh terminal` shows the session name and a spinner in the window title while a turn runs. In Orca it reports its status, and `dsh terminal .` starts in the current directory.
-- Manage dsh Command works on Linux AppImage installs. It adds `tbelt` and `dsh-tui` next to `dsh` on macOS, Windows and Linux. The npm package installs the same two names.
-- The built-in skill `tbelt-skill-authoring` teaches agents to write, install and fix skills. Run `/tbelt-skill-authoring` or ask the agent to add a skill. A skill with the same name in your skills folder replaces it.
+- Work with the agent from your terminal with `dsh terminal`. You can set up a provider there, without opening the app.
+- Pick up an earlier conversation in the terminal with `--continue`, or switch with `/sessions`.
+- Add an image to your message in the terminal with `/attach`.
+- Install the `tbelt` command from the app on macOS, Windows and Linux. `tbelt` and `dsh terminal` open the same thing.
+- Ask the agent to write, install or fix a skill for you.
 
-### Changed
+### Improvements
 
-- The download site is now at code.tbelt.online.
-- The Web app no longer offers a sign-in tied to one provider. Add every provider in Settings with its own key.
-- Quote opens a comment box next to the selected text. Enter adds the quote and your comment above the message box. Escape cancels.
-- Saved API keys show "API key configured" with a Replace API button, in Web search and on provider cards. The key field opens only when you press Replace.
-- Provider cards show the model list and Fetch available models. "Edit model list" folds the rows, and "Customized settings" keeps the base URL and other advanced settings.
-- A new API key is checked with the provider. A rejected key or an empty balance shows a warning, and you can still save.
-- The Add provider list gets a search box above eight providers.
-- The permission menu describes each mode under its name, in Settings and in the message box.
-- Permission prompts say in plain words what the agent wants to do and why. The tool name, command and file sit in a collapsed "Technical details" block.
-- "Allow for this session", in the arrow beside Allow once, allows the same request from the same tool until the session ends.
-- The sidebar's empty session list offers Add workspace.
-- The Artifacts tab lists only delivered files. Code changes show as line counts on the tool row.
-- `dsh --version` prints `tBelt Code` and the version.
-- The `dsh` command from the desktop app uses `~/.tbelt-code` unless `DSH_HOME` is set.
+- If you use tBelt Code in the browser, add each provider in Settings with its own API key. The sign-in tied to one provider is gone.
+- The `dsh` command that the app installs now shares the app's settings and conversations, in `~/.tbelt-code`. Set `DSH_HOME` to use another folder.
+- Permission requests say in plain words what the agent wants to do and why. "Allow for this session" approves the same request until the session ends.
+- Quote part of an answer and add your comment next to it.
+- New API keys are checked with the provider when you add them, and you get a warning if one is rejected or has no balance.
+- Artifacts lists only the files the agent hands you as a result. Its code changes appear in the conversation.
+- Downloads are now at code.tbelt.online.
 
-### Fixed
+### Fixes
 
-- `remember_fact` and `/remember` save memories again.
+- The agent saves memories again, on its own or when you use `/remember`.
 
 ## [0.2.0-rc.2.20261008.2] - 2026-10-08
 
-### Changed
+### Improvements
 
-- Adding a provider in Settings now works like first-run setup: paste the API key, the models it can use appear right away, and you tick the ones to add. The "Customized settings" section and the Fetch models button are no longer needed for this. Providers that need no key have a "Set up without an API key" option.
+- Adding a provider takes fewer steps. Paste the API key and tick the models you want.
 
-### Fixed
+### Fixes
 
-- `/clear` no longer fails with `cannot get property "tokenMeter" without inject`.
+- You can clear what the agent remembers of a conversation with `/clear` again.
 
 ## [0.2.0-rc.2.20261008] - 2026-10-08
 
-### Added
+### New
 
-- Pasting more than 8000 characters into the message box attaches the text as a file instead. The card shows the first lines, and Insert as text puts it back in the message. `pasteToFileChars` in `cordis.yml` sets the limit; 0 turns it off.
-- An image larger than 30 MB is attached as a file instead of being refused: it uploads in the background and the agent receives its path. The limit is `maxImageBytes` in `cordis.yml`.
-- Uploading file cards show the upload percentage.
+- Long text you paste becomes an attached file, so your message stays short. "Insert as text" puts it back.
+- Images larger than 30 MB are attached as files that the agent can open.
+- Attachments show their upload progress.
 
 ## [0.2.0-rc.2.20261007] - 2026-10-07
 
-### Added
+### New
 
-- Define an agent in a Markdown file. Each `.md` file in `~/.dsh/presets` becomes an agent preset: the front matter sets its name, description, base preset and permissions, and the text becomes its instructions.
-- Model context windows, output limits and prices can be refreshed from a JSON directory you name in `cordis.yml` (`modelMetadata`). It is off by default, has no built-in source, and never overrides a price you set by hand.
-- Permission rules can be limited to one agent preset, so a reviewer can be kept from running `git push` while other agents run it freely.
+- Create your own agent with a Markdown file in `~/.dsh/presets`. It holds the agent's name, instructions and permissions.
 
-### Changed
+### Improvements
 
-- A permission rule for a command such as `git push*` now also catches it inside a longer line like `git status && git push origin main`. An allow rule only applies when every command in the line matches.
+- Permission rules can apply to a single agent, and a rule for a command such as `git push*` also catches it inside a longer line.
 
 ## [0.2.0-rc.2.20261006.5] - 2026-10-06
 
-### Changed
+### Improvements
 
-- The update dialog lists what changed in the new version and links its release page.
+- When an update is available, the app shows what is new and links to the release page.
 
 ## [0.2.0-rc.2.20261006.4] - 2026-10-06
 
-### Added
+### New
 
-- Point at an element in the side panel browser: click the pick button, click the element, and your next message tells the agent exactly which one.
+- Point at any part of a page in the side panel browser, and your next message tells the agent exactly what you mean.
 
 ## [0.2.0-rc.2.20261006.3] - 2026-10-06
 
-### Added
+### New
 
-- The spend reading under the composer turns amber at 80% of the session or monthly limit, before the limit stops the agent.
+- The spending figure under the message box turns amber when you reach 80% of a limit.
 
 ## [0.2.0-rc.2.20261006.2] - 2026-10-06
 
-### Added
+### New
 
-- Select text in an assistant message and press Command+L (Control+L elsewhere) to quote it. Quotes wait above the composer and go with your next message.
-- An Artifacts page in the right sidebar lists the files each turn delivered or changed. A button in the session header opens it and shows the count.
-- Start a session in a new git worktree from the workspace menu. Removing a worktree lists its uncommitted changes first.
-- Line comments in the change review: click the + next to a line number to leave a note, and send the notes to the agent from the review header or with your next message.
+- Comment on any line of the agent's changes and send it your notes.
+- Start a conversation in its own git worktree from the workspace menu.
+- Find every file the agent delivered or changed on the Artifacts page.
+- Select part of an answer and press Command+L to quote it in your next message. On Windows and Linux, press Control+L.
 
 ## [0.2.0-rc.2.20261006] - 2026-10-06
 
-### Added
+### New
 
-- Native notifications when an agent finishes a turn or waits for your approval. They are skipped while the window is focused, and Settings > General has switches for them.
-- The computer stays awake while agents run. A General setting turns it off.
-- The session list has an attention filter with a count of sessions that wait for you or finished while you were away.
-- A worktree plugin creates, lists and removes git worktrees for sessions, so several agents can edit one repository in parallel. Settings are per project in `cordis.yml`.
-- Plugins can add writable folders to `workspace-write`, so a confined `git commit` works inside a linked worktree.
-- Bug and feedback issue forms for beta testers.
+- Get a notification when the agent finishes or needs your approval.
+- Several agents can work on the same project at once, each in its own git worktree.
+- Filter your conversations to see the ones that wait for you or finished while you were away.
+- Your computer stays awake while the agent works. You can turn this off in Settings > General.
 
-### Changed
+### Improvements
 
-- The site explains how to open the unsigned builds on each system and how updates work.
-- The README accepts issues and pull requests.
-- The app no longer ships with usage analytics or feedback upload turned on, and no collector address is built in. Nothing but model requests, your configured web search and update checks leaves your computer.
+- tBelt Code sends no usage analytics or feedback reports from your computer by default.
 
 ## [0.2.0-rc.2.20261004] - 2026-10-04
 
-### Added
+### New
 
-- Shell commands in the chat have a Run button. The command runs in a terminal in the side panel with your permissions, so you can type a password if it asks for one, and the agent reads the output when it finishes. The agent offers these when its sandbox blocks a command or the command needs sudo.
-- Skills in a project's `.claude/skills` folder load on their own. A skill whose header leaves out its name or description still loads, named after its folder and described by its first paragraph.
+- If a command needs a password, run it from the chat in a side panel terminal and type the password there. The agent then reads the command's output.
+- Skills in your project's `.claude/skills` folder load on their own.
 
-### Changed
+### Improvements
 
-- The agent checks your skills before it starts each task and follows the ones that apply. When it hands work to a subagent, it tells the subagent which skills to use.
-- Plans and plain-text files have their own icons in tabs and cards.
-- Every screen and message in the app says tBelt Code.
-- New installs keep their default workspace in `~/Documents/tbelt-code`. App data and logs from an earlier version move to tBelt Code folders on first launch.
+- The agent looks for skills that fit before it starts each task.
+- New installs keep your default workspace in `~/Documents/tbelt-code`.
 
-### Fixed
+### Fixes
 
-- `/clear` no longer fails in every session with an error saying an operation is still active.
-- Automatic compaction no longer stops after its first warning on models with a small context window, such as many local models.
+- `/clear` works in every conversation, so the agent can start over without the earlier messages.
+- Long conversations keep going on models with a small context window, such as many local models.
 
 ## [0.2.0-rc.2.20261003] - 2026-10-03
 
-### Added
+### New
 
-- Web search through Exa, Perplexity, Brave or Tavily. Pick one in Settings > Plugins > Web search and paste its API key. The app checks the key with that provider before saving it and sends it to no other service.
-- Provider setup has a search field and lists every provider in one place.
-- Entering an API key checks it with the provider and lists that provider's models right away, with none selected.
-- The model picker has an "Add model…" entry that opens the model settings.
-- What the current chat has spent shows under the message box. Hover it for this month's total; click it to open the spending settings.
-- Settings has a Spending page with this month's spend and a monthly limit. There is no limit unless you set one.
-- Each model in the model settings can have its own price per million tokens, so spend also counts for models from any provider.
-- Fetching models from OpenRouter and compatible gateways keeps the price they publish.
-- A custom provider whose address uses plain `http:` on another machine shows a warning that the key would travel unencrypted.
-- The agent shows HTML pages, images, PDFs and local dev servers in the side panel instead of opening your browser. The page shows first, and the code is one click away.
+- Let the agent search the web with your own Exa, Perplexity, Brave or Tavily key.
+- See what each chat costs under the message box, and set a monthly limit in Settings > Spending.
+- The agent shows web pages, images, PDFs and your local dev servers in the side panel.
+- Set your own price for any model, so its cost counts in your spending.
+- Enter an API key and the app checks it and lists that provider's models.
 
-### Changed
+### Improvements
 
-- When a search fails, the message says whether the provider rejected the key or the key ran out of quota.
 - tBelt Code is now free software under the GNU AGPL v3.0.
-- Settings has its own button in the sidebar instead of sitting inside the "More" menu.
+- When a web search fails, the app tells you if the key was rejected or ran out of quota.
+- Settings has its own button in the sidebar.
 
-### Fixed
+### Fixes
 
-- Long text in plan comments and in the plan review card no longer overflows its box.
-- Arrow keys keep moving through the model picker after the first step.
+- Long text fits in plan comments and in the plan review.
+- You can move through the whole model list with the arrow keys.
 
 ## [0.2.0-rc.2.20261002] - 2026-10-02
 
-### Added
+### New
 
-- First public release of the source, for review and audit.
-- Setup on first launch: pick a provider, enter its API key, then pick a model.
-- Memory, `/undo` and the repository map are on by default.
-- The model picker shows each model's price per million tokens when the provider publishes one.
-- `/budget` sets a spending limit for the month or for one session. When a limit is reached, the model stops and the app says which limit and how much was spent.
-- You can select text in a plan and comment on it before you approve the plan.
+- Connect a provider the first time you open the app, then choose a model.
+- Set a spending limit for the month or for one session with `/budget`. The model stops when you reach it.
+- Comment on parts of a plan before you approve it.
+- Undo the agent's file changes with `/undo`.
+- The agent remembers facts between conversations and keeps a map of your code.
+- Compare prices in the model list when the provider publishes them.
+- The tBelt Code source is public for the first time, so anyone can review it.
 
-### Changed
+### Fixes
 
-- The welcome screen no longer favors a provider.
-
-### Fixed
-
-- New sessions no longer fail on their first message.
-- Downloads no longer return an older installer.
-- A key that ran out of credit or hit its spending limit is reported as a quota problem instead of an invalid API key.
+- You can send your first message in a new conversation.
+- Downloads always give you the newest installer.
+- When a key runs out of credit, the app says so.
 
 [Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223.3...HEAD
 [0.3.0-rc.4.20261223.3]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.3

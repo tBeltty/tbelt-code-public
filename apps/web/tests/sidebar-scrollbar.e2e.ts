@@ -559,7 +559,7 @@ describe('web e2e: sidebar session list scrollbar (reserved gutter / themed thum
         const geometry = await nestedScrollGeometry(page)
         return geometry.headerTop === geometry.viewportTop
       }).toBe(true)
-      const searchButton = await page.getByRole('button', { name: 'Search sessions', exact: true }).boundingBox()
+      const searchButton = await page.locator('[data-session-search]').boundingBox()
       if (searchButton === null) throw new Error('Search sessions has no layout box')
       await page.mouse.click(searchButton.x + searchButton.width / 2, searchButton.y + searchButton.height / 2)
       expect(await input.evaluate(el => el === document.activeElement)).toBe(true)

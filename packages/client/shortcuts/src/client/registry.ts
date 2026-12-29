@@ -33,6 +33,11 @@ export class ShortcutRegistry {
       subscribe: (listener: () => void) => this.state.subscribe(listener) }
   }
 
+  /** Windows and macOS Desktop commands decide for themselves what an open modal means. */
+  private get priority(): boolean {
+    return this.runtime === 'desktop' && (this.platform === 'windows' || this.platform === 'macos')
+  }
+
   /**
    * Return the serializable active catalog for storage validation.
    * @returns definitions without callbacks or localized labels.
@@ -134,12 +139,13 @@ export class ShortcutRegistry {
 
   /**
    * Invoke a native menu selection independently of its optional key binding.
+   * An open modal blocks it under the same device policy as the key binding, so both reach the same command decision.
    * @param id - registered product command.
    * @param context - live input owner and modal state.
    */
   invoke(id: ShortcutCommandId, context: ShortcutContext): void {
     const command = this.commands.get(id)
-    if (command === undefined || (context.modal !== null && !command.modals.includes(context.modal))) return
+    if (command === undefined || (!this.priority && context.modal !== null && !command.modals.includes(context.modal))) return
     const result = command.resolve({ ...context, source: 'menu' })
     if (result.status === 'handled') result.run()
   }
@@ -158,7 +164,7 @@ export class ShortcutRegistry {
       ...(gesture.secondCode === undefined ? {} : { secondCode: gesture.secondCode }) })
     const key = this.bindings.has(pairKey) || this.conflicts.has(pairKey) ? pairKey : bindingKey({ code: gesture.code, modifiers })
     const command = this.bindings.get(key) ?? this.conflicts.get(key)
-    const priority = this.runtime === 'desktop' && (this.platform === 'windows' || this.platform === 'macos')
+    const priority = this.priority
     if (command === undefined || (!priority && !command.regions.includes(context.region))) return { status: 'pass' }
     if (!priority && context.region === 'terminal' && gesture.control && !gesture.meta && !gesture.alt && !gesture.shift
       && (gesture.code === 'KeyW' || gesture.code === 'KeyR')) return { status: 'pass' }

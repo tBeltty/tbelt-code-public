@@ -23,4 +23,4 @@
 
 - id: session-log-deepseek
   config:
-    enabled: false
+    upload: false

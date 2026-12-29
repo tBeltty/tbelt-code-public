@@ -1,0 +1,91 @@
+/* tBelt sidebar head: the drawer's own copy of the control strip, the optional brand row, and the
+   outlined New Session button. SidebarRoot.module.css keeps the rest of the column. */
+
+/* An open drawer covers the frame's strip, so it repeats it at the same height and insets. The
+   negative margins cancel the column's padding. */
+.drawerStrip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  margin: -6px calc(-1 * var(--dsh-sidebar-inline-padding)) 0;
+  padding: 0 12px;
+  box-sizing: border-box;
+}
+
+:global([data-platform='darwin']:not([data-fullscreen])) .drawerStrip {
+  padding-left: 88px;
+}
+
+/* Only a plugin fills the brand seats; without one the row takes no room. An empty seat still renders
+   its slot anchor, so the row looks for content inside an anchor. */
+.brand {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin: 4px var(--dsh-sidebar-row-padding) 12px;
+  overflow: hidden;
+}
+
+.brand:has(> [data-slot] > *) {
+  display: flex;
+}
+
+.newSession {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 11px 0 9px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.newSession > svg {
+  flex: none;
+}
+
+.newSessionLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.newSessionShortcut {
+  display: inline-flex;
+  flex: none;
+  font-weight: 400;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.newSession:focus-visible .newSessionShortcut {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .newSession:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  .newSession:hover .newSessionShortcut {
+    opacity: 1;
+  }
+}

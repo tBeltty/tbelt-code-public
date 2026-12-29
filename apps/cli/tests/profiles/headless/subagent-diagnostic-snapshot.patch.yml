@@ -29,7 +29,7 @@
 
 - id: session-log-deepseek
   config:
-    enabled: false
+    upload: false
 
 - id: sandbox-policy
   inject: []

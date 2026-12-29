@@ -424,7 +424,7 @@ it('centers the QR sign-in status while the phone exchanges its invitation', asy
     await target.goto(ticket.url)
     await intercepted.promise
     const pending = target.locator('#qr-pending')
-    await pending.getByText('HARNESS', { exact: true }).waitFor()
+    await pending.getByText('tBelt Code', { exact: true }).waitFor()
     expect(await pending.getByRole('status').innerText()).toBe('Signing in…')
     expect(await pending.locator('.spinner').isVisible()).toBe(true)
     expect(await target.locator('#token-form').isVisible()).toBe(false)

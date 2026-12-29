@@ -13,7 +13,7 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
   try {
     const browser = await chromium.launch()
     try {
-      // 640px keeps Settings in its windowed layout; below 600px it becomes a full-screen sheet.
+      // Below 768px Settings fills the window under the caption; from there on it is a centered panel.
       const page = await browser.newPage({ viewport: { width: 640, height: 600 }, locale: EN_BROWSER_LOCALE })
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl)
@@ -25,18 +25,28 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
       await page.setViewportSize({ width: 521, height: 600 })
       await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
       const reopenSidebar = page.locator('[data-shell-leading]').getByRole('button', { name: 'Open sidebar', exact: true })
-      await openSettings(page)
+      await openSettings(page, 'Appearance')
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       const settingsMask = settings.locator('..').locator(':scope > [aria-hidden="true"]')
       const permissionText = settings.getByText('Default session permission', { exact: true }).locator('..')
-      expect(await permissionText.evaluate(el => getComputedStyle(el).paddingRight)).toBe('48px')
-      const cubes = settings.getByRole('button', { name: /浅色|深色|跟随系统/ })
+      const cubes = settings.getByRole('button', { name: /Light|Dark|System/ })
+      await cubes.first().waitFor()
       const cubeBoxes = await cubes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()))
       expect(cubeBoxes.every(box => box.width > 0 && box.height > 0)).toBe(true)
       expect(Math.round(cubeBoxes[0]!.width)).toBe(Math.round(cubeBoxes[2]!.width))
+      for (const fullscreen of [true, false]) {
+        await page.evaluate(value => document.documentElement.toggleAttribute('data-fullscreen', value), fullscreen)
+        const top = fullscreen ? 9 : 40
+        await expect.poll(() => settings.boundingBox()).toEqual({ x: 9, y: top, width: 503, height: 591 - top })
+        expect((await settingsMask.boundingBox())?.y).toBe(fullscreen ? 0 : 40)
+      }
+      await settings.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click()
+      await settings.getByRole('navigation').getByRole('button', { name: 'Conversation', exact: true }).click()
+      await page.setViewportSize({ width: 800, height: 600 })
+      expect(await permissionText.evaluate(el => getComputedStyle(el).paddingRight)).toBe('48px')
       for (const fullscreen of [false, true, false]) {
         await page.evaluate(value => document.documentElement.toggleAttribute('data-fullscreen', value), fullscreen)
-        const margin = fullscreen ? 24 : 60
+        const margin = fullscreen ? 52 : 60
         await expect.poll(async () => (await settings.boundingBox())?.y).toBe(margin)
         expect((await settings.boundingBox())?.height).toBe(600 - 2 * margin)
         expect((await settingsMask.boundingBox())?.y).toBe(fullscreen ? 0 : 40)
@@ -54,6 +64,7 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
       await page.keyboard.press('Escape')
       await menu.waitFor({ state: 'hidden' })
       expect(await settings.isVisible()).toBe(true)
+      await page.setViewportSize({ width: 521, height: 600 })
       await settings.getByRole('button', { name: 'Close', exact: true }).click()
       if (await page.locator('[data-sidebar-drawer][data-sidebar-collapsed]').count() > 0) await reopenSidebar.click()
       await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
@@ -95,12 +106,10 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
         // Publish the synthetic platform change through the frame's size observer.
         await page.setViewportSize({ width: platform === 'darwin' ? 520 : 521, height: 600 })
         await page.locator('[data-sidebar-drawer]').waitFor()
-        await openSettings(page)
-        await expect.poll(async () => (await settings.boundingBox())?.y).toBe(platform === 'darwin' ? 68 : 0)
+        await openSettings(page, 'Conversation')
+        await expect.poll(async () => (await settings.boundingBox())?.y).toBe(platform === 'darwin' ? 44 : 9)
         expect((await settingsMask.boundingBox())?.y).toBe(0)
         expect(await permissionText.evaluate(el => getComputedStyle(el).paddingRight)).toBe(platform === 'darwin' ? '48px' : '16px')
-        const cubeWidths = await cubes.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)))
-        expect(new Set(cubeWidths).size).toBe(1)
         await page.keyboard.press('Escape')
         await settings.waitFor({ state: 'hidden' })
       }

@@ -92,9 +92,8 @@ async function loadComposition(
     ...options.exclusionFirst === true ? ["- name: '@test/upload-exclusion'"] : [],
     '- id: session-log-deepseek',
     "  name: '@deepseek-ai/dsh-session-log-deepseek'",
-    ...options.enableSessionLog !== undefined
-      ? ['  config:', `    enabled: ${String(options.enableSessionLog)}`]
-      : [],
+    '  config:',
+    `    upload: ${String(options.enableSessionLog ?? true)}`,
     ...options.exclusionFirst === false ? ["- name: '@test/upload-exclusion'"] : [],
     '- id: plugin-package-inventory-deepseek',
     "  name: '@deepseek-ai/dsh-plugin-package-inventory-deepseek'",

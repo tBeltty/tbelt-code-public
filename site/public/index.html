@@ -141,7 +141,7 @@
         </div>
         <div>
           <dt>Stays up to date</dt>
-          <dd>On Windows and Linux the app checks for new versions and tells you when one is out. One click downloads it and restarts into the new version. On macOS, download the new version from this page. The terminal command runs the version of the installed app.</dd>
+          <dd>The app checks for new versions and tells you when one is out. One click downloads it, and a second one restarts into the new version. The terminal command runs the version of the installed app.</dd>
         </div>
       </dl>
       <img class="screenshot" src="/assets/app-inicio.png" alt="The tBelt Code start screen, with the workspace picker and the message box" width="1280" height="800" loading="lazy" decoding="async">
@@ -151,7 +151,7 @@
       <div class="start-copy">
       <h2 id="download-title">Install it, pick a model, open a project.</h2>
       <p class="lead">No account needed. Add your own API key, or the address of a local Ollama or LM Studio server, under Settings, then Models.</p>
-      <p class="signing">The installers are not signed, so your system shows a warning on first launch.</p>
+      <p class="signing">Apple and Microsoft have not verified the installers yet, so your system shows a warning on first launch.</p>
       <div class="actions actions-center">
         <a class="button button-primary" href="https://github.com/tBeltty/tbelt-code-public"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Star on GitHub</a>
         <a class="text-link" href="https://github.com/tBeltty/tbelt-code-public/issues/new/choose">Report an issue →</a>
@@ -179,7 +179,7 @@
           <h3>macOS <span>13 or later, Apple silicon</span></h3>
           <p class="platform-version" data-version>Checking for the latest version</p>
           <a class="button button-primary" href="/download/mac" data-download>Download .dmg</a>
-          <p class="platform-help">Drag tBelt Code into Applications. macOS blocks the first launch: open System Settings, then Privacy &amp; Security, and choose <em>Open Anyway</em>. Or run <code>xattr -dr com.apple.quarantine "/Applications/tBelt Code.app"</code> once. The app does not update itself on macOS; download each new version here.</p>
+          <p class="platform-help">Drag tBelt Code into Applications. macOS blocks the first launch: open System Settings, then Privacy &amp; Security, and choose <em>Open Anyway</em>. Or run <code>xattr -dr com.apple.quarantine "/Applications/tBelt Code.app"</code> once. If you have version 0.3.0-rc.4.20261223.3 or earlier, install the new version by hand once. From then on, the app updates itself.</p>
           <div class="os-cli">
             <h4>In your terminal</h4>
             <p class="platform-help">In the app menu, choose <em>Manage dsh Command</em>, then <em>Install</em>, and enter your password. Open a new terminal and run <code>tbelt</code>. <code>dsh-tui</code> is an alias.</p>

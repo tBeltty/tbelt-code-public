@@ -71,7 +71,7 @@ describe('dsh-sdk-minimal bundle', () => {
     // default, regardless of the active model provider (SAFETY.md, "What leaves your computer").
     // A dependency bump or upstream merge that drops this override would
     // silently re-enable that upload; this assertion is the regression gate.
-    expect(rows.find(row => row.id === 'session-log-deepseek')?.config).toEqual({ enabled: false })
+    expect(rows.find(row => row.id === 'session-log-deepseek')?.config).toEqual({ upload: false })
     expect(rows.find(row => row.id === 'llm-deepseek')?.config).toEqual({
       apiKeyEnv: 'DEEPSEEK_API_KEY',
       defaultContextWindow: { __jsExpr: 'Number(process.env.DSH_CONTEXT_WINDOW ?? 1000000)' },

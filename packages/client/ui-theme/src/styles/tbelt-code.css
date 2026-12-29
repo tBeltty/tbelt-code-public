@@ -1,0 +1,12 @@
+/* tBelt light syntax colors: shiki.css's hues, darkened to 4.5:1 on the code block and its banner. Loaded
+   after shiki.css. The dark values there already pass and stay as they are. */
+
+:root {
+  --shiki-token-constant: #186ebb;
+  --shiki-token-string: #257b35;
+  --shiki-token-comment: #656d75;
+  --shiki-token-keyword: #c92861;
+  --shiki-token-parameter: #b9470a;
+  --shiki-token-string-expression: #267b37;
+  --shiki-token-link: #186dbc;
+}

@@ -2,7 +2,6 @@
   - navigation "Session hierarchy": Markdown image policy
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -110,8 +109,8 @@
 - button "Back to bottom"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Agent preset: Standard mode"': Standard mode
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

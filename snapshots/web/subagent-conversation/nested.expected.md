@@ -7,7 +7,6 @@
     - 'button "Switch subagent: example editor"': example editor
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -18,6 +17,6 @@
 - button "Completed in {{duration}}" [disabled]
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model"
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Send message" [disabled]

@@ -5,6 +5,8 @@ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller
 import type { ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
 import css from './ConversationRoot.module.css'
+import axis from './ConversationAxis.module.css'
+import home from './HomeComposer.module.css'
 
 function ConversationSessionView({ renderSlot }: ConversationViewsProps) {
   return renderSlot('conversation.session', {})
@@ -135,7 +137,7 @@ export function ConversationContent(props: ConversationContentProps) {
   const toggleWorkspacePicker = useCallback((): void => { setPickerOpen(open => !open) }, [])
   const openWorkspacePicker = useCallback((): void => { setPickerOpen(true) }, [])
   const heroWorkspaceRow = (
-    <div className={css.heroWorkspaceRow}>
+    <div className={clsx(css.heroWorkspaceRow, home.controls)}>
       <WorkspaceChip
         buttonRef={pickerAnchor}
         label={chipTitle}
@@ -194,11 +196,14 @@ export function ConversationContent(props: ConversationContentProps) {
   })
 
   const composerBar = (
-    <div className={clsx(css.composerStack, hero && css.composerHero)}>
+    <div className={clsx(css.composerStack, hero && css.composerHero, hero && home.stack)}>
       {hero && <HeroShell t={t} renderSlot={renderSlot} headline={props.headline} standalone={props.variant !== 'embedded'} onOpenWorkspace={inert ? openWorkspacePicker : undefined} />}
-      {hero && heroWorkspaceRow}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
-      {inputBar}
+      {/* The element stays in every phase, so leaving the home keeps the composer mounted. */}
+      <div className={hero ? home.frame : undefined}>
+        {hero && heroWorkspaceRow}
+        {inputBar}
+      </div>
     </div>
   )
 
@@ -213,7 +218,7 @@ export function ConversationContent(props: ConversationContentProps) {
   // on the fallback alone would leave a business-owned takeover at the content
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
-    <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer">
+    <div ref={seatResizeRef} className={clsx(css.composerSeat, hero && home.seat)} data-composer-seat="" data-conversation-region="composer">
       {composer}
     </div>
   )
@@ -221,7 +226,7 @@ export function ConversationContent(props: ConversationContentProps) {
   return (
     <div
       ref={setBody}
-      className={clsx(css.body, props.variant === 'embedded' && css.embeddedBody)}
+      className={clsx(css.body, props.variant === 'embedded' ? css.embeddedBody : axis.body)}
       data-conversation-content=""
       data-conversation-variant={props.variant}
       data-conversation-session={sessionId}

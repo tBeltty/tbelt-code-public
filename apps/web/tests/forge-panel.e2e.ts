@@ -1135,31 +1135,24 @@ it.skipIf(MODE === 'record')('names the page where its list does not show and cl
   expect(await show.getByText('代码评审', { exact: true }).isVisible()).toBe(true)
   expect(await heading.isVisible()).toBe(false)
 
-  // The desktop shell marks the root, and the frame reads the mark as it draws. With the sidebar folded it keeps its
-  // two controls beside the window's traffic lights, over the page's top-left corner: the detail bar starts after them.
+  // The desktop shell marks the root, and the frame reads the mark as it draws. The control strip holds the sidebar's
+  // controls above the page on every platform, so a folded sidebar covers none of the page's corner.
   await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
+  const pageColumn = page.locator('[data-global-panel]')
+  const seat = await box(page.locator('[data-shell-leading]'))
+  const inset = (await box(show)).x - (await box(pageColumn)).x
   await page.locator('[data-sidebar-toggle]').click()
-  const seat = page.locator('[data-shell-leading]')
-  await seat.waitFor()
-  const band = await box(seat)
-  const clearance = Number.parseFloat(await page.locator('[data-sidebar-collapsed]')
-    .evaluate(frame => getComputedStyle(frame).getPropertyValue('--dsh-frame-leading-clearance')))
-  expect(clearance).toBeGreaterThanOrEqual(band.x + band.width)
-  // The sidebar folds over a moment; the bar's first control comes to rest where the band ends.
-  await expect.poll(async () => (await box(show)).x).toBe(clearance)
-  expect(await middle(show)).toBe(await middle(seat))
-
-  // With the list shown, its column starts below the band's row, and both top rows stay on the line of the controls.
+  await page.locator('[data-sidebar-collapsed]').waitFor()
+  await expect.poll(async () => (await box(show)).x - (await box(pageColumn)).x).toBe(inset)
+  expect((await box(show)).y).toBeGreaterThanOrEqual(seat.y + seat.height)
   await show.click()
-  expect((await box(heading)).y).toBeGreaterThanOrEqual(band.y + band.height)
-  expect(await middle(hide)).toBe(await middle(seat))
   const refresh = page.locator('[data-forge-review-list]').getByRole('button', { name: '刷新', exact: true })
-  expect(await middle(refresh)).toBe(await middle(seat) + 48)
+  const folded = await middle(refresh)
 
-  // Once the sidebar shows again nothing covers the corner, and the list column starts at the top.
-  await page.locator('[data-sidebar-opener]').click()
-  await seat.waitFor({ state: 'detached' })
-  await expect.poll(async () => await middle(refresh)).toBe(25)
+  // Showing the sidebar again changes the page's width, not where its rows stand.
+  await page.locator('[data-sidebar-toggle]').click()
+  await page.locator('[data-sidebar-collapsed]').waitFor({ state: 'detached' })
+  await expect.poll(async () => await middle(refresh)).toBe(folded)
   expect(tripwire.pageErrors).toEqual([])
   expect(tripwire.warnings).toEqual([])
 })

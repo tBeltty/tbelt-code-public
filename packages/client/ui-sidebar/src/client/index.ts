@@ -12,8 +12,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SidebarPanelMetadata, SidebarRootInjected, SidebarSectionInjected } from './contract/slots.ts'
 import { createPanelPins } from './panel-pins.ts'
-import { HeaderLeadingControls } from './HeaderLeadingControls.tsx'
 import { SidebarRoot } from './SidebarRoot.tsx'
+import { FrameLeading } from './FrameControls.tsx'
 import { PanelIcon, PanelTrailing } from './PanelIcon.tsx'
 import { en, es, el, fr, type SidebarKey } from './locales.ts'
 
@@ -42,6 +42,7 @@ const NS = 'sidebar'
 
 interface WorkspaceNavigation {
   startSession(workspaceId?: Parameters<SidebarRootInjected['startSession']>[0]): void
+  requestSearch(): void
 }
 
 /** Services required by the sidebar plugin. */
@@ -80,6 +81,7 @@ export function apply(ctx: ClientContext): void {
     // (current Session Workspace, then recent Workspace).
     startSession: (workspaceId) => { workspaceNavigation.startSession(workspaceId) },
     toggleSidebar: () => { ctx.layout.toggleSidebar() },
+    requestSearch: () => { workspaceNavigation.requestSearch() },
     selectPanel: (id) => { ctx.layout.selectPanel(id) },
     setPinned: panelPins.setPinned,
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
@@ -100,7 +102,6 @@ export function apply(ctx: ClientContext): void {
       children: {
         'sidebar.brand.mark': { kind: 'single', scope: 'root' },
         'sidebar.brand.name': { kind: 'single', scope: 'root' },
-        'sidebar.toggle.badge': { kind: 'single', scope: 'root' },
         'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
         'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SIDEBAR_SECTION_INJECT },
         'sidebar.settings': { kind: 'single', scope: 'root' },
@@ -110,14 +111,12 @@ export function apply(ctx: ClientContext): void {
       inject: injectProps,
     }, SidebarRoot)
   })
-  // macOS desktop hides the collapsed sidebar entirely, so the open/New
-  // Session controls move into the frame's window-chrome seat beside the
-  // traffic lights; the occupant reuses the shell's injected actions, and
-  // the AppFrame mounts the seat only while the column is fully hidden.
+  // The frame's strip holds the sidebar's controls in both of its states; it shares the shell's injected actions.
   ctx.slots.inject('shell.leading', () => ctx.slots.register({
     name: 'shell.leading',
     locale: NS,
+    children: { 'sidebar.toggle.badge': { kind: 'single', scope: 'root' } },
     inject: injectProps,
-  }, HeaderLeadingControls))
+  }, FrameLeading))
   syncPanels()
 }

@@ -33,7 +33,7 @@ function lastStep(context: ConversationNodeContext<TurnErrorState>): number {
 
 /**
  * Failure shown for a turn ending: a recorded error, a sign-out cancellation,
- * or a turn that restart recovery closed because the DSH process exited mid-turn.
+ * or a turn that restart recovery closed because the tBelt Code process exited mid-turn.
  */
 function endFailure(
   reason: TurnEndReason,
@@ -47,7 +47,7 @@ function endFailure(
         ? { message: 'Stopped because you signed out of your account.', code: 'ACCOUNT_SIGNED_OUT' }
         : undefined
     case 'interrupted':
-      return { message: 'The DSH process exited before this turn finished.', code: 'INTERRUPTED' }
+      return { message: 'The tBelt Code process exited before this turn finished.', code: 'INTERRUPTED' }
     default:
       // Completed, blocked, max-tokens, forked, and plugin-merged endings have no failure row.
       return undefined

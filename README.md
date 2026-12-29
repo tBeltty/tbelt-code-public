@@ -49,10 +49,12 @@ Download the installer for your system from [code.tbelt.online](https://code.tbe
 | Platform | Package | Updates |
 | --- | --- | --- |
 | Windows 10 or 11, x64 | `.exe` | In the app |
-| macOS 13 or later, Apple silicon | `.dmg` | Manual |
+| macOS 13 or later, Apple silicon | `.dmg` | In the app |
 | Linux x64 | AppImage | In the app |
 
-Builds are not code-signed yet. tBelt Code is a developer preview.
+On macOS, if you have version 0.3.0-rc.4.20261223.3 or earlier, install the new version by hand once. From then on, the app updates itself.
+
+Apple and Microsoft have not verified the builds yet, so your system shows a warning on first launch. tBelt Code is a developer preview.
 
 ## Changelog
 

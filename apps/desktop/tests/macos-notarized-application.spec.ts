@@ -9,7 +9,7 @@ vi.mock('node:child_process', async importOriginal => ({
   spawnSync: vi.fn(),
 }))
 
-const expected = { signingIdentity: 'Example Company (TEAMID1234)', teamId: 'TEAMID1234' }
+const expected = { kind: 'developer-id', signingIdentity: 'Example Company (TEAMID1234)', teamId: 'TEAMID1234' } as const
 const appPath = '/private build/tBelt Code.app'
 const commands = [
   ['/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', appPath]],

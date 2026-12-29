@@ -23,7 +23,7 @@ Users discover a relevant built-in plugin when they discuss a need or ask how to
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web and Desktop composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package with the shared [action card service](../../interaction/action-cards/README.md) and its browser half. Settings → General → Personalized recommendations turns new cards off. This plugin has no configuration of its own.
+The Web and Desktop composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package with the shared [action card service](../../interaction/action-cards/README.md) and its browser half. Settings → Conversation → Personalized recommendations turns new cards off. This plugin has no configuration of its own.
 
 Plugin recommendations keep working when the Personalized pages row (`creation-recommendations`) is disabled, and neither package depends on the other. A Turn shows at most one card across both kinds: the first valid `action-card` block of the Turn becomes the card. For several independent needs, guidance follows an explicit user priority and otherwise prefers an existing plugin over a new page; other needs stay in the answer.
 

@@ -2,7 +2,6 @@
   - navigation "Session hierarchy": Use the read tool twice
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -44,9 +43,9 @@
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Agent preset: Standard mode"': Standard mode
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Send message" [disabled]
 - button "3 turns 4 steps · {{throughput}} tok/s": 3 turns 4 steps{{throughput}} tok/s
 - button "7.9K tok · Cache hit 98%": 7.9K tokCache hit 98%

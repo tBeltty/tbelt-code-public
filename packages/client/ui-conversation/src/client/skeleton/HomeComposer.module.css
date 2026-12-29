@@ -1,0 +1,53 @@
+/* tBelt home composer: it rests where the conversation docks it, so the first message moves nothing. An
+   outer box around the message box holds the workspace and mode controls. Imported after
+   ConversationRoot.module.css; a rule here that repeats one of its properties replaces that value. */
+
+/* The seat takes the scroll body's free space, and the greeting fills it above the composer. */
+.seat {
+  flex: 1 0 auto;
+}
+
+.stack {
+  /* Ground left beside the outer box, which reaches 6px past the message box on each side. */
+  --dsh-home-frame-inset: calc(2 * var(--dsh-composer-side-clearance) - 12px);
+
+  flex: 1 0 auto;
+  /* The docked message box ends one statistics row (22px and 4px of padding) and 4px above the
+     conversation's edge. The outer box already covers 6px of that. */
+  padding-bottom: calc(24px + var(--dsh-content-font-delta-secondary, 0px));
+}
+
+.frame {
+  /* The outer box keeps the message box off the conversation's edges. */
+  --dsh-composer-side-clearance: 0px;
+
+  position: relative;
+  box-sizing: border-box;
+  width: calc(100% - var(--dsh-home-frame-inset));
+  max-width: calc(var(--dsh-composer-card-max-width) + 12px);
+  margin: 0 auto;
+  padding: 0 6px 6px;
+  border-radius: var(--dsw-radius-panel);
+  background: var(--tbelt-bg-composer-frame);
+}
+
+.frame::after {
+  position: absolute;
+  inset: 0;
+  border: 0.5px solid var(--tbelt-border-panel);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+
+.controls {
+  margin: 0;
+  padding: 8px 6px;
+}
+
+/* A phone on its side needs this room for the greeting (HomeGreeting.module.css). */
+@media (max-height: 460px) {
+  .stack {
+    padding-bottom: 4px;
+  }
+}

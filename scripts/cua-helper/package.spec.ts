@@ -9,7 +9,7 @@ vi.mock('../../apps/desktop/scripts/desktop-package-environment.mjs', () => ({
   loadDesktopPackageEnvironment: () => ({ APPLE_ID: 'private@example.test', APPLE_PASSWORD: 'secret-sentinel' }),
 }))
 vi.mock('../../apps/desktop/scripts/desktop-release-environment.mjs', () => ({
-  resolveMacOSSigningEnvironment: () => ({ signingIdentity: 'Fixture (ABCDEFGHIJ)', teamId: 'ABCDEFGHIJ' }),
+  resolveMacOSSigningEnvironment: () => ({ kind: 'developer-id', signingIdentity: 'Fixture (ABCDEFGHIJ)', teamId: 'ABCDEFGHIJ' }),
   resolveMacOSNotarizationEnvironment: () => ({ appleId: 'private@example.test', appleIdPassword: 'secret-sentinel', appleTeamId: 'ABCDEFGHIJ' }),
 }))
 vi.mock('../../apps/desktop/scripts/macos-package-settings.mjs', () => ({ resolveMacOSPackageSettings: () => ({}) }))

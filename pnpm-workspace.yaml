@@ -57,6 +57,9 @@ overrides:
   'semver@^7': '^7.8.6'
   # GHSA-f27v-pv5m-c5g6 (Vary wildcard matching), reached through got>cacheable-request.
   http-cache-semantics: '^4.3.0'
+  # GHSA-9qhm-wq3j-j774 (CVE-2026-159117) and GHSA-q5xr-2c22-5qfr (CVE-2026-161164):
+  # test-only transitive dependency via packages/host/webserver devDependency selfsigned@4.0.1.
+  node-forge: '1.5.0'
 
 peerDependencyRules:
   allowedVersions:

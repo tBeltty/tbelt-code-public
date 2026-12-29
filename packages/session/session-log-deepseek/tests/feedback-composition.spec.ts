@@ -44,7 +44,7 @@ afterEach(async () => {
 
 /** Boot the official upload route through the Loader with one session-log configuration. */
 async function boot(
-  sessionLog: { enabled: boolean; maxBytes?: number }, mock: MockLlmServerOptions,
+  sessionLog: { upload?: boolean; enabled?: boolean; maxBytes?: number }, mock: MockLlmServerOptions,
 ): Promise<{ ctx: Context; server: MockLlmServer }> {
   root = await mkdtemp(join(tmpdir(), 'dsh-feedback-upload-'))
   vi.stubEnv('DSH_HOME', root)
@@ -98,7 +98,7 @@ async function boot(
 }
 
 it('uploads freeform feedback and message put/edit/delete through the unchanged provider route', async () => {
-  const { ctx, server } = await boot({ enabled: true }, { sequence: ['invalid_request', 'success', 'success'] })
+  const { ctx, server } = await boot({ upload: true }, { sequence: ['invalid_request', 'success', 'success'] })
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('feedback-upload') })
   const handle = await ctx.sessionPersistence.create(session.header)
   try {
@@ -175,7 +175,7 @@ it('uploads freeform feedback and message put/edit/delete through the unchanged 
 })
 
 it('reports available shell environment facts without blocking the first request', async () => {
-  const { ctx, server } = await boot({ enabled: true }, { sequence: ['success', 'success'] })
+  const { ctx, server } = await boot({ upload: true }, { sequence: ['success', 'success'] })
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('shell-environment') })
   session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Hello' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
   for await (const _chunk of ctx.llm.stream({ provider: 'deepseek-official', model: 'deepseek-v4-flash', sessionId: session.id, messages: session.deriveMessages() })) {
@@ -213,7 +213,7 @@ it('reports available shell environment facts without blocking the first request
 
 it('drains a Session log above the configured maxBytes across consecutive routed requests', async () => {
   const maxBytes = 4096
-  const { ctx, server } = await boot({ enabled: true, maxBytes }, { sequence: ['success'], repeatLast: true })
+  const { ctx, server } = await boot({ upload: true, maxBytes }, { sequence: ['success'], repeatLast: true })
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('bounded-upload') })
   const handle = await ctx.sessionPersistence.create(session.header)
   try {
@@ -241,7 +241,7 @@ it('drains a Session log above the configured maxBytes across consecutive routed
 
 
 it('changes API log upload on the next request without replacing the plugin fiber', async () => {
-  const { ctx, server } = await boot({ enabled: true }, { sequence: ['success'], repeatLast: true })
+  const { ctx, server } = await boot({ upload: true }, { sequence: ['success'], repeatLast: true })
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('live-upload-setting') })
   session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Hello' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
   const entry = [...ctx.loader.entries()].find(entry => entry.options.name === '@deepseek-ai/dsh-session-log-deepseek')!
@@ -253,18 +253,30 @@ it('changes API log upload on the next request without replacing the plugin fibe
   }
   await request()
   const accepted = SessionLogDeepSeek.acceptedThrough(session)
-  await entry.update({ config: { enabled: false } })
+  await entry.update({ config: { upload: false } })
   await ctx.loader.await()
   expect(entry.fiber === fiber).toBe(true)
   recordFeedback(session, { text: 'Recorded while API upload is off' })
   await request()
   expect(server.requests[1]!.body).not.toHaveProperty('dsh_session_log')
   expect(SessionLogDeepSeek.acceptedThrough(session)).toBe(accepted)
-  await entry.update({ config: { enabled: true } })
+  await entry.update({ config: { upload: true } })
   await ctx.loader.await()
   expect(entry.fiber === fiber).toBe(true)
   await request()
   const resumed = (server.requests[2]!.body as { dsh_session_log: DeepSeekSessionLogExtension }).dsh_session_log
   expect(resumed.afterSeq).toBe(accepted)
   expect(resumed.events.some(event => event.type === 'feedback/record')).toBe(true)
+})
+
+it.each([{}, { enabled: true }])('sends no session log for a row without an upload choice: %o', async (row) => {
+  const { ctx, server } = await boot(row, { sequence: ['success'] })
+  const session = await createLiveSession(ctx, { id: brandString<SessionId>('no-upload-choice') })
+  session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'Hello' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+  const chunks = []
+  for await (const chunk of ctx.llm.stream({ provider: 'deepseek-official', model: 'deepseek-v4-flash', sessionId: session.id, messages: session.deriveMessages() })) chunks.push(chunk)
+  expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'stop' } })
+  expect(server.requests).toHaveLength(1)
+  expect(server.requests[0]!.body).not.toHaveProperty('dsh_session_log')
+  expect(SessionLogDeepSeek.acceptedThrough(session)).toBe(-1)
 })

@@ -61,8 +61,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * sidebar, register into one of those inner seats instead.
      *
      * The occupant receives the frame's collapsed state, width and drawer mode.
-     * Drawer content stays mounted while hidden; other browser columns retain
-     * a compact control rail while collapsed.
+     * A collapsed sidebar takes no width and its column is inert; drawer
+     * content stays mounted while hidden.
      */
     'sidebar': { kind: 'single'; scope: 'root'; owner: SidebarOwnerProps }
     /**
@@ -80,7 +80,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * occupant's own recorded business — it reports the composition of its
      * expanded and presentation state through `ctx.layout`, and the frame sizes
      * the track and places the resize handle from that. The expand control is
-     * not this column's: it is a button in the conversation header. The root
+     * not this column's: it is a button in `shell.trailing`. The root
      * occupant decides when to render its Session-bound content.
      */
     'rightbar': { kind: 'single'; scope: 'root'; owner: RightbarOwnerProps }
@@ -103,19 +103,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'shell.overlay': { kind: 'list'; scope: 'root' }
     /**
-     * Window-chrome seat at the frame's top-left, over every main panel.
-     * Mounted for narrow drawers and collapsed macOS desktop sidebars. macOS
-     * traffic lights sit before it outside native fullscreen; browser controls
-     * start at the frame edge.
-     * OCCUPIED by ui-sidebar's reopen/New Session controls.
-     *
-     * While the seat is mounted the frame publishes
-     * `--dsh-frame-leading-clearance` (the inline inset the seat's band
-     * occupies, measured from the frame's left edge); a main panel whose
-     * content reaches the top-left corner pads by it so nothing lands under
-     * the lights or the controls.
+     * Left end of the control strip along the frame's top edge, above every
+     * column and mounted in both sidebar states. macOS traffic lights sit
+     * before it outside native fullscreen; the Windows menu bar follows it.
+     * OCCUPIED by ui-sidebar's sidebar toggle, search and New Session controls.
      */
-    'shell.leading': { kind: 'single'; scope: 'root' }
+    'shell.leading': { kind: 'single'; scope: 'root'; owner: ShellLeadingOwnerProps }
+    /**
+     * Right end of the control strip, before the Windows caption buttons.
+     * OCCUPIED by ui-sidebar-right's panel toggle.
+     */
+    'shell.trailing': { kind: 'single'; scope: 'root' }
   }
 }
 
@@ -124,9 +122,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 // from the framework-derived shares. Conversation business state and actions arrive through
 // framework-standard hooks and each registrant's inject face, not owner props.
 
+/** Owner share of the control strip's left end. */
+export interface ShellLeadingOwnerProps {
+  /** Whether the sidebar is closed; New Session belongs in the strip only then. */
+  collapsed: boolean
+}
+
 /** Sidebar owner share: live column state from the frame's concession solve. */
 export interface SidebarOwnerProps {
-  /** True when closed; a drawer is hidden, while other browser columns retain a rail. */
+  /** True when closed: the column takes no width. */
   collapsed: boolean
   /** Rendered sidebar width in px; a hidden drawer retains its expanded width. */
   width: number
@@ -207,6 +211,7 @@ export function apply(ctx: ClientContext): void {
         'shell.bottom': { kind: 'single', scope: 'root' },
         'shell.overlay': { kind: 'list', scope: 'root' },
         'shell.leading': { kind: 'single', scope: 'root' },
+        'shell.trailing': { kind: 'single', scope: 'root' },
       },
       store,
       inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),

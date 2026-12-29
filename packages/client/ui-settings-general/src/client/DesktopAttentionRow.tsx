@@ -9,6 +9,8 @@ import css from './DesktopAttentionRow.module.css'
 /** Accepted preferences and ordered mutation supplied by the settings owner. */
 export interface DesktopAttentionRowInjected {
   hooks: { attention: ObservableSnapshot<DesktopAttentionSettings | undefined> }
+  /** The preferences this registration shows. */
+  shown: readonly (keyof DesktopAttentionSettings)[]
   update(patch: Partial<DesktopAttentionSettings>): Promise<void>
 }
 
@@ -25,12 +27,12 @@ function AttentionSwitch({ name, checked, disabled, label, onToggle }: {
 }
 
 /**
- * Render the notification and keep-awake toggles.
- * @param props - accepted preferences, writer and localized copy.
+ * Render the toggles of the preferences this registration shows.
+ * @param props - accepted preferences, the ones to show, writer and localized copy.
  * @returns the General Settings rows, or nothing until the shell reports the preferences.
  */
-export function DesktopAttentionRow({ useAttention, update, t }:
-  PropsRuntime<'settings.general.group.notifications.item'> & PropsLocale<'settings'> & InjectFace<DesktopAttentionRowInjected>) {
+export function DesktopAttentionRow({ useAttention, shown, update, t }:
+  PropsRuntime<'settings.general.group.notifications.item' | 'settings.general.group.display.item'> & PropsLocale<'settings'> & InjectFace<DesktopAttentionRowInjected>) {
   const settings = useAttention(value => value)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -46,7 +48,7 @@ export function DesktopAttentionRow({ useAttention, update, t }:
     { key: 'keepAwake', value: settings.keepAwake, title: t('attention.keepAwake.title'), description: t('attention.keepAwake.description') },
   ] as const
   return <>
-    {rows.map(row => <div className={css.row} key={row.key}>
+    {rows.filter(row => shown.includes(row.key)).map(row => <div className={css.row} key={row.key}>
       <div>
         <div className={css.title}>{row.title}</div>
         <div className={css.description}>{row.description}</div>

@@ -16,6 +16,7 @@ import { resolveDesktopUploadConfig } from './desktop-auto-update-environment.mj
 import { desktopTargetPlatform } from './desktop-build-paths.mjs'
 import { loadDesktopPackageEnvironment } from './desktop-package-environment.mjs'
 import { createDesktopUploadPlan, type DesktopUploadArtifact } from './desktop-upload-plan.ts'
+import { verifyMacOSReleaseBeforeUpload } from './verify-macos-release.ts'
 
 const SUPPORTED_TARGETS = new Set<DesktopPackageTargetName>(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])
 
@@ -26,7 +27,14 @@ function targetName(value: string): DesktopPackageTargetName {
   return value as DesktopPackageTargetName
 }
 
-function requiredEnvironmentValue(environment: NodeJS.ProcessEnv, name: string): string {
+/**
+ * Read a setting that has no default.
+ * @param environment Release settings.
+ * @param name Setting to read.
+ * @returns The trimmed value.
+ * @throws {Error} When the setting is absent or blank.
+ */
+export function requiredEnvironmentValue(environment: NodeJS.ProcessEnv, name: string): string {
   const value = environment[name]?.trim()
   if (value === undefined || value === '') {
     throw new Error(`desktop upload: ${name} must be set to a non-empty value`)
@@ -79,17 +87,43 @@ function positiveNumber(environment: NodeJS.ProcessEnv, name: string, fallback: 
   return value
 }
 
-async function listBucket(client: S3Client, bucket: string): Promise<BucketObject[]> {
+/**
+ * List every object of a bucket, or of one folder in it.
+ * @param client Client of the bucket's store.
+ * @param bucket Bucket to read.
+ * @param prefix Key prefix to stay under; absent lists the whole bucket.
+ * @returns Key and size of each object.
+ */
+export async function listBucket(client: S3Client, bucket: string, prefix?: string): Promise<BucketObject[]> {
   const objects: BucketObject[] = []
   let token: string | undefined
   do {
-    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, ContinuationToken: token }))
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }))
     for (const entry of page.Contents ?? []) {
       if (entry.Key !== undefined) objects.push({ key: entry.Key, size: entry.Size ?? 0 })
     }
     token = page.IsTruncated === true ? page.NextContinuationToken : undefined
   } while (token !== undefined)
   return objects
+}
+
+/**
+ * Connect to the S3-compatible store that holds the update bucket.
+ * @param environment Settings with `DOWNLOAD_S3_ENDPOINT`, an optional `DOWNLOAD_S3_REGION`, and the credential pair.
+ * @param secretIdEnvName Setting that holds the access key ID.
+ * @param secretKeyEnvName Setting that holds the secret access key.
+ * @returns A client that the caller destroys.
+ */
+export function openBucketClient(environment: NodeJS.ProcessEnv, secretIdEnvName: string, secretKeyEnvName: string): S3Client {
+  return new S3Client({
+    // Any S3-compatible store works; for Cloudflare R2 use https://<account-id>.r2.cloudflarestorage.com.
+    region: environment.DOWNLOAD_S3_REGION?.trim() || 'auto',
+    endpoint: requiredEnvironmentValue(environment, 'DOWNLOAD_S3_ENDPOINT'),
+    credentials: {
+      accessKeyId: requiredEnvironmentValue(environment, secretIdEnvName),
+      secretAccessKey: requiredEnvironmentValue(environment, secretKeyEnvName),
+    },
+  })
 }
 
 async function artifactSize(artifact: DesktopUploadArtifact): Promise<number> {
@@ -138,15 +172,9 @@ export async function uploadDesktopTarget(args: string[]): Promise<void> {
   const name = targetName(target)
   const environment = loadDesktopPackageEnvironment(desktopTargetPlatform(name).platform)
   const plan = await createDesktopUploadPlan(name, { environment, latest: values.latest === true })
-  const client = new S3Client({
-    // Any S3-compatible store works; for Cloudflare R2 use https://<account-id>.r2.cloudflarestorage.com.
-    region: environment.DOWNLOAD_S3_REGION?.trim() || 'auto',
-    endpoint: requiredEnvironmentValue(environment, 'DOWNLOAD_S3_ENDPOINT'),
-    credentials: {
-      accessKeyId: requiredEnvironmentValue(environment, plan.secretIdEnvName),
-      secretAccessKey: requiredEnvironmentValue(environment, plan.secretKeyEnvName),
-    },
-  })
+  // Installed copies update only to a release that carries the committed designated requirement.
+  if (name.startsWith('mac-')) verifyMacOSReleaseBeforeUpload(plan.artifacts.filter(artifact => !artifact.channelMetadata).map(artifact => artifact.path), environment)
+  const client = openBucketClient(environment, plan.secretIdEnvName, plan.secretKeyEnvName)
   process.stdout.write(`desktop upload: ${plan.target} ${plan.version} -> ${plan.publicUrl}\n`)
   try {
     const uploads = await Promise.all(plan.artifacts.map(async artifact => ({ key: artifact.key, size: await artifactSize(artifact) })))

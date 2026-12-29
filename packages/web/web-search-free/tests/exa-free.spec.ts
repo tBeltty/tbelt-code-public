@@ -68,7 +68,7 @@ describe('ExaFreeSearchProvider', () => {
   it('sends one tools/call without credentials and maps the answer', async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => answer(ANSWER))
     vi.stubGlobal('fetch', fetchMock)
-    const result = await new ExaFreeSearchProvider(options).search({ query: 'cordis', maxResults: 3 })
+    const result = await new ExaFreeSearchProvider(options).search({ query: 'meta-framework', maxResults: 3 })
     expect(result.sources).toHaveLength(2)
     expect(result.truncated).toBe(false)
     const [url, init] = fetchMock.mock.calls[0]!
@@ -78,7 +78,7 @@ describe('ExaFreeSearchProvider', () => {
     expect(Object.keys(init.headers as Record<string, string>)).not.toContain('authorization')
     expect(JSON.parse(init.body as string)).toMatchObject({
       method: 'tools/call',
-      params: { name: 'web_search_exa', arguments: { query: 'cordis', numResults: 3 } },
+      params: { name: 'web_search_exa', arguments: { query: 'meta-framework', numResults: 3 } },
     })
   })
 

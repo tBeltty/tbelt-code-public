@@ -13,7 +13,7 @@ import type {
   SidebarSessionActionOwnerProps,
   SidebarSettingsOwnerProps,
 } from '../src/client/contract/slots.ts'
-import { HeaderLeadingControls, type HeaderLeadingControlsProps } from '../src/client/HeaderLeadingControls.tsx'
+import { FrameControls, FrameLeading, type FrameControlsProps } from '../src/client/FrameControls.tsx'
 import { SidebarRoot } from '../src/client/SidebarRoot.tsx'
 import { en } from '../src/client/locales.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
@@ -27,9 +27,7 @@ const t: SidebarRootComponentProps['t'] = makeTranslate({ ...commonEn, ...en })
 afterEach(() => {
   cleanup()
   delete document.documentElement.dataset.platform
-  vi.unstubAllEnvs()
   vi.useRealTimers()
-  Reflect.deleteProperty(navigator, 'clipboard')
 })
 
 // The shell never reads the global hooks itself, but they ride the standard
@@ -39,16 +37,11 @@ type AttentionSnapshot = Parameters<Parameters<SidebarRootComponentProps['useSes
 const noAttention: AttentionSnapshot = new Map()
 const useSessionStatus: SidebarRootComponentProps['useSessionStatus'] = selector => selector(noAttention)
 
-function makeHeaderProps(): HeaderLeadingControlsProps {
+/** Strip controls beside a closed sidebar, with every service answering its default. */
+function makeControls(): FrameControlsProps {
   return {
-    useContextMenu: contextMenuHook(),
-    ...responsiveHooks(), ...themeHooks(),
-    useSessions: neverHook, useSessionStatus, useSessionRetainInfo: neverHook,
-    usePanelInfo, useResource, useWorkspaces: neverHook, ...allowAllAccess,
-    usePanels: selector => selector([]), useShortcuts: selector => selector([]),
-    useEntryPins: selector => selector([]), useEntryActions: selector => selector(false),
-    selectPanel: vi.fn(), setPinned: vi.fn(), toggleSidebar: vi.fn(),
-    startSession: vi.fn(), trackEntryClick: vi.fn(), t,
+    collapsed: true, ...allowAllAccess, useShortcuts: selector => selector([]),
+    toggleSidebar: vi.fn(), startSession: vi.fn(), requestSearch: vi.fn(), trackEntryClick: vi.fn(), t,
   }
 }
 
@@ -62,6 +55,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
 } = {}) {
   const startSession = vi.fn()
   const toggleSidebar = vi.fn()
+  const requestSearch = vi.fn()
   const trackEntryClick = vi.fn<SidebarRootComponentProps['trackEntryClick']>()
   let regionOwner: SidebarSectionOwnerProps | undefined
   let regionContext: SidebarSectionHookContext | undefined
@@ -82,7 +76,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       useShortcuts={selector => selector(shortcuts)}
       useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
-      startSession={startSession} toggleSidebar={toggleSidebar} trackEntryClick={trackEntryClick} t={t}
+      startSession={startSession} toggleSidebar={toggleSidebar} requestSearch={requestSearch} trackEntryClick={trackEntryClick} t={t}
       renderFactorySlot={() => null}
       renderSlot={((
         key: string,
@@ -91,7 +85,6 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
       ) => {
         if (key === 'sidebar.brand.mark') return brandMark
         if (key === 'sidebar.brand.name') return brandName
-        if (key === 'sidebar.toggle.badge') return null
         if (key === 'sidebar.panellist') return <span aria-hidden="true">P</span>
         if (key === 'sidebar.settings') {
           settingsOwner = owner
@@ -116,6 +109,7 @@ function mountShell({ collapsed = false, width = 300, drawer = false, shortcuts 
   return {
     startSession,
     toggleSidebar,
+    requestSearch,
     trackEntryClick,
     regionOwner: () => {
       if (regionOwner === undefined) throw new Error('region owner not rendered')
@@ -151,9 +145,7 @@ describe('SidebarRoot shell', () => {
     const viewport = document.querySelector('[data-sidebar-scrollport]')!
     expect(viewport.contains(screen.getByRole('navigation'))).toBe(true)
     expect(viewport.contains(screen.getByTestId('region'))).toBe(true)
-    for (const button of screen.getAllByRole('button', { name: 'New session' })) {
-      expect(viewport.contains(button)).toBe(false)
-    }
+    expect(viewport.contains(screen.getByRole('button', { name: 'New session' }))).toBe(false)
     expect(viewport.contains(screen.getByTestId('settings-seat'))).toBe(false)
     expect(viewport.contains(screen.getByTestId('footer-action-seat'))).toBe(false)
   })
@@ -188,59 +180,31 @@ describe('SidebarRoot shell', () => {
     const shortcut: ShortcutCatalogEntry = { id: 'session.new' as ShortcutCommandId, label: 'New', aliases: [],
       binding: null, modified: true, conflicts: [], issue: null, keys: ['Ctrl', 'N'], aria: 'Control+N' }
     mountShell({ shortcuts: [shortcut] })
-    for (const button of screen.getAllByRole('button', { name: 'New session' })) {
-      expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
-    }
-    const expanded = screen.getAllByRole('button', { name: 'New session' }).find(button => button.querySelector('kbd') !== null)!
+    const expanded = screen.getByRole('button', { name: 'New session' })
+    expect(expanded.getAttribute('aria-keyshortcuts')).toBe('Control+N')
     fireEvent.pointerEnter(expanded)
     fireEvent.focus(expanded)
     expect(screen.queryByRole('tooltip')).toBeNull()
     expect(Array.from(expanded.querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
     cleanup()
-    document.documentElement.dataset.platform = 'darwin'
-    render(<HeaderLeadingControls toggleSidebar={vi.fn()} startSession={vi.fn()} selectPanel={vi.fn()} trackEntryClick={vi.fn()} t={t}
-      usePanelInfo={neverHook} useSessions={neverHook} useSessionStatus={neverHook}
-      useSessionRetainInfo={neverHook} useContextMenu={contextMenuHook()} useResource={useResource} useWorkspaces={neverHook}
-      {...responsiveHooks()} {...themeHooks()}
-      {...allowAllAccess}
-      usePanels={select => select([])} useEntryPins={select => select([])}
-      useEntryActions={select => select(false)} setPinned={vi.fn()} useShortcuts={select => select([shortcut])} />)
+    render(<FrameControls {...makeControls()} useShortcuts={select => select([shortcut])} />)
     const button = screen.getByRole('button', { name: 'New session' })
     expect(screen.getByRole('button', { name: 'Open sidebar' }).hasAttribute('data-sidebar-opener')).toBe(true)
     expect(button.getAttribute('aria-keyshortcuts')).toBe('Control+N')
     fireEvent.focus(button)
     expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['Ctrl', 'N'])
   })
-  it('routes New Session (capsule + wordmark) and the column toggle', () => {
-    // Occupied brand slots keep New Session even when the build carries a version.
-    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
+  it('starts a Session from its one New Session button and reports the click first', () => {
     const b = mountShell()
     expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
     expect(screen.getByTestId('custom-brand-name')).toBeTruthy()
-    // Expanded, both the wordmark and the capsule start a session and report a sidebar New Session click first.
-    const starters = screen.getAllByRole('button', { name: 'New session' })
-    expect(starters).toHaveLength(2)
-    for (const button of starters) fireEvent.click(button)
-    expect(b.startSession).toHaveBeenCalledTimes(2)
-    expect(b.trackEntryClick.mock.calls).toEqual([
-      [{ menu_name: 'new_session', position: 'sidebar' }],
-      [{ menu_name: 'new_session', position: 'sidebar' }],
-    ])
-    expect(b.trackEntryClick.mock.invocationCallOrder[0]).toBeLessThan(b.startSession.mock.invocationCallOrder[0]!)
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-    expect(b.toggleSidebar).toHaveBeenCalledOnce()
-    expect(b.trackEntryClick).toHaveBeenCalledTimes(2)
-  })
-
-  it('reports the collapsed rail New Session as a sidebar click outside the Windows caption', () => {
-    const b = mountShell({ collapsed: true, width: 56 })
     fireEvent.click(screen.getByRole('button', { name: 'New session' }))
     expect(b.startSession).toHaveBeenCalledOnce()
     expect(b.trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'sidebar' })
+    expect(b.trackEntryClick.mock.invocationCallOrder[0]).toBeLessThan(b.startSession.mock.invocationCallOrder[0]!)
   })
 
   it('offers no New Session control while the access snapshot excludes session/create', () => {
-    const toggleSidebar = vi.fn()
     const startSession = vi.fn()
     const useRemoteAccess = vi.fn((action: string) => action !== 'session/create')
     render(<SidebarRoot
@@ -252,7 +216,7 @@ describe('SidebarRoot shell', () => {
       useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
       {...allowAllAccess}
       useRemoteAccess={useRemoteAccess}
-      startSession={startSession} toggleSidebar={toggleSidebar} trackEntryClick={vi.fn()} t={t}
+      startSession={startSession} toggleSidebar={vi.fn()} requestSearch={vi.fn()} trackEntryClick={vi.fn()} t={t}
       renderFactorySlot={() => null}
       renderSlot={((key: string) => {
         if (key === 'sidebar.brand.mark') return <span data-testid="brand-mark">M</span>
@@ -261,142 +225,11 @@ describe('SidebarRoot shell', () => {
       }) as SidebarRootComponentProps['renderSlot']}
     />)
 
-    // Neither the brand row nor the dedicated button starts a Session; the brand still renders.
     expect(useRemoteAccess).toHaveBeenCalledWith('session/create')
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
     expect(screen.getByTestId('brand-mark')).toBeTruthy()
     expect(screen.getByTestId('brand-name')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-    expect(toggleSidebar).toHaveBeenCalledOnce()
     expect(startSession).not.toHaveBeenCalled()
-  })
-
-  it('renders generic brand fallbacks when no package fills the slots', () => {
-    vi.stubEnv('DSH_CLIENT_COMMIT_HASH', '0123456')
-    vi.stubEnv('DSH_CLIENT_GIT_DIRTY', 'true')
-    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
-    const { container } = render(<SidebarRoot
-      drawer={false} animating={false}
-      collapsed={false} width={300}
-      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
-      useShortcuts={selector => selector([])}
-      useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
-      {...allowAllAccess}
-      startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
-      renderFactorySlot={() => null}
-      renderSlot={((_key: string, _owner: unknown, options?: { fallback?: ReactNode }) =>
-        options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
-    />)
-
-    expect(screen.getByText('tBelt Code')).toBeTruthy()
-    expect(screen.getByText('1.2.3-rc.4-0123456-dirty')).toBeTruthy()
-    expect(container.querySelector('svg')).not.toBeNull()
-  })
-
-  it.each([
-    [{ DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3'],
-    [{ DSH_CLIENT_COMMIT_HASH: 'abcdef0', DSH_CLIENT_VERSION: '1.2.3' }, '1.2.3-abcdef0'],
-  ])('omits unavailable build-version suffixes from %j', (environment, expected) => {
-    for (const [name, value] of Object.entries(environment)) vi.stubEnv(name, value)
-    render(<SidebarRoot
-      drawer={false} animating={false}
-      collapsed={false} width={300}
-      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
-      useShortcuts={selector => selector([])}
-      useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
-      {...allowAllAccess}
-      startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
-      renderFactorySlot={() => null}
-      renderSlot={((_key: string, _owner: unknown, options?: { fallback?: ReactNode }) =>
-        options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
-    />)
-
-    expect(screen.getByText('tBelt Code')).toBeTruthy()
-    expect(screen.getByText(expected)).toBeTruthy()
-  })
-
-  it.each([false, true])('copies the local-build version from the fallback mark and name (darwin=%s)', async (darwin) => {
-    if (darwin) document.documentElement.dataset.platform = 'darwin'
-    vi.stubEnv('DSH_CLIENT_COMMIT_HASH', 'abcdef0')
-    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
-    const writeText = vi.fn<(text: string) => Promise<void>>()
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error('denied'))
-      .mockResolvedValueOnce(undefined)
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    const startSession = vi.fn()
-    const trackEntryClick = vi.fn<SidebarRootComponentProps['trackEntryClick']>()
-    render(<SidebarRoot
-      collapsed={false} width={300} drawer={false} animating={false}
-      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
-      useShortcuts={selector => selector([])}
-      useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
-      {...allowAllAccess}
-      startSession={startSession} toggleSidebar={vi.fn()} trackEntryClick={trackEntryClick} t={t}
-      renderFactorySlot={() => null}
-      renderSlot={((_key: string, _owner: unknown, options?: { fallback?: ReactNode }) =>
-        options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
-    />)
-    vi.useFakeTimers()
-
-    const copiedToasts = () => screen.queryAllByRole('alert').map(toast => toast.textContent)
-    await act(async () => { fireEvent.click(screen.getByText('tBelt Code')) })
-    expect(writeText).toHaveBeenLastCalledWith('1.2.3-abcdef0')
-    expect(copiedToasts()).toEqual(['Version copied'])
-    // The brand itself keeps its title and version.
-    expect(screen.getByText('tBelt Code')).toBeTruthy()
-    expect(screen.getByText('1.2.3-abcdef0')).toBeTruthy()
-    act(() => { vi.advanceTimersByTime(4000) })
-    expect(copiedToasts()).toEqual([])
-
-    // A refused write claims no success.
-    await act(async () => { fireEvent.click(screen.getByText('1.2.3-abcdef0')) })
-    expect(copiedToasts()).toEqual([])
-
-    // The fallback mark copies too, and its click still reaches document.
-    const documentClick = vi.fn()
-    document.addEventListener('click', documentClick)
-    const mark = screen.getByText('tBelt Code').closest('[aria-hidden]')!.querySelector('svg')!
-    await act(async () => { fireEvent.click(mark) })
-    document.removeEventListener('click', documentClick)
-    expect(documentClick).toHaveBeenCalledOnce()
-    expect(writeText).toHaveBeenCalledTimes(3)
-    expect(copiedToasts()).toEqual(['Version copied'])
-    expect(startSession).not.toHaveBeenCalled()
-    // Copying the version is not a New Session click.
-    expect(trackEntryClick).not.toHaveBeenCalled()
-
-    // The rest of the brand button still starts and reports a session.
-    if (!darwin) {
-      fireEvent.click(screen.getAllByRole('button', { name: 'New session' })[0]!)
-      expect(startSession).toHaveBeenCalledOnce()
-      expect(trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'sidebar' })
-    }
-  })
-
-  it('retains the local-build fallback without complete build metadata', () => {
-    render(<SidebarRoot
-      drawer={false} animating={false}
-      collapsed={false} width={300}
-      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
-      useShortcuts={selector => selector([])}
-      useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
-      {...allowAllAccess}
-      startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
-      renderFactorySlot={() => null}
-      renderSlot={((_key: string, _owner: unknown, options?: { fallback?: ReactNode }) =>
-        options?.fallback ?? null) as SidebarRootComponentProps['renderSlot']}
-    />)
-
-    expect(screen.getByText('tBelt Code')).toBeTruthy()
   })
 
   it('hands the region its wide flag and clamps expandSidebar to the collapsed state', () => {
@@ -409,8 +242,8 @@ describe('SidebarRoot shell', () => {
     // The HOC layer receives the New-session row content as its children.
     expect(b.sessionActionChildren()).toBeTruthy()
     // Session actions follow New session inside the same row.
-    const newSession = screen.getAllByRole('button', { name: 'New session' }).at(-1)
-    expect(newSession?.nextElementSibling).toBe(screen.getByTestId('session-action-seat'))
+    const newSession = screen.getByRole('button', { name: 'New session' })
+    expect(newSession.nextElementSibling).toBe(screen.getByTestId('session-action-seat'))
     // Expanded: the request is a no-op (no accidental collapse).
     b.regionOwner().expandSidebar()
     expect(b.toggleSidebar).not.toHaveBeenCalled()
@@ -435,7 +268,7 @@ describe('SidebarRoot shell', () => {
   it('renders statically collapsed on a cold start (no crossfade classes)', () => {
     const b = mountShell({ collapsed: true })
     expect(b.regionOwner().wide).toBe(false)
-    expect(screen.getByRole('button', { name: 'Open sidebar' })).toBeTruthy()
+    expect(screen.getByTestId('region').closest('[class*="root"]')!.className).not.toMatch(/fading|railIn/)
   })
 
   it.each([false, true])('returns directly from a closed drawer to the compact layout (previously opened: %s)', (opened) => {
@@ -451,23 +284,80 @@ describe('SidebarRoot shell', () => {
     expect(root.className).not.toMatch(/fading|railIn/)
   })
 
-  it('shows only the badge bubble while the rail badge is hovered inside the toggle', () => {
+})
+
+describe('frame strip controls', () => {
+  it('keeps the strip out of a docked column and repeats it in the drawer that covers the frame', () => {
+    const shell = mountShell()
+    expect(document.querySelector('[data-window-drag]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull()
+    shell.rerender({ drawer: true })
+    const strip = document.querySelector<HTMLElement>('[data-window-drag]')!
+    const toggle = screen.getByRole('button', { name: 'Collapse sidebar' })
+    expect(strip.contains(toggle)).toBe(true)
+    // Only the frame's own toggle receives the focus a closed sidebar returns.
+    expect(toggle.hasAttribute('data-sidebar-opener')).toBe(false)
+    fireEvent.click(toggle)
+    expect(shell.toggleSidebar).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+    expect(shell.requestSearch).toHaveBeenCalledOnce()
+  })
+
+  it('wires the closed sidebar controls and reports New Session as a titlebar click', () => {
+    const props = makeControls()
+    const trackEntryClick = vi.mocked(props.trackEntryClick)
+    const startSession = vi.mocked(props.startSession)
+    render(<FrameControls {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }))
+    expect(props.toggleSidebar).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+    expect(props.requestSearch).toHaveBeenCalledOnce()
+    expect(trackEntryClick).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    expect(startSession).toHaveBeenCalledOnce()
+    expect(trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'titlebar' })
+    expect(trackEntryClick.mock.invocationCallOrder[0]).toBeLessThan(startSession.mock.invocationCallOrder[0]!)
+  })
+
+  it('offers New Session only beside a closed sidebar and with session/create access', () => {
+    const { rerender } = render(<FrameControls {...makeControls()} collapsed={false} />)
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    rerender(<FrameControls {...makeControls()} useRemoteAccess={action => action !== 'session/create'} />)
+    expect(screen.getByRole('button', { name: 'Open sidebar' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+  })
+
+  it('shows each effective binding below its control and in ARIA', () => {
+    const row = (id: string, keys: readonly string[], aria: string): ShortcutCatalogEntry => ({
+      id: id as ShortcutCommandId, label: id, aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys, aria,
+    })
+    const shortcuts = [row('sidebar.left.toggle', ['⌘', 'B'], 'Meta+B'), row('session.search', ['⌘', 'K'], 'Meta+K')]
+    render(<FrameControls {...makeControls()} useShortcuts={selector => selector(shortcuts)} />)
+    for (const [name, aria, keys] of [['Open sidebar', 'Meta+B', ['⌘', 'B']], ['Search sessions', 'Meta+K', ['⌘', 'K']]] as const) {
+      const button = screen.getByRole('button', { name })
+      expect(button.getAttribute('aria-keyshortcuts')).toBe(aria)
+      fireEvent.focus(button)
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip.getAttribute('data-side')).toBe('bottom')
+      expect(Array.from(tooltip.querySelectorAll('kbd'), key => key.textContent)).toEqual(keys)
+      fireEvent.blur(button)
+    }
+  })
+
+  it('moves the sidebar notification onto the toggle only while the sidebar is closed', () => {
     vi.useFakeTimers()
-    render(<SidebarRoot
-      drawer={false} animating={false}
-      collapsed width={56}
-      useSessions={neverHook} useSessionStatus={useSessionStatus} useSessionRetainInfo={neverHook}
-      usePanelInfo={usePanelInfo} selectPanel={() => {}} usePanels={selector => selector([])} useEntryPins={selector => selector([])}
-      useEntryActions={selector => selector(false)} setPinned={vi.fn()}
-      useShortcuts={selector => selector([])}
-      useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()} useResource={useResource} useWorkspaces={neverHook}
-      {...allowAllAccess}
-      startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
-      renderFactorySlot={() => null}
-      renderSlot={((key: string) => key === 'sidebar.toggle.badge'
-        ? <Tooltip label="Update — V1.2.3"><span data-testid="badge" /></Tooltip>
-        : null) as SidebarRootComponentProps['renderSlot']}
-    />)
+    const leading = (collapsed: boolean) => <FrameLeading
+      {...allowAllAccess} {...makeControls()} collapsed={collapsed}
+      useSessions={neverHook} useSessionStatus={neverHook} useSessionRetainInfo={neverHook} useWorkspaces={neverHook}
+      usePanelInfo={usePanelInfo} useResource={useResource} useContextMenu={contextMenuHook()} {...responsiveHooks()} {...themeHooks()}
+      usePanels={selector => selector([])} useEntryPins={selector => selector([])} useEntryActions={selector => selector(false)}
+      selectPanel={vi.fn()} setPinned={vi.fn()}
+      renderSlot={() => <Tooltip label="Update — V1.2.3"><span data-testid="badge" /></Tooltip>}
+    />
+    const { rerender } = render(leading(false))
+    expect(screen.queryByTestId('badge')).toBeNull()
+    rerender(leading(true))
     const toggle = screen.getByRole('button', { name: 'Open sidebar' })
     fireEvent.pointerEnter(toggle)
     act(() => { vi.advanceTimersByTime(500) })
@@ -482,127 +372,6 @@ describe('SidebarRoot shell', () => {
     fireEvent.pointerLeave(toggle)
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
-})
-
-it('keeps the macOS sidebar toggle in its top strip', () => {
-  document.documentElement.dataset.platform = 'darwin'
-  const shell = mountShell()
-  fireEvent.click(screen.getByRole('button', { name: en['toggle.collapse'] }))
-  expect(shell.toggleSidebar).toHaveBeenCalledOnce()
-  // The brand stays part of the logo row's window-drag surface: no button
-  // role (the drag-row controls rule would subtract it); only the dedicated
-  // New Session capsule starts a session.
-  expect(screen.getAllByRole('button', { name: 'New session' })).toHaveLength(1)
-  expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-  expect(shell.trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'sidebar' })
-  expect(document.querySelector('[data-window-drag]')?.className).toContain('topStrip')
-  cleanup()
-  mountShell({ collapsed: true, width: 0 })
-  expect(document.querySelector('[class*="topStrip"]')?.hasAttribute('data-window-drag')).toBe(false)
-})
-
-it('wires the shell.leading controls to the shared sidebar actions', () => {
-  document.documentElement.dataset.platform = 'darwin'
-  const toggleSidebar = vi.fn()
-  const startSession = vi.fn()
-  const trackEntryClick = vi.fn<HeaderLeadingControlsProps['trackEntryClick']>()
-  // This occupant only consumes its actions, the global access Hook, and locale, not Session hooks.
-  const props: HeaderLeadingControlsProps = { ...makeHeaderProps(), toggleSidebar, startSession, trackEntryClick,
-    useShortcuts: select => select([{ id: 'sidebar.left.toggle' as ShortcutCommandId, label: 'Toggle sidebar', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['⌘', 'B'], aria: 'Meta+B' }]),
-  }
-  render(<HeaderLeadingControls {...props} />)
-  fireEvent.click(screen.getByRole('button', { name: en['toggle.open'] }))
-  expect(toggleSidebar).toHaveBeenCalledOnce()
-  expect(trackEntryClick).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: en['session.new.label'] }))
-  expect(startSession).toHaveBeenCalledOnce()
-  // The window-chrome New Session control reports a titlebar click before starting the Session.
-  expect(trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'titlebar' })
-  expect(trackEntryClick.mock.invocationCallOrder[0]).toBeLessThan(startSession.mock.invocationCallOrder[0]!)
-  cleanup()
-
-  // A page whose access snapshot excludes starting a Session keeps only the sidebar toggle.
-  render(<HeaderLeadingControls {...props} useRemoteAccess={action => action !== 'session/create'} />)
-  expect(screen.getByRole('button', { name: en['toggle.open'] })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: en['session.new.label'] })).toBeNull()
-})
-
-it.each([undefined, 'darwin', 'win32'] as const)('shows the collapsed-header New Session control only on Desktop (%s)', (platform) => {
-  if (platform !== undefined) document.documentElement.dataset.platform = platform
-  const props = makeHeaderProps()
-  render(<HeaderLeadingControls {...props} />)
-  expect(screen.getByRole('button', { name: en['toggle.open'] })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: en['session.new.label'] }) !== null).toBe(platform !== undefined)
-})
-
-describe('Windows caption New Session analytics', () => {
-  afterEach(() => { document.documentElement.removeAttribute('data-windows-titlebar') })
-
-  it('reports the collapsed caption New Session as a titlebar click', () => {
-    document.documentElement.setAttribute('data-windows-titlebar', '')
-    const b = mountShell({ collapsed: true, width: 0 })
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
-    expect(b.startSession).toHaveBeenCalledOnce()
-    expect(b.trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'titlebar' })
-  })
-
-  it('reports the expanded brand and New Session button as sidebar clicks', () => {
-    document.documentElement.setAttribute('data-windows-titlebar', '')
-    const b = mountShell()
-    const starters = screen.getAllByRole('button', { name: 'New session' })
-    expect(starters).toHaveLength(2)
-    for (const button of starters) fireEvent.click(button)
-    expect(b.startSession).toHaveBeenCalledTimes(2)
-    expect(b.trackEntryClick.mock.calls).toEqual([
-      [{ menu_name: 'new_session', position: 'sidebar' }],
-      [{ menu_name: 'new_session', position: 'sidebar' }],
-    ])
-  })
-})
-
-describe('Windows caption tooltips', () => {
-  afterEach(() => { document.documentElement.removeAttribute('data-windows-titlebar') })
-
-  const hover = (button: HTMLElement): void => {
-    fireEvent.pointerEnter(button)
-    act(() => { vi.advanceTimersByTime(500) })
-  }
-
-  it.each([false, true])(
-    'drops the sidebar toggle bubble below the caption (collapsed=%s)',
-    (collapsed) => {
-      vi.useFakeTimers()
-      document.documentElement.setAttribute('data-windows-titlebar', '')
-      mountShell({ collapsed, width: collapsed ? 0 : 300 })
-      hover(screen.getByRole('button', { name: collapsed ? 'Open sidebar' : 'Collapse sidebar' }))
-      expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('bottom')
-    },
-  )
-
-  it('drops the collapsed New Session bubble below the caption as well', () => {
-    vi.useFakeTimers()
-    document.documentElement.setAttribute('data-windows-titlebar', '')
-    mountShell({ collapsed: true, width: 0 })
-    hover(screen.getByRole('button', { name: 'New session' }))
-    expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('bottom')
-  })
-
-  it('keeps the ordinary Web bubble beside its anchor', () => {
-    vi.useFakeTimers()
-    mountShell({ collapsed: true, width: 0 })
-    hover(screen.getByRole('button', { name: 'Open sidebar' }))
-    expect(screen.getByRole('tooltip').getAttribute('data-side')).toBe('right')
-  })
-})
-
-it('uses the same effective sidebar binding for hover/focus hints and ARIA', () => {
-  const shortcut = { id: 'sidebar.left.toggle' as ShortcutCommandId, label: 'Toggle sidebar', aliases: [], binding: null, modified: false, conflicts: [], issue: null, keys: ['⌘', 'B'], aria: 'Meta+B' }
-  mountShell({ shortcuts: [shortcut] })
-  const toggle = screen.getByRole('button', { name: en['toggle.collapse'] })
-  expect(toggle.getAttribute('aria-keyshortcuts')).toBe('Meta+B')
-  fireEvent.focus(toggle)
-  expect(Array.from(screen.getByRole('tooltip').querySelectorAll('kbd'), key => key.textContent)).toEqual(['⌘', 'B'])
 })
 
 it('retains drawer content through close and restores focus without entering an editor', () => {
@@ -660,8 +429,9 @@ it('keeps focus in a foreground dialog when the drawer closes behind it', () => 
   }
 })
 
-it('moves focus to the rail toggle when the drawer opener unmounts', () => {
+it('moves focus to the frame toggle when the control that opened the drawer unmounts', () => {
   vi.useFakeTimers()
+  render(<button data-sidebar-opener>Open navigation</button>)
   const opener = document.createElement('button')
   document.body.append(opener)
   try {
@@ -672,23 +442,23 @@ it('moves focus to the rail toggle when the drawer opener unmounts', () => {
     opener.remove()
     h.rerender({ drawer: false, collapsed: true, width: 56 })
     act(() => { vi.advanceTimersByTime(150) })
-    expect(screen.getAllByRole('button', { name: 'New session' })).toHaveLength(1)
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open sidebar' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open navigation' }))
   } finally {
     opener.remove()
   }
 })
 
-it('moves focus from drawer search to the rail toggle before wide content unmounts', () => {
+it('moves focus from drawer search to the frame toggle before wide content unmounts', () => {
   vi.useFakeTimers()
+  render(<button data-sidebar-opener>Open navigation</button>)
   const h = mountShell({ drawer: true, content: <input aria-label="Search" /> })
   screen.getByRole('textbox', { name: 'Search' }).focus()
   h.rerender({ drawer: false, collapsed: true, width: 56 })
   act(() => { vi.advanceTimersByTime(150) })
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open sidebar' }))
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open navigation' }))
 })
 
-it.each(['dialog', 'outside'] as const)('preserves %s focus when a drawer becomes a rail without its opener', (destination) => {
+it.each(['dialog', 'outside'] as const)('preserves %s focus when a drawer closes into a narrow column without its opener', (destination) => {
   vi.useFakeTimers()
   const opener = document.createElement('button')
   const outside = document.createElement('button')
@@ -740,13 +510,13 @@ it.each(['menu', 'outside', 'dialog'] as const)('closes an obscured sidebar menu
     </>
   }
   render(<><button data-sidebar-opener>Open navigation</button><button>Outside control</button></>)
-  const h = mountShell({ collapsed: true, width: 56, content: <Content /> })
+  const h = mountShell({ content: <Content /> })
   let target: HTMLElement = screen.getByRole('menuitem')
   if (destination === 'outside') target = screen.getByRole('button', { name: 'Outside control' })
   if (destination === 'dialog') target = screen.getByRole('button', { name: 'Settings control' })
   target.focus()
   screen.getByTestId('region').setAttribute('inert', '')
-  h.rerender({ drawer: true })
+  h.rerender({ drawer: true, collapsed: true })
   await waitFor(() => { expect(screen.queryByRole('menuitem')).toBeNull() })
   expect(document.activeElement).toBe(destination === 'menu'
     ? screen.getByRole('button', { name: 'Open navigation' }) : target)
@@ -771,10 +541,10 @@ it.each(['menu', 'outside', 'dialog'] as const)('returns global context-menu foc
 
 it.each([false, true])('moves hidden sidebar focus only to an available opener (%s)', (hasOpener) => {
   render(<button data-sidebar-opener={hasOpener || undefined}>Open navigation</button>)
-  const h = mountShell({ collapsed: true, width: 56 })
-  const previous = screen.getByRole('button', { name: 'Open sidebar' })
+  const h = mountShell()
+  const previous = screen.getByRole('button', { name: 'New session' })
   previous.focus()
-  h.rerender({ drawer: true })
+  h.rerender({ collapsed: true })
   const expected = hasOpener ? screen.getByRole('button', { name: 'Open navigation' }) : previous
   expect(document.activeElement).toBe(expected)
   if (hasOpener) expect(expected.hasAttribute('data-dsh-automatic-focus')).toBe(true)

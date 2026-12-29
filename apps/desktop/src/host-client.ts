@@ -17,28 +17,23 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Authenticate the native HTTP client through the Web application's launch URL.
- * @param authenticatedUrl - URL supplied by the running Desktop Host.
- * @param send - Electron session fetch, retaining the Web authentication cookie.
+ * Build the native HTTP client for an already authenticated Host. The cookie travels in each request
+ * and never enters Electron's cookie store, where one cookie per Host port would pile up.
+ * @param hostUrl - URL supplied by the running Desktop Host.
+ * @param cookie - Cookie header returned by `authenticateWebHost` for that Host.
  * @returns the Host operations the shell needs, over standard RPC.
  */
-export async function connectDesktopHost(
-  authenticatedUrl: string,
-  send: (input: string, init?: RequestInit) => Promise<Response>,
-): Promise<DesktopHostClient> {
-  const origin = new URL(authenticatedUrl).origin
-  const authenticated = await send(authenticatedUrl, { credentials: 'include' })
-  await authenticated.body?.cancel()
-  if (!authenticated.ok) throw new DesktopShellError('desktop host: Web authentication failed', 'DESKTOP_HOST_AUTHENTICATION_FAILED')
+export function connectDesktopHost(hostUrl: string, cookie: string): DesktopHostClient {
+  const origin = new URL(hostUrl).origin
   const invoke = async (
     request: { namespace: string; method: string; args: Record<string, unknown> },
     signal?: AbortSignal,
   ): Promise<unknown> => {
     const rpcId = randomUUID()
     const method = `${request.namespace}/${request.method}`
-    const response = await send(new URL(`/api/${method}`, origin).href, {
-      method: 'POST', credentials: 'include', redirect: 'error', ...(signal === undefined ? {} : { signal }),
-      headers: { 'content-type': 'application/json' },
+    const response = await fetch(new URL(`/api/${method}`, origin).href, {
+      method: 'POST', redirect: 'error', ...(signal === undefined ? {} : { signal }),
+      headers: { 'content-type': 'application/json', cookie },
       body: JSON.stringify({ type: 'client-request', rpcId, method, payload: { args: request.args } }),
     })
     if (!response.ok) throw new DesktopShellError('desktop host: Web request failed', 'DESKTOP_HOST_REQUEST_FAILED')

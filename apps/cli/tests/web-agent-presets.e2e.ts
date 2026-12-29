@@ -904,7 +904,7 @@ describe('the shipped Web composition', () => {
         agent: handle.agent,
       })
       expect(loaded.isError).toBe(false)
-      expect(JSON.stringify(loaded.content)).toContain('powered by dsh')
+      expect(JSON.stringify(loaded.content)).toContain('powered by tBelt Code')
     } finally {
       await handle.dispose()
     }
@@ -1142,8 +1142,8 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-        // The meter rounds each catalog up to whole tokens, so the difference depends on the length of the baseline.
-      }).toEqual({ utf8Bytes: 745, codePoints: 745, heuristicTokens: withBadge ? 186 : 187 })
+        // The meter rounds each catalog up to whole tokens, so a new badge description can move the difference by one.
+      }).toEqual({ utf8Bytes: 745, codePoints: 745, heuristicTokens: 187 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)

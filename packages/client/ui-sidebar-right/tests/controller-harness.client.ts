@@ -27,7 +27,7 @@ export function controllerHarness() {
     title: address => address.slice(address.lastIndexOf('/') + 1),
   })
   const pin = vi.fn<(address: string, signal: AbortSignal) => void>()
-  const { controller, adopt, forget, show, measure } = createSidebarRightController(tabs, pin, {
+  const { controller, adopt, forget, show, measure, expansion, togglePanel } = createSidebarRightController(tabs, pin, {
     autoFullscreen: () => false,
     openWithFocus: (_sessionId, open) => { open() },
     closeWithFocus: (_sessionId, _paneId, close) => { close() },
@@ -57,5 +57,8 @@ export function controllerHarness() {
   }
   const entries = (): number => instance.getSnapshot().bySession[SESSION]?.history.entries.length ?? 0
   const expand = (): void => { instance.actions.setExpanded(SESSION, true) }
-  return { controller, adopt, unadopt, forget, show, measure, tabs, instance, pin, publish, titles, tabOf, layout, entries, room, expand }
+  return {
+    controller, adopt, unadopt, forget, show, measure, expansion, togglePanel,
+    tabs, instance, pin, publish, titles, tabOf, layout, entries, room, expand,
+  }
 }

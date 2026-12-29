@@ -4,7 +4,7 @@ import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 
 /** Fields exposed by the Session-log plugin. */
 export interface UploadSettings {
-  enabled: boolean
+  upload: boolean
 }
 
 /** Mutation state shared by the preference row and shell notice. */
@@ -32,7 +32,7 @@ export class UploadPreference {
     this.state.update((state) => { state.busy = true; state.notice = null })
     let accepted = false
     try {
-      accepted = await this.form.set('enabled', enabled)
+      accepted = await this.form.set('upload', enabled)
     } catch (_error) {
       // The shell notice reports the failed write while the form retains accepted state.
     }

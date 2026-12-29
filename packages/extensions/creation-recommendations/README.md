@@ -23,7 +23,7 @@ For an explicit interface request, a clear implied viewing or editing need, or a
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web and Desktop composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package with the shared [action card service](../../interaction/action-cards/README.md) and its browser half. Settings → General → Personalized recommendations turns new cards off. An explicit user location takes precedence; otherwise the Agent recommends a location by scope and interaction:
+The Web and Desktop composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package with the shared [action card service](../../interaction/action-cards/README.md) and its browser half. Settings → Conversation → Personalized recommendations turns new cards off. An explicit user location takes precedence; otherwise the Agent recommends a location by scope and interaction:
 
 | Location | Use |
 |:--|:--|

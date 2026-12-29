@@ -50,7 +50,7 @@ it.each([
   for (const { width, below, whole } of [
     { width: 1680, below: 1000, whole: true },
     // The sidebar is hidden at these widths, whatever state the previous page left it in.
-    { width: 582, below: 560, whole: true },
+    { width: 594, below: 560, whole: true },
     { width: 520, below: 500, whole: false },
   ]) {
     await page.setViewportSize({ width, height: 900 })

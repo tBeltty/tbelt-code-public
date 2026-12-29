@@ -9,7 +9,7 @@ vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
   return { ...fs, readFileSync: (...args: Parameters<typeof fs.readFileSync>) => args[0] === '/usr/bin/codesign' ? Buffer.from('codesign-tool') : args[0] === 'candidate' ? Buffer.from(header, 'hex') : fs.readFileSync(...args) }
 })
-const identity = { signingIdentity: 'Example (TEAM123456)', teamId: 'TEAM123456' }
+const identity = { kind: 'developer-id', signingIdentity: 'Example (TEAM123456)', teamId: 'TEAM123456' } as const
 const expectedDetails = 'Authority=Developer ID Application: Example (TEAM123456)\nTeamIdentifier=TEAM123456\nTimestamp=today\nCodeDirectory v=20500 flags=0x10000(runtime)\nIdentifier=com.example.file\n'
 let header = 'cffaedfe'
 let details = expectedDetails

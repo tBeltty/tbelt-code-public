@@ -219,6 +219,10 @@ export async function createDesktopUploadPlan(
   }
 
   const update = resolveDesktopUploadConfig(environment, target.platform, target.arch)
+  // The fixed download names are what the site links to, so a rehearsal build never reaches them.
+  if (options.latest && update.feed !== 'release') {
+    throw new Error(`desktop upload: --latest publishes the site download and refuses the ${update.feed} feed`)
+  }
   const buildRecord = await jsonFile(
     join(artifactsRoot, desktopBuildRecordFilename(targetName)),
     `${targetName} package completion record`,

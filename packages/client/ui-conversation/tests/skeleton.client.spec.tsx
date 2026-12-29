@@ -470,6 +470,15 @@ describe('Hero chrome', () => {
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
   })
 
+  it('asks for a large mark on the standalone home only', () => {
+    const renderSlot = (_key: string, owner: object, opts?: { fallback?: ReactNode; children?: ReactNode }) =>
+      <span data-owner={JSON.stringify(owner)}>{opts?.fallback ?? opts?.children}</span>
+    const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} standalone />)
+    expect(view.container.querySelector('[data-owner=\'{"size":140}\'] svg')?.getAttribute('width')).toBe('140')
+    view.rerender(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={renderSlot as never} />)
+    expect(view.container.querySelector('[data-owner=\'{"size":34}\'] svg')?.getAttribute('width')).toBe('34')
+  })
+
   it('shows an owner headline instead of the default headline and preview badge', () => {
     const view = render(<HeroShell t={makeTranslate(en, commonEn)} renderSlot={(() => null) as never} headline="Review demo #42" />)
     expect(view.getByText('Review demo #42')).toBeTruthy()
@@ -734,6 +743,10 @@ describe('ConversationRoot resident composer', () => {
     const frame = b.view.getByTestId('hero-frame')
     expect(b.frameOwner()).toEqual({ hero: true })
     const before = b.view.getByRole('textbox')
+    // The outer box holds the workspace controls and the message box, which leaves it in place.
+    expect(b.view.getByRole('button', { name: 'Elegir espacio de trabajo' }).parentElement?.parentElement?.contains(before)).toBe(true)
+    before.focus()
+    expect(document.activeElement).toBe(before)
     act(() => { b.wiring.setDraft('kept across flip') })
     // First message landed: content exists, phase leaves blank. Composer
     // already sat in the resident scrollport during hero, so the textarea
@@ -742,6 +755,7 @@ describe('ConversationRoot resident composer', () => {
     b.rerender()
     const after = b.view.getByRole('textbox')
     expect(after).toBe(before)
+    expect(document.activeElement).toBe(before)
     expect(b.wiring.snapshot.draft).toBe('kept across flip')
     expect(b.store.store.getSnapshot().draft).toEqual({ text: 'kept across flip', references: [] })
     expect(b.view.container.querySelector('[data-conversation-scroll]')?.contains(after)).toBe(true)
@@ -1123,32 +1137,32 @@ describe('ConversationRoot resident composer', () => {
     Element.prototype.releasePointerCapture = function () { captured.delete(this) }
     Element.prototype.hasPointerCapture = function () { return captured.has(this) }
     try {
-      // Base resolves from the adaptive clamp: min(1600*0.64, 880) = 880.
-      // Dragging the right handle outward by 25px widens by 2×25 = 50 → 930,
+      // Base resolves from the adaptive clamp: min(1600 − 56, 820) = 820.
+      // Dragging the right handle outward by 25px widens by 2×25 = 50 → 870,
       // inside both bounds (max = 1600 − 176 = 1424 keeps the handles on-column).
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800, clientY: 300 })
       fireEvent.pointerMove(handle, { pointerId: 1, clientX: 825, clientY: 300 })
       expect(handle.style.getPropertyValue('--dsh-width-handle-pointer-y')).toBe('300px')
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 825, clientY: 300 })
       expect(handle.hasAttribute('data-dragging')).toBe(false)
-      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('930px')
-      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('930')
+      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('870px')
+      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('870')
       // Window shrinks: the displayed width re-clamps (900 − 176 = 724) but the
       // preference stays.
       Object.defineProperty(content, 'offsetWidth', { value: 900, configurable: true })
       act(() => { fireResize(content, 900) })
       expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('724px')
-      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('930')
+      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('870')
       // A press without travel (a real double-click delivers two such
       // press/release rounds) must not commit the clamped display value over
       // the stored preference.
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 800, clientY: 300 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 800, clientY: 300 })
-      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('930')
+      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('870')
       expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('724px')
       // No reset affordance on the handle: double-click leaves the preference alone.
       fireEvent.doubleClick(handle)
-      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('930')
+      expect(localStorage.getItem('dsh.conversation.contentWidth')).toBe('870')
     } finally {
       for (const [name, descriptor] of originals) {
         if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)
@@ -1178,15 +1192,15 @@ describe('ConversationRoot resident composer', () => {
       ? { paddingInlineEnd: inset } as CSSStyleDeclaration
       : computed(element, pseudo))
     try {
-      // The reserve holds the column's end edge: 25px outward on the start handle moves the start edge 25px → 880 + 25.
+      // The reserve holds the column's end edge: 25px outward on the start handle moves the start edge 25px → 820 + 25.
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 400, clientY: 300 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 375, clientY: 300 })
-      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('905px')
-      // Without the inset the column is centered and both edges move: 905 + 2 × 10.
+      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('845px')
+      // Without the inset the column is centered and both edges move: 845 + 2 × 10.
       inset = '0px'
       fireEvent.pointerDown(handle, { pointerId: 1, clientX: 400, clientY: 300 })
       fireEvent.pointerUp(handle, { pointerId: 1, clientX: 390, clientY: 300 })
-      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('925px')
+      expect(content.style.getPropertyValue('--dsh-chat-user-width')).toBe('865px')
     } finally {
       for (const [name, descriptor] of originals) {
         if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, name)

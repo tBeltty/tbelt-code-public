@@ -135,6 +135,17 @@ it('checks macOS directory packages without writing a release record', async () 
   expect(writeFileSync).not.toHaveBeenCalled()
 })
 
+it('packages a locally signed macOS release in one run without notarization and records it', async () => {
+  const { run, stages } = supervisor()
+  await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), { ...environment, DSH_DESKTOP_MACOS_SIGNING: 'local' }, run)
+  expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts')
+  expect(stages.filter(stage => stage.startsWith('exec electron-builder '))).toHaveLength(1)
+  expect(stages.some(stage => stage.includes('--config.mac.notarize=false'))).toBe(false)
+  expect(packageMacOSArtifacts).not.toHaveBeenCalled()
+  expect(withMacOSNotarizationProxy).not.toHaveBeenCalled()
+  expect(writeFileSync).toHaveBeenCalledOnce()
+})
+
 it.each([undefined, '2'])('passes macOS pack concurrency %s only to workspace packing and download routing only to download stages', async (concurrency) => {
   const { run } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['mac-arm64', '--prepare-only'], 'darwin', 'arm64'), {

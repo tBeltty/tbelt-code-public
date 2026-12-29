@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Codex hooks",
-    "description": "Run hooks from Codex hooks.json at Harness interception points."
+    "description": "Run hooks from Codex hooks.json at tBelt Code interception points."
   }
 }

@@ -2293,8 +2293,8 @@ describe('command launcher chrome and control seats', () => {
     // seat set is the contract).
     expect([...new Set(slotCalls.map(c => c.key))]).toEqual([
       'conversation.input.overlay', 'conversation.input.attachments',
-      'conversation.input.permission', 'conversation.input.plan', 'conversation.input.left',
-      'conversation.input.right', 'conversation.input.model', 'conversation.input.activity',
+      'conversation.input.model', 'conversation.input.left', 'conversation.input.right',
+      'conversation.input.permission', 'conversation.input.plan', 'conversation.input.activity',
       'conversation.composer.dock',
     ])
     expect(view.queryByLabelText('Plan mode')).toBeNull()
@@ -2350,6 +2350,12 @@ describe('command launcher chrome and control seats', () => {
     expect(view.getByTestId('plan-entry')).toBeTruthy()
     expect(view.getByTestId('permission-entry')).toBeTruthy()
     expect(view.getByTestId('model-entry')).toBeTruthy()
+    // The model follows the add button; the access mode stands beside Send.
+    const order = [...view.container.querySelectorAll('button[aria-label], [data-testid$="-entry"]')]
+      .map(element => element.getAttribute('data-testid') ?? element.getAttribute('aria-label'))
+    expect(order).toEqual([
+      'Añadir archivos o ejecutar comandos', 'model-entry', 'permission-entry', 'plan-entry', 'Enviar mensaje',
+    ])
     // The bar hands its chrome disable state to the filling entry.
     const controlKeys = new Set([
       'conversation.input.permission', 'conversation.input.plan', 'conversation.input.model',

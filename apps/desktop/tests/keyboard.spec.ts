@@ -366,9 +366,10 @@ it('refreshes the native menu only when its accelerator or availability changes'
   await f.call(DESKTOP_IPC.shortcutsGet, [close])
   expect(f.updateMenu).toHaveBeenCalledOnce()
   const menu = f.keyboard.fileMenu({ fileMenu: 'File', closePage: 'Close' }).submenu as Electron.MenuItemConstructorOptions[]
-  const registered = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, [close, ...f.definitions])
+  const registered = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, [close,
+    { id: 'session.new', defaults: desktopDefaults({ code: 'KeyN', modifiers: ['primary'] }) }])
   const edited = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
-    { type: 'set', id: 'sidebar.left.toggle', binding: { code: 'KeyJ', modifiers: ['primary'] } }, registered.revision)
+    { type: 'set', id: 'session.new', binding: { code: 'KeyJ', modifiers: ['primary'] } }, registered.revision)
   expect(edited.status).toBe('saved')
   expect(f.updateMenu).toHaveBeenCalledOnce()
   f.contents.send.mockClear()
@@ -823,4 +824,152 @@ it('delivers Windows Edit actions to the focused browser guest without invoking 
   dispose()
   f.keyboard.sendEditingKey('C', ['control'])
   expect(f.contents.sendInputEvent).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['macos', 'Command+,'],
+  ['windows', 'Control+,'],
+  ['linux', 'Control+,'],
+] as const)('builds and updates %s Settings menu availability, accelerator, and guards', async (platform, expectedAccelerator) => {
+  const f = await fixture(platform)
+  const initialMenu = f.keyboard.settingsMenuItem('Settings…')
+  expect(initialMenu).toMatchObject({ id: 'dsh-settings-open', label: 'Settings…', enabled: false })
+  expect(initialMenu).not.toHaveProperty('accelerator')
+  await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
+  expect(f.updateMenu).toHaveBeenCalledOnce()
+  expect(f.keyboard.settingsMenuItem('Settings…').enabled).toBe(false)
+
+  const settingsDefinition: ShortcutDefinition = {
+    id: 'settings.open' as ShortcutCommandId,
+    defaults: desktopDefaults({ code: 'Comma', modifiers: ['primary'] }),
+  }
+  const initial = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, [...f.definitions, settingsDefinition])
+  expect(f.updateMenu).toHaveBeenCalledTimes(2)
+  expect(f.keyboard.settingsMenuItem('Settings…')).toMatchObject({
+    id: 'dsh-settings-open', label: 'Settings…', enabled: true, accelerator: expectedAccelerator,
+  })
+
+  const meta = platform === 'macos'
+  f.contents.emit('before-input-event', { preventDefault: vi.fn() }, {
+    type: 'keyDown', code: 'KeyW', key: ',', modifiers: [meta ? 'meta' : 'control'],
+    meta, control: !meta, alt: false, shift: false, isAutoRepeat: false, isComposing: false,
+  })
+  expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+
+  let currentRevision = initial.revision
+  if (platform === 'windows') {
+    const metaSaved = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
+      { type: 'set', id: 'settings.open', binding: { code: 'Comma', modifiers: ['meta'] } }, currentRevision)
+    expect(metaSaved.status).toBe('saved')
+    currentRevision = metaSaved.snapshot.revision
+    expect(f.keyboard.settingsMenuItem('Settings…').accelerator).toBe('Super+,')
+  }
+
+  const unbound = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
+    { type: 'set', id: 'settings.open', binding: null }, currentRevision)
+  expect(unbound.status).toBe('saved')
+  expect(f.updateMenu).toHaveBeenCalledTimes(platform === 'windows' ? 4 : 3)
+  const unboundMenu = f.keyboard.settingsMenuItem('Settings…')
+  expect(unboundMenu).toMatchObject({ enabled: true })
+  expect(unboundMenu).not.toHaveProperty('accelerator')
+
+  let activeRevision = unbound.snapshot.revision
+  if (platform !== 'linux') {
+    const chorded = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
+      { type: 'set', id: 'settings.open', binding: { code: 'KeyG', secondCode: 'KeyS', modifiers: [] } }, activeRevision)
+    expect(chorded.status).toBe('saved')
+    activeRevision = chorded.snapshot.revision
+    const chordedMenu = f.keyboard.settingsMenuItem('Settings…')
+    expect(chordedMenu).toMatchObject({ enabled: true })
+    expect(chordedMenu).not.toHaveProperty('accelerator')
+  }
+
+  const focusWindow = vi.fn()
+  f.window.isFocused.mockReturnValue(false)
+  f.contents.send.mockClear()
+  ;(f.keyboard.settingsMenuItem('Settings…').click as () => void)()
+  expect(f.contents.send).not.toHaveBeenCalled()
+
+  ;(f.keyboard.settingsMenuItem('Settings…', false, focusWindow).click as () => void)()
+  expect(focusWindow).not.toHaveBeenCalled()
+  expect(f.contents.send).not.toHaveBeenCalled()
+
+  ;(f.keyboard.settingsMenuItem('Settings…', true, focusWindow).click as () => void)()
+  expect(focusWindow).toHaveBeenCalledOnce()
+  expect(f.contents.send).toHaveBeenCalledExactlyOnceWith(DESKTOP_IPC.shortcutsInput, {
+    kind: 'menu', commandId: 'settings.open', revision: activeRevision,
+  })
+
+  await f.call(DESKTOP_IPC.shortcutsRecording, true)
+  focusWindow.mockClear(); f.contents.send.mockClear()
+  ;(f.keyboard.settingsMenuItem('Settings…', true, focusWindow).click as () => void)()
+  expect(focusWindow).not.toHaveBeenCalled()
+  expect(f.contents.send).not.toHaveBeenCalled()
+  await f.call(DESKTOP_IPC.shortcutsRecording, false)
+
+  f.window.isEnabled.mockReturnValue(false)
+  ;(f.keyboard.settingsMenuItem('Settings…', true, focusWindow).click as () => void)()
+  expect(focusWindow).not.toHaveBeenCalled()
+  expect(f.contents.send).not.toHaveBeenCalled()
+  f.window.isEnabled.mockReturnValue(true)
+
+  const overlay = updateOverlayFixture(f)()
+  ;(f.keyboard.settingsMenuItem('Settings…', true, focusWindow).click as () => void)()
+  expect(focusWindow).not.toHaveBeenCalled()
+  expect(f.contents.send).not.toHaveBeenCalled()
+  overlay.destroy()
+
+  await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet, f.definitions)
+  expect(f.keyboard.settingsMenuItem('Settings…').enabled).toBe(false)
+})
+
+it('builds the macOS View menu from registered commands and delivers each selection as its command', async () => {
+  const f = await fixture('macos')
+  const labels = { viewMenu: 'View', toggleLeftSidebarMenu: 'Left', toggleRightSidebarMenu: 'Right', searchSessionsMenu: 'Search' }
+  const items = () => f.keyboard.viewMenu(labels).submenu as Electron.MenuItemConstructorOptions[]
+  const select = (id: string) => { (items().find(item => item.id === id)!.click as () => void)() }
+  expect(f.keyboard.viewMenu(labels).label).toBe('View')
+  expect(items().map(({ id, type, label, enabled, accelerator }) => [id ?? type, label, enabled, accelerator])).toEqual([
+    ['dsh-sidebar-left-toggle', 'Left', false, undefined],
+    ['dsh-sidebar-right-toggle', 'Right', false, undefined],
+    ['separator', undefined, undefined, undefined],
+    ['dsh-session-search', 'Search', false, undefined],
+  ])
+  select('dsh-session-search')
+  expect(f.contents.send).not.toHaveBeenCalled()
+
+  const commands = [
+    ['sidebar.left.toggle', { code: 'KeyB', modifiers: ['primary'] }],
+    ['sidebar.right.toggle', { code: 'KeyB', modifiers: ['primary', 'alt'] }],
+    ['session.search', { code: 'KeyK', modifiers: ['primary'] }],
+  ] as const satisfies readonly (readonly [string, ShortcutBinding])[]
+  const accepted = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet,
+    commands.map(([id, binding]) => ({ id: id as ShortcutCommandId, defaults: desktopDefaults(binding) })))
+  expect(f.updateMenu).toHaveBeenCalledOnce()
+  expect(items().map(({ enabled, accelerator }) => [enabled, accelerator])).toEqual([
+    [true, 'Command+B'], [true, 'Alt+Command+B'], [undefined, undefined], [true, 'Command+K'],
+  ])
+  f.contents.send.mockClear()
+  for (const id of ['dsh-sidebar-left-toggle', 'dsh-sidebar-right-toggle', 'dsh-session-search']) select(id)
+  expect(f.contents.send.mock.calls).toEqual(commands.map(([commandId]) =>
+    [DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId, revision: accepted.revision }]))
+
+  // A layout that types K on another physical key must not fire the native accelerator beside the page.
+  f.contents.emit('before-input-event', { preventDefault: vi.fn() }, {
+    type: 'keyDown', code: 'KeyT', key: 'k', modifiers: ['meta'],
+    meta: true, control: false, alt: false, shift: false, isAutoRepeat: false, isComposing: false,
+  })
+  expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+
+  f.contents.send.mockClear()
+  f.window.isFocused.mockReturnValue(false)
+  select('dsh-sidebar-left-toggle')
+  expect(f.contents.send).not.toHaveBeenCalled()
+  f.window.isFocused.mockReturnValue(true)
+
+  const unbound = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
+    { type: 'set', id: 'session.search', binding: null }, accepted.revision)
+  expect(unbound.status).toBe('saved')
+  expect(items()[3]).toMatchObject({ id: 'dsh-session-search', enabled: true })
+  expect(items()[3]).not.toHaveProperty('accelerator')
 })

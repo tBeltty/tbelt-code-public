@@ -51,8 +51,8 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
 
 /** Session-log request contribution configuration. */
 export interface Config {
-  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
-  enabled: Volatile<boolean>
+  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `false`. */
+  upload: Volatile<boolean>
   /**
    * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
    * A request uploads the longest pending event prefix that fits; later requests continue
@@ -67,7 +67,7 @@ export interface Config {
 
 /** Validated Session-log request contribution configuration. */
 export const Config = z.object({
-  enabled: z.boolean().default(true).volatile(),
+  upload: z.boolean().default(false).volatile(),
   maxBytes: z.number().step(1).min(1).default(8 * 1024 * 1024),
   environmentQueryTimeoutMillis: z.number().step(1).min(1).max(2_147_483_647),
   environmentQueryMaxOutputBytes: z.number().step(1).min(1).max(2_147_483_647),
@@ -222,7 +222,7 @@ export class SessionLogDeepSeekService extends Service {
       ctx.logger.warn('%s permits session-log uploads to %s. The upload switch and request exclusions still apply.',
         CUSTOM_ENDPOINTS_ENV, [...customEndpoints].join(', '))
     }
-    // Header attribution reads Session metadata only, so `enabled` does not gate it.
+    // Header attribution reads Session metadata only, so `upload` does not gate it.
     const subagent = (request: DeepSeekLlmApiHeaderRequest): SessionHeader | undefined => {
       if (request.sessionId === undefined) return undefined
       const header = ctx.sessions.get(brandString<SessionId>(request.sessionId))?.header
@@ -236,7 +236,7 @@ export class SessionLogDeepSeekService extends Service {
     })
     ctx.deepseekLlmApiExtensions.register('dsh_session_log', {
       prepare: async (request) => {
-        if (!config.enabled.get()) return undefined
+        if (!config.upload.get()) return undefined
         const hostname = request.hostname.replace(/\.$/u, '')
         if (!/(?:^|\.)deepseek\.com$/u.test(hostname) && !customEndpoints.has(hostname)) return undefined
         // TODO: Define an explicit wire result for direct or stale-session calls if they become a supported product path.

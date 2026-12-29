@@ -11,6 +11,7 @@ import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-a
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SettingsRootComponentProps } from '../src/client/shell-contract.ts'
+import type { SettingsItems } from '../src/client/settings-pages.ts'
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
 import { en, es } from '../src/client/locales.ts'
 import type { DesktopUpdateView } from '../src/types.ts'
@@ -36,6 +37,9 @@ afterEach(() => {
   else Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoViewDescriptor)
   vi.useRealTimers()
 })
+
+/** No General rows: the shell cases need only whole sections. */
+const items: SettingsItems = new Map()
 
 type Row = { id: string; order: number; label: string }
 type Step = { id: string; order: number }
@@ -142,6 +146,8 @@ function mount({
       return select(currentConnectionState)
     },
     useOnboardingSteps: select => select(steps),
+    useItems: select => select(items),
+    optionText: (_namespace, key) => key,
     useSections: (select) => {
       const [, force] = useState(0)
       useEffect(() => {

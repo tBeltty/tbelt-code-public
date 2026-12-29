@@ -52,7 +52,7 @@ function rowGeometry(control: Locator) {
   })
 }
 
-it('shows complete English settings navigation across sidebar and narrow layouts', async () => {
+it('shows complete English page names beside the page and alone in a narrow window', async () => {
   const scaffold = await launchWebScaffold({ developerTools: false })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()
@@ -63,25 +63,30 @@ it('shows complete English settings navigation across sidebar and narrow layouts
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
   const navigation = dialog.getByRole('navigation')
   const entries = navigation.getByRole('button')
+  const back = navigation.getByRole('button', { name: 'Settings', exact: true })
   const screenshots = process.env.DSH_SETTINGS_NAV_SCREENSHOTS
   if (screenshots) await mkdir(screenshots, { recursive: true })
 
   for (const palette of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 1200, height: 1000 })
-    await navigation.getByRole('button', { name: 'General', exact: true }).click()
+    await navigation.getByRole('button', { name: 'Appearance', exact: true }).click()
     await dialog.getByRole('button', { name: palette === 'light' ? 'Light' : 'Dark', exact: true }).click()
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(palette === 'dark')
     const themeTops = await Promise.all(['Light', 'Dark', 'System'].map(name =>
       dialog.getByRole('button', { name, exact: true }).evaluate(button => button.getBoundingClientRect().top)))
     expect(Math.max(...themeTops) - Math.min(...themeTops), `${palette} desktop appearance row`).toBeLessThan(1)
-    if (screenshots) await dialog.screenshot({ path: join(screenshots, `english-general-${palette}.png`) })
+    if (screenshots) await dialog.screenshot({ path: join(screenshots, `english-appearance-${palette}.png`) })
     await navigation.getByRole('button', { name: 'Remote connection', exact: true }).click()
     const selected = await navigation.getByRole('button', { name: 'Remote connection', exact: true }).elementHandle()
 
     for (const width of [1200, 768, 767, 390]) {
       await page.setViewportSize({ width, height: 1000 })
-      expect(await selected!.evaluate(button => button.isConnected && button === document.activeElement)).toBe(true)
-      expect(await selected!.getAttribute('aria-current')).toBe('true')
+      const narrow = width < 768
+      if (narrow) await back.click()
+      else {
+        expect(await selected!.evaluate(button => button.isConnected && button === document.activeElement)).toBe(true)
+        expect(await selected!.getAttribute('aria-current')).toBe('true')
+      }
       if (screenshots) await dialog.screenshot({ path: join(screenshots, `english-${width}-${palette}.png`) })
 
       const labels = await entries.evaluateAll(buttons => buttons.map((button) => {
@@ -103,19 +108,15 @@ it('shows complete English settings navigation across sidebar and narrow layouts
         expect(label).toMatchObject({ fontSize: '14px', lineHeight: '22px', iconWidth: 16, iconHeight: 16 })
         const button = navigation.getByRole('button', { name: label.label, exact: true })
         await button.click()
-        expect(await button.getAttribute('aria-current'), label.label).toBe('true')
-        const reachable = await button.evaluate((node) => {
-          const nav = node.closest('nav')!.getBoundingClientRect()
-          const text = document.createRange()
-          text.selectNodeContents(node.lastElementChild!)
-          const box = text.getBoundingClientRect()
-          return box.left >= nav.left - 1 && box.right <= nav.right + 1
-        })
-        expect(reachable, `${palette} ${width}px ${label.label}`).toBe(true)
+        if (narrow) {
+          await back.waitFor()
+          expect(await dialog.locator('[data-settings-page]').isVisible(), label.label).toBe(true)
+        } else expect(await button.getAttribute('aria-current'), label.label).toBe('true')
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
         if (screenshots && label.label === 'Agent presets' && width === 1200) {
           await dialog.screenshot({ path: join(screenshots, `english-presets-${palette}.png`) })
         }
+        if (narrow) await back.click()
       }
       await navigation.getByRole('button', { name: 'Remote connection', exact: true }).click()
     }
@@ -135,7 +136,7 @@ it('stacks font fields at narrow widths while keeping font-size controls on the 
     try {
       const page = await context.newPage()
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await openSettings(page)
+      await openSettings(page, 'Appearance')
       const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
       const expander = dialog.getByRole('button', { name: 'More font settings', exact: true })
       expect(await fontEndSeparators(expander)).toBe(0)
@@ -194,7 +195,7 @@ it('uses 16px text for coarse-pointer font fields and preserves compact fine-poi
     try {
       const page = await context.newPage()
       await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-      await openSettings(page)
+      await openSettings(page, 'Appearance')
       const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
       await dialog.getByRole('button', { name: 'More font settings', exact: true }).click()
       expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(hasTouch)
@@ -220,25 +221,17 @@ it('shares settings card materials and control sizes in the dark palette', async
   await openSettings(page)
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
 
-  // tBelt Code ships one dark palette, so Settings offers no theme choice.
-  await dialog.getByRole('button', { name: 'General', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Conversation', exact: true }).click()
   await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
   const selector = await appearance(dialog.getByRole('button', { name: 'Workspace Write', exact: true }))
   expect(selector.radius).toBe('12px')
   expect((await appearance(dialog)).radius).toBe('28px')
 
-  await dialog.getByRole('button', { name: 'System inspector', exact: true }).click()
-  await dialog.getByRole('button', { name: /^Global/ }).click()
-  const plugin = dialog.locator('[data-plugin-scope="global"] [data-plugin-entry]').first()
-  await plugin.waitFor()
-  const material = await appearance(plugin)
-  expect(material.radius).toBe('20px')
-  expect(material.fill).not.toBe('rgba(0, 0, 0, 0)')
-
   await dialog.getByRole('button', { name: 'Agent presets', exact: true }).click()
   const preset = dialog.locator('li').first()
   await preset.waitFor()
-  expect((await appearance(preset)).radius).toBe('20px')
+  const material = await appearance(preset)
+  expect(material).toMatchObject({ radius: '20px', fill: 'rgb(21, 21, 21)' })
 
   await dialog.getByRole('button', { name: 'Models', exact: true }).click()
   await dialog.getByRole('button', { name: 'Add model provider', exact: true }).click()

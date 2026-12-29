@@ -12,7 +12,9 @@ header { display: flex; align-items: flex-start; justify-content: space-between;
 main:focus { outline: none; }
 h1 { margin: 0; min-height: 28px; font-size: 16px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; }
 p { margin: 0; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
-#actions { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; position: sticky; bottom: 0; background: #fff; }
+#actions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-top: 12px; position: sticky; bottom: 0; background: #fff; }
+/* Long notes scroll behind the buttons, so the buttons also cover the padding of main below them. */
+#actions:last-child { bottom: -24px; margin-bottom: -24px; padding-bottom: 24px; }
 button { min-height: 44px; padding: 9px 16px; border: 0; border-radius: 12px; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 22px; cursor: pointer; }
 .primary { background: #0f1115; color: #fff; }
 .secondary { background: #f5f5f5; color: inherit; }

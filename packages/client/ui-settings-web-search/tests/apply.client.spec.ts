@@ -8,7 +8,7 @@ import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply as settingsApply, inject as settingsInject } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { apply, inject, NS } from '../src/client/index.ts'
-import type { WebSearchCardFace } from '../src/client/index.ts'
+import type { WebSearchCardFace, WebSearchPointerFace } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 
 /** One Host view of a served namespace. */
@@ -39,11 +39,11 @@ async function bench(served?: string[]) {
   return { ctx, slots: ctx.get('slots') as SlotRegistry, describeCredentials, describeSettings, remote }
 }
 
-/** The Plugins page's item slot, as its owner declares it. */
+/** The Settings page list and the Plugins page's item slot, as their owners declare them. */
 function declareRoot(slots: SlotRegistry): () => void {
   return slots.register({
     name: 'root',
-    children: { 'plugins.item': { kind: 'list', scope: 'root' } },
+    children: { 'settings.section': { kind: 'list', scope: 'root' }, 'plugins.item': { kind: 'list', scope: 'root' } },
   } as never, () => null)
 }
 
@@ -62,13 +62,30 @@ describe('ui-settings-web-search apply', () => {
 
     await ctx.plugin({ inject: [...inject], apply }).await()
 
-    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
-    const entry = slots.entries('plugins.item')[0]!
-    expect(entry.options).toMatchObject({ id: 'web-search', order: 20 })
+    await vi.waitFor(() => { expect(slots.entries('settings.section')).toHaveLength(1) })
+    const entry = slots.entries('settings.section')[0]!
+    expect(entry.options).toMatchObject({ id: 'web-search', order: 15 })
     expect(resolveSlotLabel(entry.options.label)).toBe('Búsqueda web')
     expect(entry.locale).toBe(NS)
     const face = (entry.inject as () => Pick<WebSearchCardFace, 'hooks'>)()
     expect(Object.keys(face.hooks)).toEqual(['webSearchCard'])
+  })
+
+  it('keeps a Plugins card that opens the page in Settings', async () => {
+    const { ctx, slots } = await bench(['web'])
+    declareRoot(slots)
+    await ctx.plugin({ inject: [...inject], apply }).await()
+    await vi.waitFor(() => { expect(slots.entries('plugins.item')).toHaveLength(1) })
+    const entry = slots.entries('plugins.item')[0]!
+    expect(entry.options).toMatchObject({ id: 'web-search', order: 20 })
+    expect(resolveSlotLabel(entry.options.label)).toBe('Búsqueda web')
+    const { openPage } = (entry.inject as () => Pick<WebSearchPointerFace, 'openPage'>)()
+    // Without the Settings shell the card has nowhere to lead.
+    expect(openPage).not.toThrow()
+    const openSection = vi.fn()
+    ctx.provide('settingsNavigation', { openSection })
+    openPage()
+    expect(openSection).toHaveBeenCalledExactlyOnceWith('web-search')
   })
 
   it('registers nothing while the namespace is not served', async () => {
@@ -77,6 +94,7 @@ describe('ui-settings-web-search apply', () => {
     await ctx.plugin({ inject: [...inject], apply }).await()
     await vi.waitFor(() => { expect(describeSettings).toHaveBeenCalled() })
 
+    expect(slots.entries('settings.section')).toHaveLength(0)
     expect(slots.entries('plugins.item')).toHaveLength(0)
   })
 
@@ -106,6 +124,7 @@ describe('ui-settings-web-search apply', () => {
 
     await fiber.dispose()
 
+    expect(slots.entries('settings.section')).toHaveLength(0)
     expect(slots.entries('plugins.item')).toHaveLength(0)
   })
 })

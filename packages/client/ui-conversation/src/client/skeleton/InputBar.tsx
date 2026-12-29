@@ -35,6 +35,7 @@ import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
 import { ContextMeter } from './ContextMeter.tsx'
 import { observeControlRow } from './control-row-layout.ts'
 import css from './InputBar.module.css'
+import box from './ComposerCard.module.css'
 
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
@@ -451,7 +452,7 @@ export const InputBar = memo(function InputBar({
       : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
   return (
-    <div className={clsx(css.root, variant === 'hero' && css.hero)}>
+    <div className={clsx(css.root, variant === 'hero' && css.hero, variant === 'hero' && box.home)}>
       {toast !== null && (
         <Toast
           key={toast.seq}
@@ -474,7 +475,7 @@ export const InputBar = memo(function InputBar({
       <div
         ref={cardRef}
         tabIndex={-1}
-        className={clsx(css.card, workspaceTrigger && css.cardWorkspaceTrigger)}
+        className={clsx(css.card, box.card, workspaceTrigger && css.cardWorkspaceTrigger)}
         data-composer-card
         onClick={workspaceTrigger ? onRequestWorkspace : undefined}
         onPointerDown={workspaceTrigger ? (e) => { e.stopPropagation() } : undefined}
@@ -534,7 +535,7 @@ export const InputBar = memo(function InputBar({
             <Tooltip label={t('input.commands')} side="top" delayMs={500} portal>
               <button
                 type="button"
-                className={css.add}
+                className={clsx(css.add, box.add)}
                 aria-label={t('input.commands')}
                 aria-haspopup="listbox"
                 aria-expanded={commandMenuOpen}
@@ -554,10 +555,7 @@ export const InputBar = memo(function InputBar({
               hidden
               onChange={onPickFiles}
             />
-            <div className={css.modes}>
-              {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
-              {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
-            </div>
+            {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
             {input === undefined || sessionId === undefined
               ? null
               : renderSlot('conversation.input.left', {})}
@@ -567,7 +565,10 @@ export const InputBar = memo(function InputBar({
               {input === undefined || sessionId === undefined
                 ? null
                 : renderSlot('conversation.input.right', {})}
-              {sessionId === undefined ? null : renderSlot('conversation.input.model', { locked: modelSeatLocked })}
+              <div className={css.modes}>
+                {sessionId === undefined ? null : renderSlot('conversation.input.permission', { locked })}
+                {sessionId === undefined ? null : renderSlot('conversation.input.plan', { locked })}
+              </div>
             </div>
             {input === undefined || sessionId === undefined ? null : <div className={activity ? css.activityExpanded : css.activity}>
               {renderSlot('conversation.input.activity', { locked, onActiveChange: setActivity })}

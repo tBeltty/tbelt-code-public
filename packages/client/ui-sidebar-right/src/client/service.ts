@@ -61,8 +61,9 @@ interface SidebarRightSessions {
  * @param pin - resource retention for an occurrence's lifetime.
  * @param host - the viewport rule and focus continuity the commands use.
  * @returns the controller; store adoption and scope removal; naming the on-screen Session, which answers whether the
- *   name changed; recording a seat's room rule; and reading the layout a Session's seat renders, from its adopted
- *   store's surface or, while that store has none, from the saved layout.
+ *   name changed; recording a seat's room rule; reading the layout a Session's seat renders, from its adopted
+ *   store's surface or, while that store has none, from the saved layout; and, for the strip's toggle, whether the
+ *   on-screen Session's panel is expanded (`undefined` without one) with the action that switches it in place.
  */
 export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin: PinResource, host: SidebarRightHost): {
   controller: SidebarRightController
@@ -71,6 +72,8 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
   show: (sessionId: SessionId | undefined) => boolean
   measure: (sessionId: SessionId, canSplitPane: RoomRule) => void
   recorded: (sessionId: SessionId) => LayoutState | undefined
+  expansion: ObservableSnapshot<boolean | undefined>
+  togglePanel: () => void
 } {
   const adopted = new Map<SessionId, Adoption>()
   const rooms = new Map<SessionId, RoomRule>()
@@ -78,8 +81,21 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
   const inventory = new SidebarTabInventory()
   const flashes = new Map<SessionId, SnapshotStore<SidebarRightFlash | undefined>>()
   const controller = new SidebarRightController(tabs, pin, host, { adopted, rooms, onScreen, openTabs: inventory.source, flashes })
+  const recorded = (sessionId: SessionId): LayoutState | undefined =>
+    (adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId] ?? readSidebarLayout(sessionId))?.layout
+  const expansion = createSnapshotStore<boolean | undefined>(undefined)
+  const syncExpansion = (): void => {
+    const sessionId = onScreen.getSnapshot()
+    const next = sessionId === undefined ? undefined : recorded(sessionId)?.expanded ?? false
+    if (next !== expansion.getSnapshot()) expansion.set(next)
+  }
   return {
     controller,
+    expansion,
+    togglePanel: () => {
+      const sessionId = onScreen.getSnapshot()
+      if (sessionId !== undefined) adopted.get(sessionId)?.store.actions.toggleExpanded(sessionId)
+    },
     forget: (sessionId) => {
       inventory.remove(sessionId)
       rooms.delete(sessionId)
@@ -88,17 +104,18 @@ export function createSidebarRightController(tabs: SidebarRightTabRegistry, pin:
     show: (sessionId) => {
       if (onScreen.getSnapshot() === sessionId) return false
       onScreen.set(sessionId)
+      syncExpansion()
       return true
     },
     measure: (sessionId, canSplitPane) => { rooms.set(sessionId, canSplitPane) },
-    recorded: sessionId =>
-      (adopted.get(sessionId)?.store.getSnapshot().bySession[sessionId] ?? readSidebarLayout(sessionId))?.layout,
+    recorded,
     adopt(sessionId, store) {
       adopted.get(sessionId)?.unsubscribe()
       const sync = (): void => {
         const surface = store.getSnapshot().bySession[sessionId]
         inventory.update(sessionId, Object.values(surface?.layout.tabs ?? {}))
         if (surface !== undefined) controller.tabDomain.sync(sessionId, surface.layout)
+        syncExpansion()
       }
       const adoption: Adoption = { store, unsubscribe: store.subscribe(sync) }
       adopted.set(sessionId, adoption)

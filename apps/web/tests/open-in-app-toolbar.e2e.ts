@@ -20,7 +20,6 @@ async function geometry(page: Page) {
       return element.getBoundingClientRect()
     }
     const center = (box: DOMRect) => box.x + box.width / 2
-    const upper = rect('[data-sidebar-right-toggle] svg')
     const opener = column.querySelector<HTMLElement>('[data-open-target][data-size="compact"]')
     const path = column.querySelector('[data-files-path],[data-textpreview-path]')!
     const header = path.parentElement!
@@ -35,10 +34,10 @@ async function geometry(page: Page) {
     const refreshTarget = column.querySelector('[data-textpreview-tool="reload"]')
     return {
       width: right.width,
-      upperRight: center(upper),
       upperSplit: center(rect('[data-dockkit-split-button] svg')),
       upperMode: center(rect('[data-sidebar-right-mode] svg')),
-      upperPaintRight: upper.right - (1.5 / 16 * upper.width - 0.5),
+      // The icon's ink ends 1.25px inside its 15px box in either presentation.
+      upperModeRight: rect('[data-sidebar-right-mode] svg').right - 1.25,
       search: search === null ? null : center(search.getBoundingClientRect()),
       folder: folder === null ? null : center(folder.getBoundingClientRect()),
       refresh: refresh === null ? null : center(refresh.getBoundingClientRect()),
@@ -105,14 +104,15 @@ it.each([
       await page.mouse.move(10, 300)
       await expect.poll(async () => {
         const g = await geometry(page)
-        if (desktop) return g.openerRight === null ? 100 : kind === 'files'
-          ? state === 'single' ? Math.abs(g.searchToOpenerGap! - 4) : Math.abs(g.search! - g.upperSplit) : Math.abs(g.folder! - g.upperRight)
-        return g.openerRight !== null ? 100 : kind === 'files'
-          ? Math.abs(g.search! - g.upperRight) : Math.max(Math.abs(g.folder! - g.upperRight), Math.abs(g.refresh! - g.upperMode))
+        if ((g.openerRight !== null) !== desktop) return 100
+        if (desktop && kind === 'files') return Math.abs(g.searchToOpenerGap! - (state === 'single' ? 4 : 8.5))
+        if (desktop) return Math.abs(g.folder! - g.upperMode)
+        if (kind === 'files') return Math.abs(g.search! - g.upperMode)
+        return Math.max(Math.abs(g.folder! - g.upperMode), Math.abs(g.refresh! - g.upperSplit))
       }).toBeLessThan(0.5)
       const g = await geometry(page)
       expect(g.buttonsInside).toBe(true)
-      if (desktop && kind === 'files') expect(Math.abs(g.openerRight! - g.upperPaintRight)).toBeLessThan(0.5)
+      if (desktop && kind === 'files') expect(Math.abs(g.openerRight! - g.upperModeRight)).toBeLessThan(0.5)
       if (state === 'single' && kind === 'files') {
         expect(g.groupWidth).toBe(g.openerWidth)
         expect(g.openerWidth).toBe(24)

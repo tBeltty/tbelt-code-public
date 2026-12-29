@@ -6,9 +6,10 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, RefObject, ReactNode } from 'react'
+import clsx from 'clsx'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { IconPanelLeftOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -28,6 +29,7 @@ import type { SidebarRightTabNavigation } from '../contract/slots.ts'
 import type { TabHookContext } from '../tab-info.ts'
 import { flashPane } from './flash.ts'
 import css from './SidebarRight.module.css'
+import box from './PanelBox.module.css'
 
 /** The store share the seat receives. */
 type Store = PropsStore<ReturnType<typeof createSidebarRightStore>>
@@ -256,44 +258,29 @@ function ExitFullscreenGlyph(): ReactNode {
   )
 }
 
-/** The panel's two controls, placed by the kit at the top-right pane's strip end. */
-function PanelChrome({ sessionId, fullscreen, actions, t, shortcuts, toggleFullscreen }: Pick<PanelProps, 'sessionId' | 'actions' | 't' | 'fullscreen' | 'shortcuts' | 'toggleFullscreen'>): ReactNode {
+/** The panel's fullscreen control, placed by the kit at the top-right pane's strip end. */
+function PanelChrome({ fullscreen, t, shortcuts, toggleFullscreen }: Pick<PanelProps, 't' | 'fullscreen' | 'shortcuts' | 'toggleFullscreen'>): ReactNode {
   const next: DockMode = fullscreen ? 'push' : 'fullscreen'
   const modeLabel = fullscreen ? t('chrome.exitFullscreen') : t('chrome.toFullscreen')
   const mode = shortcuts.find(entry => entry.id === 'pane.fullscreen.toggle')
-  const toggle = shortcuts.find(entry => entry.id === 'sidebar.right.toggle')
   return (
-    <>
-      <Tooltip label={modeLabel} shortcutKeys={mode?.keys} side="bottom" delayMs={500}>
-        <button
-          type="button"
-          className={css.iconButton}
-          aria-label={modeLabel}
-          aria-keyshortcuts={mode?.aria}
-          data-sidebar-right-mode={next}
-          onClick={toggleFullscreen}
-        >
-          {fullscreen ? <ExitFullscreenGlyph /> : <FullscreenGlyph />}
-        </button>
-      </Tooltip>
-      <Tooltip label={t('chrome.collapse')} shortcutKeys={toggle?.keys} side="bottom" delayMs={500}>
-        <button
-          type="button"
-          className={css.iconButton}
-          aria-label={t('chrome.collapseAria')}
-          aria-keyshortcuts={toggle?.aria}
-          data-sidebar-right-toggle
-          onClick={() => { actions.toggleExpanded(sessionId) }}
-        >
-          <IconPanelLeftOutlineRegular className={css.collapseGlyph} />
-        </button>
-      </Tooltip>
-    </>
+    <Tooltip label={modeLabel} shortcutKeys={mode?.keys} side="bottom" delayMs={500}>
+      <button
+        type="button"
+        className={css.iconButton}
+        aria-label={modeLabel}
+        aria-keyshortcuts={mode?.aria}
+        data-sidebar-right-mode={next}
+        onClick={toggleFullscreen}
+      >
+        {fullscreen ? <ExitFullscreenGlyph /> : <FullscreenGlyph />}
+      </button>
+    </Tooltip>
   )
 }
 
 /**
- * The panel: the docked surface with the two controls in its top-right strip,
+ * The panel: the docked surface with its fullscreen control in the top-right strip,
  * anchored to the frame's right edge and slid off it while collapsed.
  */
 function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<HTMLDivElement | null> }): ReactNode {
@@ -330,11 +317,9 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
   return (
     <div
       ref={panelRef}
-      className={css.panel}
-      // Fullscreen is 1px wider than the viewport: the first column's divider,
-      // which separates the panel from the conversation, sits past the window's
-      // left edge where the frame clips it, and slides into view with the panel.
-      style={{ '--dsh-sidebar-right-panel-width': fullscreen ? 'calc(100vw + 1px)' : `${width}px` } as CSSProperties}
+      className={clsx(css.panel, box.panel)}
+      // Fullscreen covers the conversation's box, which the frame publishes the start of.
+      style={{ '--dsh-sidebar-right-panel-width': fullscreen ? 'calc(100vw - var(--dsh-frame-main-start, 0px))' : `${width}px` } as CSSProperties}
       data-sidebar-right-session={sessionId}
       data-sidebar-right-panel={fullscreen ? 'fullscreen' : 'push'}
       data-sidebar-right-open={expanded || undefined}
@@ -359,7 +344,7 @@ function SidebarPanel(panel: PanelProps & { width: number; panelRef: RefObject<H
           keepMounted={keepTabMounted}
           getTabTriggerProps={panel.getTabTriggerProps} tabMenuOpen={panel.tabMenuOpen}
           chrome={<PanelChrome
-            sessionId={sessionId} fullscreen={fullscreen} actions={actions} t={t}
+            fullscreen={fullscreen} t={t}
             shortcuts={panel.shortcuts} toggleFullscreen={panel.toggleFullscreen}
           />}
           onRoom={reportRoom}

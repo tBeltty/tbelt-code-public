@@ -5,13 +5,15 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import clsx from 'clsx'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
+import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
+import box from './FrameBoxes.module.css'
 
 /** Browser posture and sidebar occupancy supplied by the root registration. */
 export interface AppFrameInjected {
@@ -25,7 +27,7 @@ export interface AppFrameInjected {
 /** Full composed props: runtime, child slots, store, locale, and injected posture. */
 export type AppFrameProps =
   & PropsRuntime<'root'>
-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading'>
+  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading' | 'shell.trailing'>
   & PropsStore<ReturnType<typeof createLayoutStore>>
   & PropsLocale<'common'>
   & InjectFace<AppFrameInjected>
@@ -41,13 +43,13 @@ function inertProps(inert: boolean): object {
 
 /** Center column grid item (session-body building block). */
 function CenterColumn(props: { children?: ReactNode; inert: boolean }) {
-  return <div className={css.centerCol} {...inertProps(props.inert)}>{props.children}</div>
+  return <div className={box.centerCol} {...inertProps(props.inert)}>{props.children}</div>
 }
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
 function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'main'>) {
   const panelId = usePanelInfo(info => info.activePanelId)
-  return <div className={css.mainPanel} data-global-panel={panelId !== null || undefined}>
+  return <div className={box.main} data-global-panel={panelId !== null || undefined}>
     {renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })}
   </div>
 }
@@ -58,7 +60,7 @@ function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'use
  * moves, so it can hang over the centre when there is no track.
  */
 function RightbarColumn(props: { children?: ReactNode; inert: boolean }) {
-  return <div className={css.rightbarCol} data-rightbar-col {...inertProps(props.inert)}>{props.children}</div>
+  return <div className={box.rightbar} data-rightbar-col {...inertProps(props.inert)}>{props.children}</div>
 }
 
 /**
@@ -192,10 +194,8 @@ export function AppFrame({
     ? 0
     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
   const rightbarPreference = layoutInfo.rightbar ?? viewport * RIGHTBAR_DEFAULT_RATIO
-  // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
-  // the Windows caption row; neither platform keeps an icon rail.
-  const darwin = document.documentElement.dataset.platform === 'darwin'
-  const collapsedWidth = !sidebarOccupied || drawer || darwin || windowsTitlebar ? 0 : SIDEBAR_COLLAPSED
+  // The strip holds the reopen control on every platform, so a closed sidebar takes no width.
+  const collapsedWidth = 0
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
   const normal = computeColumns(
@@ -291,17 +291,17 @@ export function AppFrame({
     <MainPanel usePanelInfo={usePanelInfo} renderSlot={renderSlot} />
   ), [usePanelInfo, renderSlot])
   const overlays = useMemo(() => renderSlot('shell.overlay', {}), [renderSlot])
-  // The leading seat serves drawers and fully hidden macOS sidebars.
-  // Windows native captions keep their controls in the caption row instead.
-  // AppFrame.module.css reserves clearance for the seat's rendered controls.
-  const leading = useMemo(() => renderSlot('shell.leading', {}), [renderSlot])
-  const leadingMounted = drawer || darwin && sidebarCollapsed
+  const strip = useMemo(() => <>
+    <div className={box.leading} data-shell-leading>{renderSlot('shell.leading', { collapsed: sidebarCollapsed })}</div>
+    <div className={box.trailing} data-shell-trailing>{renderSlot('shell.trailing', {})}</div>
+  </>, [renderSlot, sidebarCollapsed])
 
   return (
     <div
       ref={frameRef}
-      className={css.frame}
+      className={clsx(css.frame, box.frame)}
       style={{
+        ...{ '--dsh-frame-sidebar-width': `${cols.sidebar}px` },
         ...(windowsTitlebar
           ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
         gridTemplateColumns:
@@ -321,11 +321,12 @@ export function AppFrame({
         useSessions={useSessions}
         usePanelInfo={usePanelInfo}
       />
+      <div className={box.strip} data-window-drag {...inertProps(drawerOpen)}>{strip}</div>
       {drawer && <div className={css.drawerMask} data-sidebar-mask aria-hidden="true"
         onClick={drawerOpen ? () => { actions.toggleSidebar() } : undefined} />}
-      <div className={css.sidebarCol}
+      <div className={clsx(css.sidebarCol, box.sidebar)}
         style={drawer ? { width: sidebarWidth } : undefined}
-        {...inertProps(drawer && sidebarCollapsed)}>
+        {...inertProps(sidebarCollapsed)}>
         {sidebar}
       </div>
       <>
@@ -340,12 +341,7 @@ export function AppFrame({
       <div className={css.overlayLayer} data-shell-overlay>
         {overlays}
       </div>
-      {leadingMounted && (
-        <div className={css.leadingSeat} data-shell-leading {...inertProps(drawerOpen)}>
-          {leading}
-        </div>
-      )}
-      {/* The collapsed rail is fixed-width: no resize handle while closed. */}
+      {/* A closed sidebar takes no width: no resize handle. */}
       {!drawer && !centeredSidebar && !sidebarCollapsed && <DragHandle side="sidebar" left={cols.sidebar} onStart={onSidebarStart} onDrag={onSidebarDrag} onEnd={onDragEnd} />}
       {layoutInfo.rightbarShown && !layoutInfo.rightbarFullscreen && normal.rightbar > 0 && (
         <DragHandle side="rightbar" left={viewport - normal.rightbar} onStart={onRightbarStart} onDrag={onRightbarDrag} onEnd={onDragEnd} />

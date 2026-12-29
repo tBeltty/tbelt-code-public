@@ -27,7 +27,7 @@ The Web composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts thi
 
 | Field | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | List the skills that card kinds register through `skillProvider` in later skill catalogs, for every kind and not only the two recommendation kinds. Settings → General → Personalized recommendations edits it without a restart. Off, those skills can be neither listed nor loaded; a block the model still writes, such as after loading a skill earlier in the Session, still becomes a card, and cards already shown keep their actions. |
+| `enabled` | `true` | List the skills that card kinds register through `skillProvider` in later skill catalogs, for every kind and not only the two recommendation kinds. Settings → Conversation → Personalized recommendations edits it without a restart. Off, those skills can be neither listed nor loaded; a block the model still writes, such as after loading a skill earlier in the Session, still becomes a card, and cards already shown keep their actions. |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-action-cards) is the exhaustive source for accepted fields.
 

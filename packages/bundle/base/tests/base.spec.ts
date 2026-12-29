@@ -39,7 +39,7 @@ describe('dsh-base bundle', () => {
     // silently re-enable that upload; this assertion is the regression gate.
     expect(rows.find(row => row.id === 'session-log-deepseek')).toMatchObject({
       name: '@deepseek-ai/dsh-session-log-deepseek',
-      config: { enabled: false },
+      config: { upload: false },
     })
     expect(rows.filter(row => row.id === 'subagent-codex')).toHaveLength(0)
     expect(rows.filter(row => row.id === 'subagent-claude-code')).toHaveLength(0)

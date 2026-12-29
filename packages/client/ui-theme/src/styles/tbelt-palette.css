@@ -1,0 +1,191 @@
+/* tBelt Code palette. design-platform.css stays the platform's own sheet; this
+   one is imported right after it and restates only what tBelt Code changes. The
+   light and dark selectors outrank the platform's plain `body` rule, and the
+   dark and macOS ones win over the platform's equal selectors by import order. */
+
+/* Light. Greys are neutral and the accent is the dark-theme cyan darkened until
+   text and links reach 4.5:1 on the light surfaces. */
+body:not([data-ds-dark-theme]) {
+  --tbelt-bg-base: #ffffff;
+  --tbelt-bg-shell: #f0f0f0;
+  --tbelt-bg-elevated: #ffffff;
+  --tbelt-bg-raised: #f4f4f4;
+  --tbelt-bg-active: #e0e0e0;
+  --tbelt-bg-bubble: #f0f0f0;
+  --tbelt-bg-composer: #ffffff;
+  --tbelt-bg-composer-frame: #f7f7f7;
+  --tbelt-bg-control: #f2f2f2;
+  --tbelt-border-subtle: #e3e3e3;
+  --tbelt-border-panel: #dcdcdc;
+  --tbelt-text-primary: #141414;
+  --tbelt-text-secondary: #525252;
+  --tbelt-text-muted: #5e5e5e;
+  --tbelt-accent-blue: #007acd;
+  --tbelt-accent-blue-hover: #0068b0;
+  --tbelt-accent-cyan: #0b6fb0;
+  --tbelt-accent-cyan-tint: #e3f1fb;
+  --tbelt-accent-green: #08795a;
+  --tbelt-accent-red: #bd342d;
+  --tbelt-code-bg: #f7f7f7;
+  --tbelt-code-banner: #efefef;
+
+  /* The platform's light ramp is blue-tinted; restating it re-tints every alias that reads it. */
+  --dsw-static-neutral-bluish-00: #ffffff;
+  --dsw-static-neutral-bluish-50: #fafafa;
+  --dsw-static-neutral-bluish-60: #f6f6f6;
+  --dsw-static-neutral-bluish-75: #f1f1f1;
+  --dsw-static-neutral-bluish-100: #ebebeb;
+  --dsw-static-neutral-bluish-150: #e6e6e6;
+  --dsw-static-neutral-bluish-200: #e0e0e0;
+  --dsw-static-neutral-bluish-300: #cfcfcf;
+  --dsw-static-neutral-bluish-400: #8a8a8a;
+  --dsw-static-neutral-bluish-500: #7a7a7a;
+  --dsw-static-neutral-bluish-600: var(--tbelt-text-muted);
+  --dsw-static-neutral-bluish-700: var(--tbelt-text-secondary);
+  --dsw-static-neutral-bluish-750: #3d3d3d;
+  --dsw-static-neutral-bluish-800: #2e2e2e;
+  --dsw-static-neutral-bluish-850: #262626;
+  --dsw-static-neutral-bluish-875: #1f1f1f;
+  --dsw-static-neutral-bluish-900: #181818;
+  --dsw-static-neutral-bluish-950: #121212;
+  --dsw-static-neutral-bluish-1000: var(--tbelt-text-primary);
+
+  /* The tBelt blue scale replaces the platform blue behind links, info fills and focus rings. */
+  --dsw-static-deepseek-50: #eef7fd;
+  --dsw-static-deepseek-100: #dcedfa;
+  --dsw-static-deepseek-200: #bfe0f7;
+  --dsw-static-deepseek-300: #8fcbf2;
+  --dsw-static-deepseek-400: #3ea6f0;
+  --dsw-static-deepseek-450: #1d8fe0;
+  --dsw-static-deepseek-500: var(--tbelt-accent-cyan);
+  --dsw-static-deepseek-600: #0a5f9a;
+
+  --dsw-alias-bg-base: var(--tbelt-bg-base);
+  --dsw-alias-bg-layer-1: var(--tbelt-bg-elevated);
+  --dsw-alias-bg-layer-2: var(--tbelt-bg-elevated);
+  --dsw-alias-bg-layer-3: var(--tbelt-bg-elevated);
+  --dsw-alias-border-l1: var(--tbelt-border-subtle);
+  --dsw-alias-border-l2: rgba(0, 0, 0, 0.09);
+  --dsw-alias-border-l3: rgba(0, 0, 0, 0.13);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--tbelt-accent-cyan);
+  --dsw-alias-brand-primary: var(--tbelt-text-primary);
+  --dsw-alias-button-info-fill: var(--tbelt-accent-blue);
+  --dsw-alias-button-info-hover: var(--tbelt-accent-blue-hover);
+  --dsw-alias-button-primary-fill: var(--tbelt-text-primary);
+  --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-750);
+  --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-tertiary: var(--tbelt-text-muted);
+  --dsw-alias-link: var(--tbelt-accent-cyan);
+  --dsw-alias-markdown-code-block-banner: var(--tbelt-code-banner);
+  --dsw-alias-markdown-code-block: var(--tbelt-code-bg);
+  --dsw-alias-markdown-inline-code: var(--dsw-static-neutral-bluish-100);
+  --dsw-alias-state-business-primary: var(--tbelt-accent-cyan);
+  --dsw-alias-state-business-tertiary: var(--tbelt-accent-cyan-tint);
+  --dsw-alias-state-error-primary: var(--tbelt-accent-red);
+  --dsw-alias-state-success-primary: var(--tbelt-accent-green);
+  --dsw-alias-state-warn-label: #8a5a00;
+  --dsw-specific-bubble: var(--tbelt-bg-bubble);
+  --dsw-specific-bubble-highlight: var(--dsw-static-neutral-bluish-150);
+  --dsw-specific-input-major: var(--tbelt-bg-composer);
+  --dsw-specific-login-input: var(--tbelt-bg-raised);
+  --dsw-menu-surface-fill: rgba(255, 255, 255, 0.94);
+  --dsw-alias-menu-group-header-fill: rgba(250, 250, 250, 0.94);
+  --dsw-specific-sidebar-fill: var(--tbelt-bg-shell);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-100);
+  --dsw-specific-sidebar-nav-item-active: var(--tbelt-bg-active);
+}
+
+/* Dark: the default theme. The conversation is the darkest surface and the
+   sidebar around it is one step lighter. */
+body[data-ds-dark-theme] {
+  --tbelt-bg-base: #070707;
+  --tbelt-bg-shell: #111111;
+  --tbelt-bg-elevated: #1c1c1c;
+  --tbelt-bg-raised: #181818;
+  --tbelt-bg-active: #262626;
+  --tbelt-bg-bubble: #1a1a1a;
+  --tbelt-bg-composer: #151515;
+  --tbelt-bg-composer-frame: #0d0d0d;
+  --tbelt-bg-control: #151515;
+  --tbelt-border-subtle: #232323;
+  --tbelt-border-panel: #1f1f1f;
+  --tbelt-text-primary: #f2f2f2;
+  --tbelt-text-secondary: #a8a8a8;
+  --tbelt-text-muted: #8c8c8c;
+  --tbelt-accent-blue: #007acd;
+  --tbelt-accent-blue-hover: #1a8fe0;
+  --tbelt-accent-cyan: #3ea6f0;
+  --tbelt-accent-cyan-tint: #12293a;
+  --tbelt-accent-green: #0bbe82;
+  --tbelt-accent-red: #e5534b;
+  --tbelt-code-bg: #0f0f0f;
+  --tbelt-code-banner: #151515;
+
+  /* The platform's dark ramp is blue-tinted; restating it re-tints every alias that reads it. */
+  --dsw-static-neutral-bluish-50: var(--tbelt-text-primary);
+  --dsw-static-neutral-bluish-100: #e6e6e6;
+  --dsw-static-neutral-bluish-300: #c4c4c4;
+  --dsw-static-neutral-bluish-400: var(--tbelt-text-secondary);
+  --dsw-static-neutral-bluish-500: #9a9a9a;
+  --dsw-static-neutral-bluish-600: var(--tbelt-text-muted);
+  --dsw-static-neutral-bluish-700: #5c5c5c;
+  --dsw-static-neutral-bluish-750: #333333;
+  --dsw-static-neutral-bluish-800: var(--tbelt-bg-active);
+  --dsw-static-neutral-bluish-850: var(--tbelt-bg-elevated);
+  --dsw-static-neutral-bluish-875: var(--tbelt-bg-raised);
+  --dsw-static-neutral-bluish-900: #161616;
+  --dsw-static-neutral-bluish-950: #131313;
+  --dsw-static-neutral-bluish-1000: #0b0b0b;
+
+  --dsw-alias-bg-base: var(--tbelt-bg-base);
+  /* Raised from the platform's 0.5 and 0.7: masks have no blur, so the flat
+     scrim carries all of the separation from the content behind it. */
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.6);
+  --dsw-alias-bg-mask-drop: rgba(39, 39, 48, 0.82);
+  --dsw-alias-border-l1: var(--tbelt-border-subtle);
+  --dsw-alias-border-l2: rgba(255, 255, 255, 0.08);
+  --dsw-alias-border-l3: rgba(255, 255, 255, 0.1);
+  --dsw-alias-border-l4: rgba(255, 255, 255, 0.14);
+  /* The single accent: emphasis, focus rings, switches, selected states. */
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--tbelt-accent-cyan);
+  --dsw-alias-brand-primary: var(--tbelt-accent-cyan);
+  /* Action blue with a white glyph: the composer's send circle. */
+  --dsw-alias-button-info-fill: var(--tbelt-accent-blue);
+  --dsw-alias-button-info-hover: var(--tbelt-accent-blue-hover);
+  /* A near-white fill with a near-black label. */
+  --dsw-alias-button-primary-fill: var(--tbelt-text-primary);
+  --dsw-alias-link: var(--tbelt-accent-cyan);
+  --dsw-alias-markdown-code-block-banner: var(--tbelt-code-banner);
+  --dsw-alias-markdown-code-block: var(--tbelt-code-bg);
+  --dsw-alias-state-business-primary: var(--tbelt-accent-cyan);
+  --dsw-alias-state-business-tertiary: var(--tbelt-accent-cyan-tint);
+  --dsw-alias-state-error-primary: var(--tbelt-accent-red);
+  --dsw-alias-state-error-secondary: var(--tbelt-accent-red);
+  --dsw-alias-state-success-primary: var(--tbelt-accent-green);
+  --dsw-specific-bubble: var(--tbelt-bg-bubble);
+  --dsw-specific-input-major: var(--tbelt-bg-composer);
+  --dsw-specific-sidebar-fill: var(--tbelt-bg-shell);
+  --dsw-specific-sidebar-nav-item-active: var(--tbelt-bg-active);
+}
+
+/* Settings cards show the surface they sit on and keep only their stroke. */
+body:not([data-ds-dark-theme]),
+body[data-ds-dark-theme] {
+  --dsw-alias-settings-card-fill: transparent;
+}
+
+/* macOS: the sidebar is a solid color instead of letting the wallpaper through,
+   so its text keeps the same contrast on every desktop. The New session button
+   takes the fills it has on the other platforms. */
+html[data-platform='darwin'] body,
+html[data-platform='darwin'] body[data-ds-dark-theme] {
+  --dsw-specific-sidebar-glass-collapsed-fill: transparent;
+  --dsw-specific-sidebar-glass-collapsed-hover: var(--dsw-alias-interactive-bg-hover);
+  --dsw-specific-sidebar-glass-fill: var(--dsw-alias-button-elevated-fill);
+  --dsw-specific-sidebar-glass-hover: var(--dsw-alias-button-floating-hover);
+  --dsw-specific-sidebar-tint: var(--dsw-specific-sidebar-fill);
+  --dsw-specific-sidebar-wash-bottom: transparent;
+  --dsw-specific-sidebar-wash-bottom-clear: transparent;
+  --dsw-specific-sidebar-wash-top: transparent;
+  --dsw-specific-sidebar-wash-top-clear: transparent;
+}

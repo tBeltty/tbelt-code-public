@@ -23,6 +23,8 @@ const SCROLLBAR_SHEET = fileURLToPath(new URL('scrollbar.css', STYLES)).replaceA
 const platformCss = read('design-platform.css')
 const scrollbarCss = read('scrollbar.css')
 
+/** Body attribute selecting the dark palette; ui-layout's ThemePresenter sets it. */
+const DARK_ATTRIBUTE = '[data-ds-dark-theme]'
 /** Alias tokens under test: the prefix the elevation pairs share. */
 const TOKEN_PREFIX = '--dsw-alias-scrollbar-'
 /** Prefix of the rebindable indirection scrollbar.css owns. */
@@ -84,24 +86,17 @@ function declaration(rules: CssRule[], property: string, selectorPart: string): 
 }
 
 /**
- * Scrollbar tokens defined by the light or dark palette block. The dark block
- * no longer carries a distinguishing selector (tBelt Code collapses light
- * and dark to the same `body` selector, relying on source order for the dark
- * declaration to win the cascade — see `design-platform.css`), so light vs.
- * dark is identified by declaration order instead: each token's first
- * definition in the file is its light value, any redefinition is dark.
- * @param dark - true to scan the dark (redefined) declarations, false for light (first).
+ * Scrollbar tokens defined by the rules whose selectors carry (or do not
+ * carry) the dark palette attribute.
+ * @param dark - true to scan the dark blocks, false to scan the light blocks.
  * @returns the scrollbar token names defined there.
  */
 function definedTokens(dark: boolean): Set<string> {
-  const seenOnce = new Set<string>()
   const names = new Set<string>()
   for (const rule of platformRules) {
+    if (rule.selectors.every(selector => selector.includes(DARK_ATTRIBUTE)) !== dark) continue
     for (const [property] of rule.declarations) {
-      if (!property.startsWith(TOKEN_PREFIX)) continue
-      const isRedefinition = seenOnce.has(property)
-      seenOnce.add(property)
-      if (isRedefinition === dark) names.add(property)
+      if (property.startsWith(TOKEN_PREFIX)) names.add(property)
     }
   }
   return names

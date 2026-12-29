@@ -26,8 +26,8 @@ afterEach(() => {
   for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsh-font-family-${kind}`)
 })
 
-const DARK_CANVAS = ':root{color-scheme:dark}body{background-color:#101010;--dsh-boot-bg:#101010}'
-const LIGHT_CANVAS = ':root{color-scheme:light}body{background-color:#fafafa;--dsh-boot-bg:#fafafa}'
+const DARK_CANVAS = ':root{color-scheme:dark}body{background-color:#070707;--dsh-boot-bg:#070707}'
+const LIGHT_CANVAS = ':root{color-scheme:light}body{background-color:#ffffff;--dsh-boot-bg:#ffffff}'
 
 function headText(preference: ThemePreference): string {
   const [head] = bootThemeInjections(preference)

@@ -1,0 +1,39 @@
+/* The right end of the frame's strip; matches the sidebar controls at its left end. */
+.button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .button:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* The sidebar's panel icon, mirrored: the divider moves to the right side. */
+.icon {
+  transform: scaleX(-1);
+}
+
+.button:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+/* Extends the click area of the 28px button to 32px without changing its layout. */
+.button::before {
+  position: absolute;
+  inset: -2px;
+  content: '';
+}

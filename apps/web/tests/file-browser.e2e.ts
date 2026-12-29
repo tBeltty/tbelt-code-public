@@ -490,7 +490,7 @@ it('moves a file between the docked column and a floating panel from the file me
   if (surface === null) throw new Error('surface is not rendered')
   await drag(page, column.locator('[data-dockkit-tab]', { hasText: 'Files' }), { x: surface.x - 240, y: surface.y + 120 })
   await expect.poll(() => float.count()).toBe(1)
-  await column.locator('[data-sidebar-right-toggle]').click()
+  await page.locator('[data-sidebar-right-toggle]').click()
   await expand.waitFor()
   const pageFloat = float.filter({ has: page.locator('[data-files-page]') })
   await pageFloat.getByRole('button', { name: 'src', exact: true }).click()

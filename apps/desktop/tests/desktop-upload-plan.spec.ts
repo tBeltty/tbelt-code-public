@@ -199,6 +199,24 @@ describe('desktop upload plan', () => {
     expect(plan.artifacts.every(artifact => !('cacheControl' in artifact))).toBe(true)
   })
 
+  it('keeps a macOS rehearsal upload inside its feed folder and away from the site download', async () => {
+    const paths = await fixture('mac-arm64', '1.2.3', 'production')
+    Object.assign(paths.environment, { DSH_DESKTOP_UPDATE_FEED: 'macos-test' })
+    await writeFile(join(paths.artifactsRoot, 'mac-arm64-release.json'), `${JSON.stringify({ schemaVersion: 1, target: 'mac-arm64',
+      version: '1.2.3', environment: 'production', publicUrl: `${PRODUCTION_ORIGIN}/tbelt-code/macos-test/feeds/mac-arm64/` })}\n`)
+    const plan = await createDesktopUploadPlan('mac-arm64', paths)
+    expect(plan.artifacts.map(artifact => artifact.key)).toEqual([
+      'tbelt-code/macos-test/bin/mac-arm64/tbelt-code-1.2.3-mac-arm64.dmg',
+      'tbelt-code/macos-test/bin/mac-arm64/tbelt-code-1.2.3-mac-arm64.zip',
+      'tbelt-code/macos-test/bin/mac-arm64/tbelt-code-1.2.3-mac-arm64.zip.blockmap',
+      'tbelt-code/macos-test/feeds/mac-arm64/nightly-mac.yml',
+      'tbelt-code/macos-test/feeds/mac-arm64/latest-mac.yml',
+    ])
+    await expect(createDesktopUploadPlan('mac-arm64', { ...paths, latest: true })).rejects.toThrow(/refuses the macos-test feed/u)
+    Object.assign(paths.environment, { DSH_DESKTOP_UPDATE_FEED: 'release' })
+    await expect(createDesktopUploadPlan('mac-arm64', paths)).rejects.toThrow(/completion record/u)
+  })
+
   it('validates macOS artifacts and puts channel metadata last', async () => {
     const paths = await fixture('mac-arm64')
     const plan = await createDesktopUploadPlan('mac-arm64', paths)

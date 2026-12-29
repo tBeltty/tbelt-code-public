@@ -89,6 +89,41 @@ describe('npm resolution benchmark', () => {
     })
   })
 
+  it('serves the version that an external package pins when a pnpm override replaced it', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-npm-registry-override-'))
+    roots.push(root)
+    writeJson(root, 'node_modules/.pnpm/external@2.0.0/node_modules/external/package.json', {
+      name: 'external',
+      version: '2.0.0',
+      dependencies: { exact: '0.8.2', major: '^7.6.5', satisfied: '^1.0.0' },
+    })
+    for (const [name, version] of Object.entries({ exact: '0.8.4', major: '8.8.1', satisfied: '1.2.0' })) {
+      writeJson(root, `node_modules/.pnpm/${name}@${version}/node_modules/${name}/package.json`, { name, version })
+    }
+    writeJson(root, 'apps/cli/package.json', {
+      name: '@deepseek-ai/dsh',
+      version: '0.1.0',
+      dependencies: { external: '^2.0.0' },
+    })
+
+    const index = buildRegistryIndex(root)
+
+    expect([...index.get('exact')?.keys() ?? []]).toEqual(['0.8.4', '0.8.2'])
+    expect([...index.get('major')?.keys() ?? []]).toEqual(['8.8.1', '7.6.5'])
+    expect([...index.get('satisfied')?.keys() ?? []]).toEqual(['1.2.0'])
+    const { packageLock } = await resolveNpmPackageLock(index, { '@deepseek-ai/dsh': '0.1.0' }, 30_000)
+    expect(packageLock.packages['node_modules/exact']?.version).toBe('0.8.2')
+  })
+
+  it('leaves an unsatisfied range of a workspace package unserved', () => {
+    const root = mkdtempSync(join(tmpdir(), 'dsh-npm-registry-workspace-'))
+    roots.push(root)
+    writeJson(root, 'node_modules/.pnpm/external@2.0.0/node_modules/external/package.json', { name: 'external', version: '2.0.0' })
+    writeJson(root, 'apps/cli/package.json', { name: '@deepseek-ai/dsh', version: '0.1.0', dependencies: { external: '^1.0.0' } })
+
+    expect([...buildRegistryIndex(root).get('external')?.keys() ?? []]).toEqual(['2.0.0'])
+  })
+
   it('runs npm against the local registry without requesting an archive', async () => {
     const index: RegistryIndex = new Map([[
       '@deepseek-ai/dsh',

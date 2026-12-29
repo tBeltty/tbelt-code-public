@@ -20,7 +20,7 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
   const overlay = join(root, 'upload.yml')
   await writeFile(overlay, JSON.stringify([
     { id: 'llm-deepseek', config: { baseURL: mockDeepSeekDomain(server.baseURL), apiKeyEnv: key } },
-    { id: 'session-log-deepseek', config: { enabled: true } },
+    { id: 'session-log-deepseek', config: { upload: true } },
     { id: 'agent-default-model', config: { provider: 'deepseek-official', model: 'deepseek-v4-flash' } },
   ]))
   const scaffold = await launchWebScaffold({ deepSeekMissingCredential: true, extraOverlayPath: overlay })
@@ -45,8 +45,8 @@ it.skipIf(webSnapshotMode() === 'record')('persists the upload switch and omits 
     await toggle.click()
     await expect.poll(() => toggle.getAttribute('aria-checked')).toBe(String(enabled))
     await expect.poll(async () => {
-      const patches = parseEntryYaml(await readFile(join(scaffold.harnessHome, 'profiles/scaffold/cordis.patch.yml'), 'utf8')) as { id: string; config?: { enabled?: boolean } }[]
-      return patches.find(patch => patch.id === 'session-log-deepseek')?.config?.enabled ?? true
+      const patches = parseEntryYaml(await readFile(join(scaffold.harnessHome, 'profiles/scaffold/cordis.patch.yml'), 'utf8')) as { id: string; config?: { upload?: boolean } }[]
+      return patches.find(patch => patch.id === 'session-log-deepseek')?.config?.upload ?? true
     }).toBe(enabled)
     await page.keyboard.press('Escape')
   }

@@ -110,8 +110,9 @@ async function sidebarSnapshot(page: Page) {
       mode: panel.getAttribute('data-sidebar-right-panel'),
       panelContentWidth: expanded ? Math.round(Number.parseFloat(style.width)) : 0,
       panelOuterWidth: expanded ? Math.round(rect.width) : 0,
-      coversViewport: expanded && rect.x === -1 && rect.y === 0
-        && Math.round(rect.width) === window.innerWidth + 1 && Math.round(rect.height) === window.innerHeight,
+      // Fullscreen covers the conversation's box: below the 44px strip, 9px clear of the right and bottom edges.
+      coversConversation: expanded && rect.y === 44 && rect.right === window.innerWidth - 9
+        && rect.bottom === window.innerHeight - 9 && rect.x < window.innerWidth / 2,
       resizeHandleWidth: handle === null ? 0 : Math.round(handle.getBoundingClientRect().width),
       expandedDirectories: [...panel.querySelectorAll('[data-files-entry="directory"] button[aria-expanded="true"]')]
         .map(button => button.textContent?.trim()),
@@ -185,7 +186,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
 
     const blankViewport = page.viewportSize()!
     try {
-      await blankColumn.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await blankColumn.locator('[data-dockkit-pane]').first().waitFor({ state: 'hidden' })
       await page.setViewportSize({ width: 767, height: blankViewport.height })
       await expect.poll(() => columns(page)).toEqual([0, 767, 0])
@@ -205,7 +206,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
       await treeToggle.click()
       await expect.poll(() => treeToggle.getAttribute('aria-expanded')).toBe('false')
       await blankColumn.getByText('Workspace preview is available.', { exact: true }).waitFor()
-      await blankColumn.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await blankColumn.locator('[data-dockkit-pane]').first().waitFor({ state: 'hidden' })
     } finally {
       await page.setViewportSize(blankViewport)
@@ -311,6 +312,8 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     const panel = column.locator('[data-sidebar-right-panel]')
     const panes = column.locator('[data-dockkit-pane]')
     const normalWidth = Math.round(viewport.width * 0.45)
+    // The panel's box leaves 9px of its column free at the window's right edge.
+    const normalPanel = normalWidth - 9
     const normalColumns = [280, viewport.width - 280 - normalWidth, normalWidth]
     const checkpoints: string[] = ['# Recorded-session Sidebar states']
     const checkpoint = async (label: string): Promise<void> => {
@@ -330,7 +333,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
         .toBe('none')
     }
     const close = async (): Promise<void> => {
-      await column.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(() => column.locator('[data-sidebar-right-open]').count()).toBe(0)
       // Closing publishes state before the frame's grid transition finishes.
       await appFrame(page).evaluate(async (frame) => {
@@ -345,7 +348,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await column.locator('[data-sidebar-right-guide-entry="files"]').click()
     // Pane borders stay inside the grid width; the shared panel owns no border.
     await expect.poll(() => sidebarSnapshot(page), { timeout: 5_000 })
-      .toMatchObject({ mode: 'push', panelContentWidth: normalWidth, panelOuterWidth: normalWidth, resizeHandleWidth: 8 })
+      .toMatchObject({ mode: 'push', panelContentWidth: normalPanel, panelOuterWidth: normalPanel, resizeHandleWidth: 8 })
     await expect.poll(async () => ({
       filesVisible: await column.locator('[data-files-state="tree"]').isVisible(),
       errors: tripwire.pageErrors,
@@ -363,9 +366,9 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     await checkpoint('A normal: two panes')
 
     await column.locator('[data-sidebar-right-mode="fullscreen"]').click()
-    await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport))
+    await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
     expect(await columns(page)).toEqual(normalColumns)
-    expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversViewport: true })
+    expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversConversation: true })
     expect(await paneSnapshot(page)).toEqual(retainedA)
     await checkpoint('A manual fullscreen: underlying columns retained')
 
@@ -398,11 +401,11 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
     expect(await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
     expect(await paneSnapshot(page)).toEqual(retainedA)
     await open()
-    await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport))
+    await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
     expect(await paneSnapshot(page)).toEqual(retainedA)
     await checkpoint('A restored: manual fullscreen, tabs, and panes')
     await column.locator('[data-sidebar-right-mode="push"]').click()
-    await expect.poll(async () => (await sidebarSnapshot(page)).panelContentWidth, { timeout: 5_000 }).toBe(normalWidth)
+    await expect.poll(async () => (await sidebarSnapshot(page)).panelContentWidth, { timeout: 5_000 }).toBe(normalPanel)
 
     await select(seeded, 'DONE')
     await expect.poll(() => detailsTrack(page)).toBe(0)
@@ -439,7 +442,7 @@ describe.skipIf(MODE === 'record')('web e2e: details panel follows the current S
       await page.setViewportSize({ width: 767, height: viewport.height })
       await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox({ width: 767, height: viewport.height }))
       await expect.poll(() => columns(page)).toEqual([0, 767, 0])
-      expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversViewport: true })
+      expect(await sidebarSnapshot(page)).toMatchObject({ mode: 'fullscreen', resizeHandleWidth: 0, coversConversation: true })
       await checkpoint('A automatic fullscreen at 767px')
       await column.locator('[data-sidebar-right-mode="push"]').click()
       await expect.poll(() => column.locator('[data-sidebar-right-open]').count()).toBe(0)

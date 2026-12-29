@@ -1,5 +1,6 @@
-- button "New session"
 - button "Collapse sidebar"
+- button "Search sessions"
+- button "Open right sidebar"
 - button "New session": New Session
 - navigation "Global panels":
   - button "Plugins"
@@ -7,16 +8,13 @@
   - button "Unpin Automation tasks from sidebar"
   - button "More"
 - text: Workspaces
-- button "Search sessions"
-- textbox "Search session names"
 - button "View options"
 - button "Add workspace"
 - tree "Sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New Session" [selected]
 - button "Account menu": More
-- banner:
-  - button "Open right sidebar"
+- banner
 - text: Welcome to tBelt Code Preview
 - button "Choose workspace": workspace
 - button "Standard mode"

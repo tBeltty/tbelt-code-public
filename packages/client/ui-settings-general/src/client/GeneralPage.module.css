@@ -1,0 +1,43 @@
+/* Short General pages: larger titles, and cards made of rows picked one by one. Imported after GeneralSection.module.css;
+   a rule here that repeats one of its properties replaces that value. */
+
+.section {
+  gap: 24px;
+  padding: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+}
+
+.groupTitle {
+  font-size: 15px;
+}
+
+.card {
+  padding: 0 14px;
+  border-radius: var(--dsw-radius-lg);
+}
+
+.hiddenTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A page renders each row through its own outlet, so a row is followed by outlets instead of by sibling rows. */
+/* css-selector-gate: Only later outlets of this card determine the final row; a row that renders nothing keeps an empty wrapper. */
+.card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot]:has(~ [data-slot] > [data-slot-item] > *) > [data-slot-item] > :last-child {
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+/* A card whose rows all render nothing leaves with its title; late rows bring it back. */
+.group:has(.card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot]):not(:has(.card > [data-slot='settings.general.group'] > [data-slot-item] > :not([data-slot]))):not(:has(.card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot] > [data-slot-error])):not(:has(.card > [data-slot='settings.general.group'] > [data-slot-item] > [data-slot] > [data-slot-item] > *)) {
+  display: none;
+}

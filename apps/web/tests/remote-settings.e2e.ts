@@ -57,7 +57,7 @@ describe.skipIf(MODE === 'record')('web e2e: trusted remote host preferences', (
     await expect.poll(() => readFile(settingsPath, 'utf8'), { timeout: 10_000 }).toContain('minimax-cn: {}')
 
     // The app starts dark, so the stored choice is the one that differs from it.
-    await dialog.getByRole('button', { name: 'General', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Appearance', exact: true }).click()
     await expect.poll(() => theme(page)).toBe('')
     await dialog.getByRole('button', { name: 'Light', exact: true }).click()
     await expect.poll(() => theme(page)).toBeNull()

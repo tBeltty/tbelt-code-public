@@ -8,9 +8,9 @@
 
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 500;
-  line-height: 24px;
+  line-height: 30px;
 }
 
 .intro {
@@ -332,8 +332,8 @@
   content: attr(data-tip);
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  /* The buttons end the card, so a label centered on one would make a narrow page scroll sideways. */
+  right: 0;
   padding: 3px 8px;
   border-radius: var(--dsw-radius-sm);
   background: var(--dsw-alias-label-primary);

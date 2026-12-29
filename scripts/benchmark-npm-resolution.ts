@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { parseArgs } from 'node:util'
+import { maxSatisfying, minVersion, validRange } from 'semver'
 
 const TARGET_PACKAGE = '@deepseek-ai/dsh'
 const DEFAULT_TIMEOUT_MS = 300_000
@@ -211,6 +212,26 @@ function addManifest(index: Map<string, Map<string, RegistryVersion>>, manifest:
 }
 
 /**
+ * Add the versions that external packages declare and a pnpm override replaced in the installed tree.
+ *
+ * npm does not read the workspace's `overrides`, so it requests the declared range from the registry. Each added
+ * version repeats the installed version's metadata. An unsatisfied range in a workspace manifest stays an error.
+ */
+function addOverriddenVersions(index: Map<string, Map<string, RegistryVersion>>, workspace: ReadonlySet<string>): void {
+  const external = [...index].flatMap(([name, versions]) => workspace.has(name) ? [] : [...versions.values()])
+  for (const manifest of external) {
+    for (const [name, range] of Object.entries({ ...manifest.optionalDependencies, ...manifest.dependencies })) {
+      const versions = index.get(name)
+      if (versions === undefined || workspace.has(name) || validRange(range) === null) continue
+      if (maxSatisfying([...versions.keys()], range) !== null) continue
+      const declared = minVersion(range)
+      const installed = versions.get(latestVersion(versions))
+      if (declared !== null && installed !== undefined) addManifest(index, { ...installed, version: declared.version })
+    }
+  }
+}
+
+/**
  * Build registry metadata from installed external packages and workspace manifests.
  * @param root - Repository root containing the pnpm virtual store.
  * @param ref - Optional Git ref used instead of working-tree workspace manifests.
@@ -236,6 +257,7 @@ export function buildRegistryIndex(root: string, ref?: string): RegistryIndex {
     const copied = copyPublishedManifest(manifest, workspaceVersions)
     if (copied !== undefined) addManifest(index, copied)
   }
+  addOverriddenVersions(index, new Set(workspaceVersions.keys()))
   return index
 }
 

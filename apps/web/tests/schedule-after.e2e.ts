@@ -39,6 +39,7 @@ import {
   REPO_ROOT,
   connectFreshWorkspace,
   conversationContextKey,
+  revealNavigationDrawer,
   saveFailureShot,
 } from './support.ts'
 
@@ -925,6 +926,7 @@ describe.skipIf(MODE === 'record')('web e2e: active Schedule catalog', () => {
   it('keeps a wide schedule catalog below its header trigger in a narrow viewport', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-schedule-catalog-anchor'))
     try {
+      await revealNavigationDrawer(page)
       await page.getByRole('button', { name: 'Automation tasks', exact: true }).click()
       const manager = page.getByTestId('task-manager-page')
       await manager.getByRole('button', { name: 'Check exact cadence', exact: true }).click()

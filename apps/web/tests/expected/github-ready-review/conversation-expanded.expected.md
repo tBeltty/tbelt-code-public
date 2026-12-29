@@ -13,7 +13,6 @@
   - text: Standard mode
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -35,7 +34,7 @@
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Read Only"': Read Only
 - button "Select model, current github-webhook-review-test/reply": github-webhook-review-test/reply
+- 'button "Access mode, current: Read Only"': Read Only
 - button "Send message" [disabled]
 - button "1 turns 1 steps"

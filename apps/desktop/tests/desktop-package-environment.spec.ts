@@ -198,6 +198,35 @@ describe('Desktop local packaging configuration', () => {
       }).toThrow(/APPLE_KEYCHAIN/u)
     })
   })
+
+  it('validates a locally signed macOS release without Apple credentials and requires its designated requirement', async () => {
+    await withDirectory(async (directory) => {
+      const certificate = join(directory, 'signing.p12')
+      const requirement = join(directory, 'requirement.txt')
+      await writeFile(certificate, 'p12 fixture')
+      const environment = { ...RELEASE, DSH_DESKTOP_MACOS_SIGNING: 'local', DSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE: requirement,
+        CSC_LINK: certificate, CSC_KEY_PASSWORD: 'fixture' }
+      expect(() => { validateDesktopPackageEnvironment(environment, MACOS) }).toThrow(/cannot read the designated requirement file/u)
+      await writeFile(requirement, `# Local signing\nidentifier "com.example.desktop" and certificate leaf = H"${'a'.repeat(40)}"\n`)
+      expect(() => { validateDesktopPackageEnvironment(environment, MACOS) }).not.toThrow()
+      expect(() => { validateDesktopPackageEnvironment({ ...environment, CSC_KEY_PASSWORD: undefined }, MACOS) })
+        .toThrow(/CSC_KEY_PASSWORD/u)
+      expect(() => { validateDesktopPackageEnvironment({ ...environment, CSC_LINK: directory }, MACOS) }).toThrow(/CSC_LINK/u)
+      expect(() => { validateDesktopPackageEnvironment({ ...environment, DSH_DESKTOP_MACOS_SIGNING: 'adhoc' }, MACOS) }).toThrow(/"developer-id" or "local"/u)
+    })
+  })
+
+  it('reads local signing and the update feed only from the macOS file', async () => {
+    await withDirectory(async (directory) => {
+      await writeFile(join(directory, '.env.macos'), 'DSH_DESKTOP_MACOS_SIGNING=local\nDSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE=requirement.txt\n')
+      const environment = loadDesktopPackageEnvironment('darwin', { DSH_DESKTOP_UPDATE_FEED: 'macos-test', DSH_DESKTOP_MACOS_SIGNING: 'developer-id' }, directory)
+      expect(environment.DSH_DESKTOP_MACOS_SIGNING).toBe('local')
+      expect(environment.DSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE).toBe(join(directory, 'requirement.txt'))
+      expect(environment.DSH_DESKTOP_UPDATE_FEED).toBeUndefined()
+      await writeFile(join(directory, '.env.macos'), 'DSH_DESKTOP_UPDATE_FEED=macos-test\n')
+      expect(loadDesktopPackageEnvironment('darwin', {}, directory).DSH_DESKTOP_UPDATE_FEED).toBe('macos-test')
+    })
+  })
 })
 
 it('owns macOS tuning in the local file and validates it before signing credentials', async () => {

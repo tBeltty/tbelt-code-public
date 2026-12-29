@@ -16,9 +16,9 @@
   "columnTransition": "all",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
-  "coversViewport": false,
+  "panelContentWidth": 747,
+  "panelOuterWidth": 747,
+  "coversConversation": false,
   "resizeHandleWidth": 8,
   "expandedDirectories": [],
   "panes": [
@@ -64,9 +64,9 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 1681,
-  "panelOuterWidth": 1681,
-  "coversViewport": true,
+  "panelContentWidth": 1388,
+  "panelOuterWidth": 1388,
+  "coversConversation": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -114,7 +114,7 @@
   "mode": "fullscreen",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
-  "coversViewport": false,
+  "coversConversation": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -162,7 +162,7 @@
   "mode": "push",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
-  "coversViewport": false,
+  "coversConversation": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [
     "workspace"
@@ -197,9 +197,9 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 1681,
-  "panelOuterWidth": 1681,
-  "coversViewport": true,
+  "panelContentWidth": 1388,
+  "panelOuterWidth": 1388,
+  "coversConversation": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -245,9 +245,9 @@
   "columnTransition": "all",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
-  "coversViewport": false,
+  "panelContentWidth": 747,
+  "panelOuterWidth": 747,
+  "coversConversation": false,
   "resizeHandleWidth": 8,
   "expandedDirectories": [
     "workspace"
@@ -282,9 +282,9 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "push",
-  "panelContentWidth": 756,
-  "panelOuterWidth": 756,
-  "coversViewport": false,
+  "panelContentWidth": 747,
+  "panelOuterWidth": 747,
+  "coversConversation": false,
   "resizeHandleWidth": 8,
   "expandedDirectories": [],
   "panes": [
@@ -332,7 +332,7 @@
   "mode": "push",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
-  "coversViewport": false,
+  "coversConversation": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -380,7 +380,7 @@
   "mode": "push",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
-  "coversViewport": false,
+  "coversConversation": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -426,9 +426,9 @@
   "columnTransition": "none",
   "expanded": true,
   "mode": "fullscreen",
-  "panelContentWidth": 768,
-  "panelOuterWidth": 768,
-  "coversViewport": true,
+  "panelContentWidth": 749,
+  "panelOuterWidth": 749,
+  "coversConversation": true,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [
@@ -476,7 +476,7 @@
   "mode": "push",
   "panelContentWidth": 0,
   "panelOuterWidth": 0,
-  "coversViewport": false,
+  "coversConversation": false,
   "resizeHandleWidth": 0,
   "expandedDirectories": [],
   "panes": [

@@ -64,7 +64,7 @@ async function harness(
   await ctx.plugin(SessionStore)
   await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
-  const upload = ctx.plugin(SessionLogDeepSeek, { enabled: true })
+  const upload = ctx.plugin(SessionLogDeepSeek, { upload: true })
   await upload
   const options = seed === undefined
     ? undefined
@@ -307,7 +307,7 @@ describe('incremental DeepSeek session-log upload', () => {
     await ctx.plugin(SessionStore)
     await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
-    await ctx.plugin(SessionLogDeepSeek, { enabled: false })
+    await ctx.plugin(SessionLogDeepSeek, { upload: false })
     const session = await createLiveSession(ctx, { id: brandString<SessionId>('explicit-off') })
     session.append('turn/start', { turn: 1 })
 
@@ -674,7 +674,7 @@ describe('incremental DeepSeek session-log upload', () => {
     expect((await prepare()).fields).not.toHaveProperty('dsh_session_log')
     await disposeUpload()
     expect(ctx.get('sessionLogDeepSeek')).toBeUndefined()
-    await ctx.plugin(SessionLogDeepSeek, { enabled: true })
+    await ctx.plugin(SessionLogDeepSeek, { upload: true })
     await consumer
     expect((await prepare()).fields).not.toHaveProperty('dsh_session_log')
     await consumer.dispose()
@@ -898,7 +898,7 @@ describe('byte-bounded DeepSeek session-log upload', () => {
 
   /** Mount the contribution with one byte limit around `run`. */
   async function withMaxBytes<T>(ctx: Context, maxBytes: number, run: () => Promise<T>): Promise<T> {
-    const upload = ctx.plugin(SessionLogDeepSeek, { enabled: true, maxBytes })
+    const upload = ctx.plugin(SessionLogDeepSeek, { upload: true, maxBytes })
     await upload
     try {
       return await run()

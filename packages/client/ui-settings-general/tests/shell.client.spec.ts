@@ -7,8 +7,10 @@
  */
 import { describe, expect, onTestFinished, vi } from 'vitest'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createClientTest, type TestClient, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
 import { inject } from '../src/client/index.ts'
+import { ShortcutRegistry } from '../../shortcuts/src/client/registry.ts'
 import type { SettingsRootInjected } from '../src/client/shell-contract.ts'
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
 import type { createSettingsShellStore } from '../src/client/shell-store.ts'
@@ -123,6 +125,39 @@ describe('ui-settings-general shell', () => {
     await vi.waitFor(() => { expect(c.connection.state.getSnapshot()).toBe('connected') })
   })
 
+  it('projects every General row the product registers and follows additions, removals and the locale', async ({ mock, start }) => {
+    // Choosing a language also saves it.
+    mock.remote.settings.mutate.mockRejectedValue(new Error('offline'))
+    const c = await start()
+    const { items } = injectedOf(c).hooks
+    const ledger = items.getSnapshot()
+    expect(Object.fromEntries([...ledger].map(([id, group]) => [id, group.items?.map(item => item.id)]))).toEqual({
+      general: ['language', 'appearance', 'font-size'],
+      display: ['permission', 'transcript-view', 'developer-tools', 'performance-usage'],
+      interaction: ['composer-enter', 'link-opening', 'shortcuts'],
+      notifications: [], data: [], updates: ['current-version'],
+    })
+    expect(items.getSnapshot()).toBe(ledger)
+    const listener = vi.fn()
+    const off = items.subscribe(listener)
+    const dispose = c.ctx.slots.register({
+      name: 'settings.general.group.data.item', id: 'z', label: 'Z',
+    } as never, () => null)
+    c.ctx.slots.register({ name: 'settings.general.group', id: 'custom', label: 'Custom' } as never, () => null)
+    c.ctx.slots.register({ name: 'settings.general.group', id: 'bare' } as never, () => null)
+    await Promise.resolve()
+    expect(listener).toHaveBeenCalled()
+    expect(items.getSnapshot().get('data')?.items).toEqual([{ id: 'z', label: 'Z' }])
+    expect(items.getSnapshot().get('custom')).toEqual({ label: 'Custom', items: undefined })
+    expect(items.getSnapshot().get('bare')?.label).toBe('bare')
+    dispose()
+    expect(items.getSnapshot().get('data')?.items).toEqual([])
+    c.ctx.locale.setLocale('es')
+    expect(items.getSnapshot().get('data')?.label).toBe('Gestión de datos')
+    expect(injectedOf(c).optionText('settings.locale', 'language.title')).toBe('Idioma')
+    off()
+  })
+
   it('projects onboarding entries into stable coordinator order', async ({ start }) => {
     const c = await start()
     const { onboardingSteps } = injectedOf(c).hooks
@@ -163,6 +198,24 @@ describe('ui-settings-general shell', () => {
     expect(shell.getSnapshot()).toEqual({ open: false, activeId: undefined })
     c.ctx.get('settingsNavigation')!.openSection('models')
     expect(shell.getSnapshot()).toEqual({ open: true, activeId: 'models' })
+  })
+
+  it('opens from the application menu over the sidebar drawer and stays closed behind another modal', async ({ start }) => {
+    const c = await start()
+    const register = vi.spyOn(c.ctx.shortcuts, 'register')
+    onTestFinished(() => { register.mockRestore() })
+    await c.reload(SIDEBAR)
+    await c.flush()
+    const id = 'settings.open' as ShortcutCommandId
+    const command = register.mock.calls.find(([entry]) => entry.id === id)?.[0]
+    if (command === undefined) throw new Error('settings shortcut was not registered')
+    const registry = new ShortcutRegistry('desktop', 'macos')
+    registry.register(command)
+    const shell = (c.ctx.slots.entries('sidebar.settings')[0]!.store as ReturnType<typeof createSettingsShellStore>).create().store
+    registry.invoke(id, { region: 'page', target: null, modal: 'other' })
+    expect(shell.getSnapshot().open).toBe(false)
+    registry.invoke(id, { region: 'page', target: null, modal: 'sidebar' })
+    expect(shell.getSnapshot().open).toBe(true)
   })
 
   it('withdraws settings navigation with the shell and provides it again after the declarer reloads', async ({ start }) => {

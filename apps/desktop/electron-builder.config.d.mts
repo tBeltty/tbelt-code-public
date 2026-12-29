@@ -30,6 +30,12 @@ export interface DesktopElectronBuilderConfig {
     readonly signIgnore: readonly string[]
   }
   readonly dmg: {
+    readonly title: string
+    readonly background: string
+    readonly icon: string
+    readonly iconSize: number
+    readonly iconTextSize: number
+    readonly contents: readonly { readonly x: number; readonly y: number; readonly type: string; readonly name?: string; readonly path?: string }[]
     readonly format: 'ULMO'
     readonly sign: boolean
     readonly writeUpdateInfo: boolean

@@ -18,7 +18,7 @@ import {
 } from './scaffold.ts'
 import {
   EN_BROWSER_LOCALE, connectFreshWorkspace, experimentalBundleDescription, newEnglishPage, openSettings,
-  PLUGIN_TOGGLE_SETTLE_MS, saveFailureShot,
+  PLUGIN_TOGGLE_SETTLE_MS, revealNavigationDrawer, saveFailureShot,
 } from './support.ts'
 
 const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
@@ -76,6 +76,7 @@ describe('web e2e: plugin manager', () => {
     const source = language === 'en' ? 'Español' : /^(?:Automatic|English)$/
     const target = language === 'en' ? 'English' : 'Español'
     if (await page.getByRole('dialog', { name: settings }).count() === 0) {
+      await revealNavigationDrawer(page)
       await page.getByRole('button', { name: settings, exact: true }).click()
     }
     await page.getByRole('dialog', { name: settings }).getByRole('button', { name: source }).click()
@@ -89,6 +90,7 @@ describe('web e2e: plugin manager', () => {
   /** Select the sidebar's Plugins entry and wait for the management page in the main column. */
   async function openPluginsPanel() {
     await closeSettings()
+    await revealNavigationDrawer(page)
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
     const panel = page.locator('[data-plugin-panel]')
     await panel.waitFor({ timeout: 10_000 })
@@ -182,7 +184,7 @@ describe('web e2e: plugin manager', () => {
         if (width < 768) {
           await probe.getByRole('button', { name: 'Back to plugins', exact: true }).waitFor({ state: 'visible' })
         }
-        for (const [id, name] of [['subagent', 'Subagent'], ['web-search', 'Web search'], ['agent-loop', 'Agent loop'], ['shell', 'Shell']] as const) {
+        for (const [id, name] of [['subagent', 'Subagent'], ['agent-loop', 'Agent loop'], ['shell', 'Shell']] as const) {
           const back = probe.getByRole('button', { name: 'Back to plugins', exact: true })
           if (await back.isVisible()) await back.click()
           await probe.getByRole('navigation', { name: 'Plugin navigation' }).getByRole('button', { name, exact: true }).click()
@@ -274,6 +276,7 @@ describe('web e2e: plugin manager', () => {
         try {
           const probe = await context.newPage()
           await probe.goto(versionScaffold.authenticatedUrl, { waitUntil: 'load' })
+          await revealNavigationDrawer(probe)
           await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
           const panel = probe.locator('[data-plugin-panel]')
           await panel.locator(`[data-plugin-package="${fixture.name}"]`).getByRole('button').first().click()
@@ -357,6 +360,7 @@ describe('web e2e: plugin manager', () => {
         try {
           const probe = await context.newPage()
           await probe.goto(spacingScaffold.authenticatedUrl, { waitUntil: 'load' })
+          await revealNavigationDrawer(probe)
           await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
           const panel = probe.locator('[data-plugin-panel]')
           await panel.locator(`[data-plugin-package="${fixture.name}"]`).getByRole('button').first().click()
@@ -441,6 +445,7 @@ describe('web e2e: plugin manager', () => {
         const probe = await context.newPage()
         const consoleWatch = watchConsole(probe)
         await probe.goto(landingScaffold.authenticatedUrl, { waitUntil: 'load' })
+        await revealNavigationDrawer(probe)
         await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
         const panel = probe.locator('[data-plugin-panel]')
         const title = panel.getByRole('heading', { name: 'Manage and configure your plugins', exact: true })
@@ -463,12 +468,12 @@ describe('web e2e: plugin manager', () => {
         expect(dividers.horizontal).toBe(dividers.vertical)
         const facts: string[] = []
         for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {
-          await openSettings(probe)
+          await openSettings(probe, 'Appearance')
           const settings = probe.getByRole('dialog', { name: 'Settings', exact: true })
-          await settings.getByRole('button', { name: 'General', exact: true }).click()
           await settings.getByRole('button', { name: label, exact: true }).click()
           await probe.keyboard.press('Escape')
           await settings.waitFor({ state: 'hidden' })
+          await revealNavigationDrawer(probe)
           await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
           await expect.poll(() => artwork.getAttribute('data-color-scheme')).toBe(theme)
           const image = await artwork.evaluate(element => getComputedStyle(element).backgroundImage)
@@ -523,6 +528,8 @@ describe('web e2e: plugin manager', () => {
         try {
           const spanish = await spanishContext.newPage()
           await spanish.goto(landingScaffold.authenticatedUrl, { waitUntil: 'load' })
+          await spanish.locator('[data-shell-leading] [data-sidebar-opener]').click()
+          await spanish.locator('[data-sidebar-collapsed], [data-animating]').waitFor({ state: 'detached' })
           await spanish.getByRole('button', { name: 'Plugins', exact: true }).click()
           const spanishTitle = spanish.getByRole('heading', { name: 'Gestione y configure sus complementos', exact: true })
           await spanishTitle.waitFor()
@@ -583,6 +590,7 @@ describe('web e2e: plugin manager', () => {
           const probe = await context.newPage()
           const consoleWatch = watchConsole(probe)
           await probe.goto(headerScaffold.authenticatedUrl, { waitUntil: 'load' })
+          await revealNavigationDrawer(probe)
           await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
           const panel = probe.locator('[data-plugin-panel]')
           const header = panel.locator('[data-plugin-bar] > header')
@@ -807,6 +815,7 @@ describe('web e2e: plugin manager', () => {
         const consoleWatch = watchConsole(probe)
         await probe.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
         await probe.waitForSelector('[class*="frame"]', { timeout: 30_000 })
+        await revealNavigationDrawer(probe)
         await probe.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
         await expect.poll(() => spy.mock.calls.length, { timeout: 10_000 }).toBeGreaterThan(0)
         const panel = probe.locator('[data-plugin-panel]')
@@ -1290,6 +1299,7 @@ describe('web e2e: plugin manager', () => {
       const probe = await newEnglishPage(browser)
       try {
         await probe.goto(timeline.authenticatedUrl)
+        await revealNavigationDrawer(probe)
         await probe.getByRole('button', { name: 'Plugins', exact: true }).click()
         const panel = probe.locator('[data-plugin-panel]')
         await panel.locator('[data-mine-group="experimental"] button[aria-expanded]').click()
@@ -1491,9 +1501,8 @@ describe('web e2e: plugin manager', () => {
     // The off-state thumb must stay light so an operable toggle cannot read as
     // disabled, whose only other difference is reduced opacity.
     for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {
-      await openSettings(page)
+      await openSettings(page, 'Appearance')
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-      await settings.getByRole('button', { name: 'General', exact: true }).click()
       await settings.getByRole('button', { name: label, exact: true }).click()
       await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(theme === 'dark')
       const panel = await openPluginsPanel()
@@ -1518,9 +1527,8 @@ describe('web e2e: plugin manager', () => {
       })
     }
     // Leave the shared page in the default theme for the tests after this one.
-    await openSettings(page)
+    await openSettings(page, 'Appearance')
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-    await settings.getByRole('button', { name: 'General', exact: true }).click()
     await settings.getByRole('button', { name: 'Dark', exact: true }).click()
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
     await closeSettings()
@@ -1578,9 +1586,9 @@ describe('web e2e: plugin manager', () => {
     const panel = await openPluginsPanel()
     const expand = panel.locator('[data-mine-group="experimental"] button[aria-expanded]')
     await expand.click()
-    await panel.getByRole('button', { name: 'DSH badge skill', exact: true }).click()
+    await panel.getByRole('button', { name: 'tBelt Code badge skill', exact: true }).click()
     const detail = panel.locator('[data-plugin-detail]')
-    const preview = detail.locator('[data-plugin-preview]').getByRole('img', { name: 'DSH badge skill feature preview', exact: true })
+    const preview = detail.locator('[data-plugin-preview]').getByRole('img', { name: 'tBelt Code badge skill feature preview', exact: true })
     await preview.waitFor()
     await preview.evaluate(async (image: HTMLImageElement) => { await image.decode() })
     expect(await preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640)

@@ -10,6 +10,7 @@ import {
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ConversationContentProps } from '../contract/slots.ts'
 import css from './HeroShell.module.css'
+import home from './HomeGreeting.module.css'
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
 type HeroTranslate = ConversationContentProps['t']
@@ -98,6 +99,8 @@ export interface HeroShellProps {
  * @returns the centered hero element tree.
  */
 export function HeroShell({ t, renderSlot, onOpenWorkspace, headline, standalone = false, children }: HeroShellProps) {
+  // An embedded occurrence shares its panel with other content, so its mark keeps the title's size.
+  const markSize = standalone ? 140 : 34
   let title: ReactNode
   if (headline !== undefined) {
     title = <span>{headline}</span>
@@ -106,14 +109,14 @@ export function HeroShell({ t, renderSlot, onOpenWorkspace, headline, standalone
     title = standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
   }
   return (
-    <div className={css.root}>
+    <div className={clsx(css.root, home.greeting)}>
       <div className={css.stack}>
-        <div className={clsx(css.headline, onOpenWorkspace !== undefined && css.headlineRaised)}>
-          {/* figma 34:10412: mark 34×34 leading the headline, gap 10. The
+        <div className={clsx(css.headline, home.headline, onOpenWorkspace !== undefined && css.headlineRaised)}>
+          {/* The mark stands above the headline (HomeComposer.module.css). The
               hitbox stays as the hover-sway trigger (pure CSS, HeroShell.module.css). */}
           <span className={css.fishHitbox}>
-            {renderSlot('conversation.hero.brand.mark', { size: 34 }, {
-              fallback: <FishLogo size={34} className={css.fish} />,
+            {renderSlot('conversation.hero.brand.mark', { size: markSize }, {
+              fallback: <FishLogo size={markSize} className={clsx(css.fish, standalone && home.mark)} />,
             })}
           </span>
           <span className={css.titleGroup}>
@@ -123,7 +126,7 @@ export function HeroShell({ t, renderSlot, onOpenWorkspace, headline, standalone
         <div className={css.body}>
           {/* The composer remains mounted outside this component. */}
           {onOpenWorkspace !== undefined && (
-            <div className={css.openFolder}>
+            <div className={clsx(css.openFolder, home.openFolder)}>
               <Button variant="primary" icon={<IconFolderOpenRegular size={16} />} onClick={onOpenWorkspace}>
                 {t('hero.openFolder')}
               </Button>

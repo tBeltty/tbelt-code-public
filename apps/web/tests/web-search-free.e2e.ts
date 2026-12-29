@@ -77,19 +77,25 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: free web search', () =
 
   it('stores the free choice from the first option and keeps the stored key', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-free-search-settings'))
+    // The Plugins page keeps a card that leads to the page in Settings.
     await page.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
     await page.locator('[data-plugin-panel]').getByRole('button', { name: 'Web search', exact: true }).click()
-    const form = page.locator('[data-plugin-config]')
+    await page.locator('[data-plugin-panel]').getByRole('button', { name: 'Open in Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    await settings.getByRole('heading', { name: 'Web search', level: 2, exact: true }).waitFor({ timeout: 10_000 })
+    const form = settings.locator('[data-settings-page]')
     const free = form.getByRole('radio').first()
     await free.waitFor({ timeout: 10_000 })
     expect(await free.getAttribute('value')).toBe('free')
     // With a key stored and nothing chosen, that provider serves searches, so free search is not shown as chosen.
     await expect.poll(() => form.getByRole('radio').count()).toBe(5)
-    await form.getByRole('radio', { name: 'Free, no key (Exa and DuckDuckGo)' }).click()
+    await form.getByRole('radio', { name: 'Free, no key' }).click()
     await form.getByRole('button', { name: 'Save', exact: true }).click()
     const document = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')
     await expect.poll(() => readFile(document, 'utf8').catch(() => ''), { timeout: 10_000 }).toContain('searchProvider: free')
     expect(await scaffold.ctx.credentials.describe(credentialRef('BRAVE_API_KEY'))).toMatchObject({ configured: true })
+    await page.keyboard.press('Escape')
+    await settings.waitFor({ state: 'hidden' })
   })
 
   it('searches without the stored key and names the engine that answered', async () => {
@@ -112,6 +118,8 @@ describe.skipIf(webSnapshotMode() === 'record')('web e2e: free web search', () =
       providers: ['ddg-html'],
     })
     const row = page.locator('[data-tool="web_search"]')
+    // The finished turn folds its process a moment after it settles.
+    await row.waitFor({ state: 'hidden', timeout: 10_000 })
     await expandOwningTurnProcess(page, row)
     await row.getByText('· DuckDuckGo', { exact: true }).waitFor({ timeout: 10_000 })
     expect(tripwire.pageErrors).toEqual([])

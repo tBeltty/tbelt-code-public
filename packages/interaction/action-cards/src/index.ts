@@ -20,7 +20,7 @@ export type * from './types.ts'
 /** The user switch for the skills that offer cards. */
 export interface Config {
   /**
-   * List the skills that kinds register through `skillProvider` in later skill catalogs; Settings → General edits it.
+   * List the skills that kinds register through `skillProvider` in later skill catalogs; Settings → Conversation edits it.
    * Off, those skills can be neither listed nor loaded, while a card block the model still writes becomes a card.
    * Defaults to `true`.
    */

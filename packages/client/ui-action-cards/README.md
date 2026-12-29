@@ -23,7 +23,7 @@ Users see an optional action card below a completed answer: its title, a brief t
 <a id="use-this-package"></a>
 ## Use this package
 
-The Web composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package beside its [Host service](../../interaction/action-cards/README.md). This browser contribution has no configuration fields. It adds the Personalized recommendations switch to Settings → General → Chat experience, after the work-details preferences (Work details, When to collapse work details, and Replies after collapse) and before Show coding view. The switch writes the Host service's `enabled` field.
+The Web composition ([`dsh-web-app`](../../bundle/web-app/README.md)) mounts this package beside its [Host service](../../interaction/action-cards/README.md). This browser contribution has no configuration fields. It adds the Personalized recommendations switch to Settings → Conversation → Chat experience, after the work-details preferences (Work details, When to collapse work details, and Replies after collapse) and before Show coding view. The switch writes the Host service's `enabled` field.
 
 ### Register a card body
 
@@ -44,7 +44,7 @@ A `conversation.chat.markdown.fence` layer keyed `action-card` renders nothing, 
 | Source | Contents |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Registry, dictionaries and slot entries |
-| [`src/client/SettingsRow.tsx`](src/client/SettingsRow.tsx) | General settings switch |
+| [`src/client/SettingsRow.tsx`](src/client/SettingsRow.tsx) | Settings switch |
 | [`src/client/Card.tsx`](src/client/Card.tsx) | Turn tail, frame, fold, fallback body and block layer |
 | [`src/client/registry.ts`](src/client/registry.ts) | Body registry and body props |
 | [`tests/`](tests/) | Placement, frame, fallback, block and registration tests |

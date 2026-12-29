@@ -11,11 +11,10 @@ export const en = {
   'session.new.label': 'New session',
   'toggle.open': 'Open sidebar',
   'toggle.collapse': 'Collapse sidebar',
+  'search.sessions': 'Search sessions',
   'panels.label': 'Global panels',
   'navigation.label': 'Navigation',
-  'brand.preview': 'Preview',
   'panels.more': 'More',
-  'version.copied': 'Version copied',
 } satisfies Record<string, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -26,11 +25,10 @@ export const es = {
   'session.new.label': 'Nueva sesión',
   'toggle.open': 'Abrir barra lateral',
   'toggle.collapse': 'Contraer barra lateral',
+  'search.sessions': 'Buscar sesiones',
   'panels.label': 'Paneles globales',
   'navigation.label': 'Navegación',
-  'brand.preview': 'Vista previa',
   'panels.more': 'Más',
-  'version.copied': 'Versión copiada',
 } satisfies Record<keyof typeof en, string>
 
 /** Greek dictionary, checked complete against the English key set. */
@@ -41,11 +39,10 @@ export const el = {
   'session.new.label': 'Νέα συνεδρία',
   'toggle.open': 'Άνοιγμα πλευρικής γραμμής',
   'toggle.collapse': 'Σύμπτυξη πλευρικής γραμμής',
+  'search.sessions': 'Αναζήτηση συνεδριών',
   'panels.label': 'Καθολικοί πίνακες',
   'navigation.label': 'Πλοήγηση',
-  'brand.preview': 'Προεπισκόπηση',
   'panels.more': 'Περισσότερα',
-  'version.copied': 'Η έκδοση αντιγράφηκε',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -56,9 +53,8 @@ export const fr = {
   'panels.unpin': 'Désépingler {name} de la barre latérale',
   'toggle.open': 'Ouvrir la barre latérale',
   'toggle.collapse': 'Réduire la barre latérale',
+  'search.sessions': 'Rechercher des sessions',
   'panels.label': 'Panneaux globaux',
   'navigation.label': 'Navigation',
-  'brand.preview': 'Aperçu',
   'panels.more': 'Plus',
-  'version.copied': 'Version copiée',
 } satisfies Record<keyof typeof en, string>

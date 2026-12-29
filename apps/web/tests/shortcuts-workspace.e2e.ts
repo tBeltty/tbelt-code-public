@@ -80,7 +80,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     await page.keyboard.press('Meta+Shift+Comma')
     const search = page.getByPlaceholder('Search session names', { exact: true })
     await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
-    expect(await page.getByRole('button', { name: 'Search sessions', exact: true }).getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+,')
+    expect(await page.locator('[data-session-search]').getAttribute('aria-keyshortcuts')).toBe('Shift+Meta+,')
     await page.keyboard.press('Escape')
 
     await bind('Rename session')

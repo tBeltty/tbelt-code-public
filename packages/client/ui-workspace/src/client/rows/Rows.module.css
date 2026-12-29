@@ -22,7 +22,7 @@
 }
 
 .sessionRow.selected {
-  background-color: var(--dsw-alias-interactive-bg-hover);
+  background-color: var(--dsw-specific-sidebar-nav-item-active);
 }
 
 .dragPreview {
@@ -112,6 +112,7 @@
 .projectRow {
   height: 32px;
   align-items: center;
+  color: var(--dsw-alias-label-tertiary);
   box-sizing: border-box;
 }
 
@@ -149,7 +150,7 @@
 }
 
 .folderActive {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-secondary);
 }
 
 

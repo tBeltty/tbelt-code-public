@@ -2,7 +2,6 @@
   - navigation "Session hierarchy": Use the web_fetch tool exactly
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -27,9 +26,9 @@
 - text: 7/26 {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
-- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model"
+- 'button "Agent preset: Standard mode"': Standard mode
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
 - button "11.2K tok · Cache hit 49%": 11.2K tokCache hit 49%

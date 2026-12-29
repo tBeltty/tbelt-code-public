@@ -12,8 +12,9 @@ import {
   type FontFamilies, type FontSizes, type ThemePreference,
 } from './theme-settings.ts'
 
-const DARK_BACKGROUND = '#101010'
-const LIGHT_BACKGROUND = '#fafafa'
+/* The `--tbelt-bg-base` values of tbelt-palette.css, which loads later. */
+const DARK_BACKGROUND = '#070707'
+const LIGHT_BACKGROUND = '#ffffff'
 const SYSTEM_DARK_QUERY = '(prefers-color-scheme: dark)'
 
 function canvasCss(scheme: 'light' | 'dark'): string {

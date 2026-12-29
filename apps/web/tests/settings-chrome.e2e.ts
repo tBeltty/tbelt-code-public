@@ -79,18 +79,18 @@ describe('web e2e: settings modal and General preferences', () => {
     const panelBox = await dialog.boundingBox()
     const optionsBox = await dialog.locator('[class*="_options"]').boundingBox()
     const firstSectionBox = await dialog.getByRole('navigation').getByRole('button').first().boundingBox()
-    expect(optionsBox!.y - panelBox!.y).toBe(54)
-    expect(firstSectionBox!.y - panelBox!.y).toBe(64)
+    // The page starts at the panel's top edge; the search field and the first group title precede the list.
+    expect(optionsBox!.y).toBe(panelBox!.y)
+    expect(firstSectionBox!.y - panelBox!.y).toBe(83)
     const lastSection = dialog.getByRole('navigation').getByRole('button').last()
     await lastSection.focus()
     await page.keyboard.press('Tab')
     expect(await dialog.getByRole('button', { name: 'Open configuration file' }).evaluate(el => el === document.activeElement)).toBe(true)
     await page.keyboard.press('Tab')
     expect(await dialog.getByRole('button', { name: 'Close', exact: true }).evaluate(el => el === document.activeElement)).toBe(true)
-    // General is active by default; Permission and Language are functional.
+    // General is active by default, with the language in it.
     expect(await dialog.getByRole('button', { name: 'General' }).getAttribute('aria-current')).toBe('true')
-    await dialog.getByRole('button', { name: 'Workspace Write' }).waitFor({ timeout: 10_000 })
-    await expect.poll(() => dialog.getByText('Language', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
     const openDocument = dialog.getByRole('button', { name: 'Open configuration file' })
     await openDocument.waitFor({ timeout: 10_000 })
     let openRequests = 0
@@ -160,7 +160,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(pluginsConsole.warnings).toEqual([])
   })
 
-  it('scrolls overflowing section navigation independently of the title and settings content', async () => {
+  it('scrolls an overflowing page list independently of the search field and the page', async () => {
     const overflowPage = await browser.newPage({ viewport: { width: 1280, height: 768 }, locale: EN_BROWSER_LOCALE })
     onTestFinished(() => overflowPage.close())
     onTestFailed(() => saveFailureShot(overflowPage, 'web-e2e-settings-navigation'))
@@ -170,16 +170,16 @@ describe('web e2e: settings modal and General preferences', () => {
     const dialog = overflowPage.getByRole('dialog', { name: 'Settings', exact: true })
     const navigation = dialog.getByRole('navigation')
     const list = navigation.locator('[class*="_navList"]')
-    const title = dialog.getByText('Settings', { exact: true })
+    const search = dialog.getByRole('searchbox')
     const options = dialog.locator('[class*="_options"]')
     const last = navigation.getByRole('button').last()
     await last.waitFor()
     expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(false)
 
     // A short viewport overflows the shipped sections without synthetic registrations.
-    await overflowPage.setViewportSize({ width: 1280, height: 240 })
+    await overflowPage.setViewportSize({ width: 1280, height: 300 })
     expect(await list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
-    const titleBefore = await title.boundingBox()
+    const searchBefore = await search.boundingBox()
     const contentBefore = await options.innerText()
     await navigation.getByRole('button').first().hover()
     await overflowPage.mouse.wheel(0, 1000)
@@ -189,14 +189,14 @@ describe('web e2e: settings modal and General preferences', () => {
     })).toBe(true)
     const navScroll = await list.evaluate(el => el.scrollTop)
     expect(navScroll).toBeGreaterThan(0)
-    expect(await title.boundingBox()).toEqual(titleBefore)
+    expect(await search.boundingBox()).toEqual(searchBefore)
     expect(await options.evaluate(el => el.scrollTop)).toBe(0)
 
     await options.hover()
     await overflowPage.mouse.wheel(0, 1000)
     await expect.poll(() => options.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
     expect(await list.evaluate(el => el.scrollTop)).toBe(navScroll)
-    expect(await title.boundingBox()).toEqual(titleBefore)
+    expect(await search.boundingBox()).toEqual(searchBefore)
     await last.click()
     await expect.poll(() => last.getAttribute('aria-current')).toBe('true')
     await expect.poll(() => options.innerText()).not.toBe(contentBefore)
@@ -204,7 +204,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(console.warnings).toEqual([])
   })
 
-  it('fills a phone viewport and turns the rail into the horizontal section strip', async () => {
+  it('fills a narrow window with the page list, then with the chosen page', async () => {
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: EN_BROWSER_LOCALE })
     onTestFinished(() => phone.close())
     onTestFailed(() => saveSettingsFailureShot(phone, 'web-e2e-settings-phone'))
@@ -212,86 +212,91 @@ describe('web e2e: settings modal and General preferences', () => {
     await phone.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(phone)
     const dialog = phone.getByRole('dialog', { name: 'Settings', exact: true })
-    await dialog.waitFor({ timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'General', exact: true }).waitFor({ timeout: 10_000 })
-
-    // The panel is the viewport: no centered card, no side margins, no rail.
-    await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
-
-    // The rail reads left to right on one line instead of stacking.
-    const navigation = dialog.getByRole('navigation')
-    const list = navigation.locator('[class*="_navList"]')
-    const cells = navigation.getByRole('button')
-    const first = await cells.first().boundingBox()
-    const second = await cells.nth(1).boundingBox()
-    expect(first).not.toBeNull()
-    expect(second).not.toBeNull()
-    expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width - 1)
-    expect(Math.abs(second!.y - first!.y)).toBeLessThan(1)
-    expect(await list.evaluate(el => getComputedStyle(el).overflowX)).toBe('auto')
-
-    // The shipped sections overflow the strip, which scrolls sideways; the
-    // section column starts below it and keeps the panel's width.
-    const strip = await list.boundingBox()
-    const options = dialog.locator('[class*="_options"]')
-    const optionsBox = await options.boundingBox()
-    expect(strip).not.toBeNull()
-    expect(optionsBox).not.toBeNull()
-    expect(await list.evaluate(el => el.scrollWidth)).toBeGreaterThan(await list.evaluate(el => el.clientWidth))
-    expect(optionsBox!.y).toBeGreaterThanOrEqual(strip!.y + strip!.height - 1)
-    expect(Math.round(optionsBox!.width)).toBe(390)
-    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-
-    // Tapping a cell swaps the page, and a General row keeps its label and
-    // control on one line rather than stacking.
-    await cells.nth(1).click()
-    await expect.poll(() => cells.nth(1).getAttribute('aria-current')).toBe('true')
-    await expect.poll(() => dialog.getByText('Default session permission', { exact: true }).count()).toBe(0)
-    await cells.first().click()
-    await expect.poll(() => dialog.getByText('Default session permission', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
-    const permissionRow = dialog.getByText('Default session permission', { exact: true }).locator('..')
-    const permissionBox = await permissionRow.boundingBox()
-    const controlBox = await dialog.getByRole('button', { name: 'Workspace Write' }).boundingBox()
-    expect(controlBox).not.toBeNull()
-    expect(permissionBox).not.toBeNull()
-    expect(controlBox!.y).toBeLessThan(permissionBox!.y + permissionBox!.height)
-
-    // Below the 360px container width the three Appearance cubes stack.
-    const cubes = dialog.getByRole('button', { name: /Light|Dark|System/ })
-    const cubeBoxes = await cubes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top))
-    expect(new Set(cubeBoxes.map(top => Math.round(top))).size).toBe(3)
-
-    await cells.first().focus()
-    for (let index = 1; index < await cells.count(); index += 1) {
-      await phone.keyboard.press('Tab')
-    }
-    const last = cells.last()
-    expect(await last.evaluate(el => el === document.activeElement)).toBe(true)
-    const lastBox = await last.boundingBox()
-    // Scroll offsets can round while glyph widths remain fractional.
-    expect(Math.round(lastBox!.x)).toBeGreaterThanOrEqual(0)
-    expect(Math.round(lastBox!.x + lastBox!.width)).toBeLessThanOrEqual(390)
-    await last.click()
-    await expect.poll(() => last.getAttribute('aria-current')).toBe('true')
-    await phone.keyboard.press('Escape')
-    await dialog.waitFor({ state: 'hidden' })
-    await openSettings(phone)
-    const active = dialog.locator('[aria-current="true"]')
-    expect(await active.textContent()).toBe('General')
-    expect(await active.evaluate(el => el === document.activeElement)).toBe(true)
-
+    const cells = dialog.getByRole('navigation').getByRole('group').getByRole('button')
+    const options = dialog.locator('[data-settings-page]')
     const close = dialog.getByRole('button', { name: 'Close', exact: true })
-    const closeBox = await close.boundingBox()
-    expect(closeBox!.width).toBe(28)
-    expect(closeBox!.x).toBeGreaterThanOrEqual(0)
-    expect(closeBox!.y).toBeGreaterThanOrEqual(0)
-    expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(390)
-    expect(closeBox!.y + closeBox!.height).toBeLessThanOrEqual(844)
+    const back = dialog.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true })
+    const focused = (target: Locator) => target.evaluate(el => el === document.activeElement)
+    await cells.first().waitFor({ timeout: 10_000 })
+
+    for (const width of [390, 560, 767]) {
+      await phone.setViewportSize({ width, height: 844 })
+      // The panel is the window's one box, and the list has it alone.
+      await expect.poll(() => dialog.boundingBox()).toEqual({ x: 9, y: 9, width: width - 18, height: 826 })
+      expect(await options.isVisible()).toBe(false)
+      const boxes = await cells.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON() as DOMRect))
+      expect(boxes.every((box, index) => index === 0 || box.top >= boxes[index - 1]!.bottom)).toBe(true)
+      expect(boxes.every(box => box.height >= 36 && box.right <= width - 9)).toBe(true)
+      const title = (await dialog.locator('[class*="navTitle"]').boundingBox())!
+      const closeBox = (await close.boundingBox())!
+      expect(title.y + title.height).toBeGreaterThan(closeBox.y)
+      expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(width - 9)
+
+      await cells.filter({ hasText: 'Conversation' }).click()
+      await dialog.getByRole('heading', { name: 'Conversation', level: 2, exact: true }).waitFor()
+      expect(await cells.count()).toBe(0)
+      expect(await focused(back)).toBe(true)
+      expect((await options.boundingBox())!.width).toBeGreaterThanOrEqual(width - 20)
+      expect((await options.boundingBox())!.y).toBeGreaterThanOrEqual((await back.boundingBox())!.y + 36)
+      expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      // A row keeps its label and control on one line rather than stacking.
+      const row = (await dialog.getByText('Default session permission', { exact: true }).locator('..').boundingBox())!
+      const control = (await dialog.getByRole('button', { name: 'Workspace Write' }).boundingBox())!
+      expect(control.y).toBeLessThan(row.y + row.height)
+
+      await back.click()
+      expect(await focused(cells.filter({ hasText: 'Conversation' }))).toBe(true)
+      expect(await options.isVisible()).toBe(false)
+    }
+
+    // Below the 360px container width the three theme cubes stack.
+    await phone.setViewportSize({ width: 390, height: 844 })
+    await cells.filter({ hasText: 'Appearance' }).click()
+    const cubes = dialog.getByRole('button', { name: /Light|Dark|System/ })
+    await cubes.first().waitFor()
+    const tops = await cubes.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top)))
+    expect(new Set(tops).size).toBe(3)
+
     await close.click()
     await dialog.waitFor({ state: 'hidden' })
     const trigger = phone.getByRole('button', { name: 'Settings', exact: true })
-    await expect.poll(() => trigger.evaluate(el => el === document.activeElement)).toBe(true)
+    await expect.poll(() => focused(trigger)).toBe(true)
+    // Opened again, it starts from the list.
+    await openSettings(phone)
+    await cells.first().waitFor()
+    await phone.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    expect(console.pageErrors).toEqual([])
+    expect(console.warnings).toEqual([])
+  })
 
+  it('finds an option from the search field and moves to its control', async () => {
+    const searching = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: EN_BROWSER_LOCALE })
+    onTestFinished(() => searching.close())
+    onTestFailed(() => saveSettingsFailureShot(searching, 'web-e2e-settings-search'))
+    const console = watchConsole(searching)
+    await searching.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await openSettings(searching)
+    const dialog = searching.getByRole('dialog', { name: 'Settings', exact: true })
+    const search = dialog.getByRole('searchbox', { name: 'Search settings', exact: true })
+    const results = dialog.getByRole('list', { name: 'Search results', exact: true })
+    // The code font sits in a folded region of another page.
+    await search.fill('code font')
+    await results.getByRole('button').first().waitFor()
+    await search.press('Enter')
+    await dialog.getByRole('heading', { name: 'Appearance', level: 2, exact: true }).waitFor()
+    await expect.poll(() => searching.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.id))
+      .toContain('ont')
+    await search.fill('brave')
+    // A provider is found by its name, on the option that lists it.
+    await expect.poll(() => results.getByRole('button').first().innerText()).toContain('Search provider')
+    await search.fill('zzzz')
+    await dialog.getByText('No settings match your search.', { exact: true }).waitFor()
+    await search.press('Escape')
+    expect(await search.inputValue()).toBe('')
+    await dialog.getByRole('group', { name: 'Preferences', exact: true }).waitFor()
+    await search.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
     expect(console.pageErrors).toEqual([])
     expect(console.warnings).toEqual([])
   })
@@ -307,7 +312,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(existing.snapshotEvents().find(event => event.type === 'permission/preset')?.data)
       .toEqual({ preset: 'workspace-write' })
 
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.waitFor({ timeout: 10_000 })
     const selector = dialog.getByRole('button', { name: 'Workspace Write' })
@@ -391,7 +396,7 @@ describe('web e2e: settings modal and General preferences', () => {
     }
     expect(await readFontSize()).toBe('14px')
     expect(await readSecondaryFontSize()).toBe('13px')
-    await openSettings(page)
+    await openSettings(page, 'Appearance')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.waitFor({ timeout: 10_000 })
     // The stepper reveals its arrows on hover; the up arrow steps 14 → 15 → 16.
@@ -416,7 +421,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await readSecondaryFontSize()).toBe('14px')
 
     // Restore the default for the specs that follow (and the dialog golden).
-    await openSettings(page)
+    await openSettings(page, 'Appearance')
     const restored = page.getByRole('dialog', { name: 'Settings' })
     await restored.waitFor({ timeout: 10_000 })
     await restored.getByText('16', { exact: true }).hover()
@@ -469,7 +474,7 @@ describe('web e2e: settings modal and General preferences', () => {
       await toggle.click()
       await dialog.getByRole('textbox', { name: 'Code font', exact: true }).waitFor()
     }
-    await openSettings(page)
+    await openSettings(page, 'Appearance')
     await expandFonts()
     await commit('Code font', 'Courier New, monospace')
     await expect.poll(async () => readFile(patchFile, 'utf8'), { timeout: 5_000 }).toContain('codeFontFamily')
@@ -502,7 +507,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await readCodeSize()).toBe('12px')
 
     // Clearing each field restores the built-in stacks for the specs that follow.
-    await openSettings(page)
+    await openSettings(page, 'Appearance')
     const reloaded = page.getByRole('dialog', { name: 'Settings' })
     await expandFonts()
     expect(await reloaded.getByRole('textbox', { name: 'Code font', exact: true }).inputValue()).toBe('"Courier New", monospace')
@@ -521,7 +526,7 @@ describe('web e2e: settings modal and General preferences', () => {
     ['compact', 'Compact'], ['standard', 'Standard'], ['verbose', 'Verbose'],
   ] as const)('persists the %s work-details mode across reload', async (mode, label) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-transcript-view'))
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.waitFor({ timeout: 10_000 })
     await dialog.getByText('Tool call details', { exact: true }).waitFor({ timeout: 10_000 })
@@ -537,7 +542,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.reload({ waitUntil: 'load' })
     await page.waitForSelector('[class*="frame"]', { timeout: 30_000 })
     acknowledgeReloadConnectionLoss(tripwire, warningStart)
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     const reloaded = page.getByRole('dialog', { name: 'Settings' })
     const restoredDetails = reloaded.getByText('Tool call details', { exact: true }).locator('../..')
     await restoredDetails.getByRole('button', { name: label, exact: true }).waitFor({ timeout: 10_000 })
@@ -620,7 +625,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await esDialog.waitFor({ timeout: 10_000 })
     // ...and the attribute follows that switch, in the assembled app.
     await expect.poll(() => page.evaluate(() => document.documentElement.lang), { timeout: 5_000 }).toBe('es')
-    await expect.poll(() => esDialog.getByText('Idioma', { exact: true }).count(), { timeout: 5_000 }).toBe(1)
+    await expect.poll(() => esDialog.getByRole('heading', { name: 'Idioma', exact: true }).count(), { timeout: 5_000 }).toBe(1)
     expect(await page.evaluate(() => localStorage.getItem('dsh.locale'))).toBeNull()
     await expect.poll(async () => readFile(join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml'), 'utf8'), { timeout: 5_000 })
       .toContain('preference: es')
@@ -681,12 +686,10 @@ describe('web e2e: settings modal and General preferences', () => {
       const dialog = enPage.getByRole('dialog', { name: 'Settings' })
       await dialog.waitFor({ timeout: 10_000 })
       await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
-      // The plugin list resolves shipped preset names through the en
+      // The preset page resolves shipped preset names through the en
       // dictionaries instead of echoing the preset declarations' Chinese metadata.
-      await dialog.getByRole('button', { name: 'System inspector', exact: true }).click()
-      const presetSwitcher = dialog.getByRole('button', { name: 'Choose the agent preset to inspect' })
-      await presetSwitcher.waitFor({ timeout: 10_000 })
-      expect(await presetSwitcher.textContent()).toBe('Standard mode (default)')
+      await dialog.getByRole('button', { name: 'Agent presets', exact: true }).click()
+      await dialog.getByRole('button', { name: 'New task default: Standard mode' }).waitFor({ timeout: 10_000 })
       expect(await dialog.getByRole('button', { name: 'Plugins', exact: true }).count()).toBe(0)
       // This page has no closing inventory spec to sweep its console, so the
       // scenario clears both tripwire channels itself.
@@ -747,8 +750,7 @@ describe('web e2e: settings modal and General preferences', () => {
     await withoutBrowser.goto(fresh.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(withoutBrowser)
     const dialog = withoutBrowser.getByRole('dialog', { name: 'Settings' })
-    await dialog.getByText('Tool call details', { exact: true }).locator('../..')
-      .getByRole('button', { name: 'Detailed', exact: true }).waitFor()
+    await dialog.getByRole('button', { name: 'Queue', exact: true }).waitFor()
     expect(await dialog.getByText('Open chat links in', { exact: true }).count()).toBe(0)
     const snapshot = await captureStableAria(withoutBrowser, '[role="dialog"]', fresh.workspaceCwd, versionCapture)
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'dialog-no-browser.expected.md'), snapshot, MODE)

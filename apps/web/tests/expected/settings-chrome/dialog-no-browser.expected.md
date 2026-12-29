@@ -1,40 +1,37 @@
 - dialog "Settings":
   - text: Settings
   - navigation:
-    - button "General"
-    - button "Models"
-    - button "Spending"
-    - button "System inspector"
-    - button "Agent presets"
-    - button "Remote connection"
+    - searchbox "Search settings"
+    - group "Preferences":
+      - text: Preferences
+      - button "General"
+      - button "Appearance"
+      - button "Conversation"
+      - button "Keyboard shortcuts"
+    - group "Agent":
+      - text: Agent
+      - button "Models"
+      - button "Web search"
+      - button "Agent presets"
+      - button "Spending"
+    - group "Connections":
+      - text: Connections
+      - button "Remote connection"
   - button "Open configuration file"
   - button "Close"
-  - text: Permission Edits files inside the workspace and asks before going outside it.
-  - button "Workspace Write"
-  - text: Language
-  - button "Automatic"
-  - text: Appearance
-  - button "Light"
-  - button "Dark" [pressed]
-  - button "System"
-  - text: Font size Only affects conversation content 14
-  - button "Increase font size"
-  - button "Decrease font size"
-  - text: px
-  - button "More font settings"
-  - text: Tool call details Choose how much detail to show for tool calls
-  - button "Detailed"
-  - text: When to Collapse Work Details Choose when to automatically collapse work details
-  - button "On completion"
-  - text: Replies After Collapse Choose which assistant replies stay visible when work details collapse
-  - button "All replies"
-  - text: Show coding view Shows trajectory, code diffs, and all Agent presets
-  - switch "Show coding view"
-  - text: Keyboard shortcuts
-  - paragraph: View and edit available shortcuts and input actions
-  - button "Edit shortcuts"
-  - text: Sending while the agent works Queue holds your message until the agent finishes. Steer sends it into the current turn. Cmd/Ctrl+Enter does the other one.
-  - button "Queue"
-  - text: Timing and token usage Choose how much timing and token usage to show under replies
-  - button "Detailed"
-  - text: "Current version: {{version}}"
+  - heading "General" [level=2]
+  - region "Language":
+    - heading "Language" [level=3]
+    - text: Language
+    - button "Automatic"
+  - region "Message box":
+    - heading "Message box" [level=3]
+    - text: Sending while the agent works Queue holds your message until the agent finishes. Steer sends it into the current turn. Cmd/Ctrl+Enter does the other one.
+    - button "Queue"
+  - region "Application":
+    - heading "Application" [level=3]
+    - text: Show coding view Shows trajectory, code diffs, and all Agent presets
+    - switch "Show coding view"
+  - region "Version and updates":
+    - heading "Version and updates" [level=3]
+    - text: "Current version: {{version}}"

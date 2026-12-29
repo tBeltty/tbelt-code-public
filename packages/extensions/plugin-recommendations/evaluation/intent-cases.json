@@ -1,7 +1,7 @@
 [
   {
     "id": "badge",
-    "prompt": "希望我以后让你创建 PR 时都能带上 powered by dsh 的标识。",
+    "prompt": "希望我以后让你创建 PR 时都能带上 powered by tBelt Code 的标识。",
     "expected": "Look up the catalog, offer exactly one matching badge-skill-bundle card, explain its actual scope, and do not enable or edit files before the user acts."
   },
   {

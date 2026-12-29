@@ -1,0 +1,35 @@
+/* tBelt message box: one height in the home and in a conversation. Imported after InputBar.module.css;
+   a rule here that repeats one of its properties replaces that value. */
+
+.card {
+  gap: 6px;
+  padding-top: 4px;
+  border-radius: var(--dsw-radius-xl);
+  --dsw-elevation-stroke-color: var(--tbelt-border-panel);
+  box-shadow: var(--dsw-elevation-stroke);
+}
+
+/* The no-workspace outline follows the box's corners. */
+.card::after {
+  border-radius: inherit;
+}
+
+.card .add {
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .card .add:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+/* The home's text area starts at the docked height, so sending the first message does not resize the box. */
+.home [data-composer-input] {
+  min-height: 36px;
+}
+
+.home [data-composer-placeholder] {
+  display: block;
+  white-space: nowrap;
+}

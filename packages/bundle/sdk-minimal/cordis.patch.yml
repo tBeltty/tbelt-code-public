@@ -22,7 +22,7 @@
     - id: session-log-deepseek
       name: '@deepseek-ai/dsh-session-log-deepseek'
       config:
-        enabled: false
+        upload: false
 
     - id: plugin-package-inventory-deepseek
       name: '@deepseek-ai/dsh-plugin-package-inventory-deepseek'

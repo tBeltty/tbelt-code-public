@@ -1,0 +1,115 @@
+/* tBelt frame: one opaque ground, a control strip along the window's top edge, and the conversation
+   and right panel as boxes on that ground. AppFrame.module.css keeps the grid, the drawer and the
+   resize handles; this sheet is imported after it. A rule here that repeats a platform selector of
+   that sheet does so to replace the platform's value. */
+
+.frame,
+:global([data-platform='darwin']) .frame,
+:global([data-windows-titlebar]) .frame {
+  --dsh-frame-strip-height: 44px;
+  /* Ground left visible beside a box, and between the sidebar and the conversation. */
+  --dsh-frame-gap: 9px;
+  --dsh-frame-main-inset: 3px;
+  /* The conversation's left edge, measured from the frame's; the fullscreen right panel starts there. */
+  --dsh-frame-main-start: calc(var(--dsh-frame-sidebar-width) + var(--dsh-frame-main-inset));
+  --dsh-windows-content-radius: var(--dsw-radius-md);
+  padding-top: var(--dsh-frame-strip-height);
+  background: var(--dsw-specific-sidebar-fill);
+}
+
+.frame[data-sidebar-collapsed],
+.frame[data-sidebar-drawer] {
+  --dsh-frame-main-inset: var(--dsh-frame-gap);
+}
+
+/* The native caption buttons fix the strip's height on Windows. */
+:global([data-windows-titlebar]) .frame {
+  --dsh-frame-strip-height: var(--dsh-windows-titlebar-height);
+}
+
+/* First in the frame, so Tab reaches it before the sidebar and later chrome subtracts from its
+   window drag. Above column content, below frame overlays (20) and the drawer mask (70). */
+.strip {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--dsh-frame-strip-height);
+  padding: 0 10px 0 12px;
+  box-sizing: border-box;
+}
+
+.leading,
+.trailing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
+/* macOS traffic lights end near x 68; window fullscreen hides them. */
+:global([data-platform='darwin']:not([data-fullscreen])) .strip {
+  padding-left: 88px;
+}
+
+/* The caption buttons cover the strip's right end; the desktop preload reports their width. */
+:global([data-windows-titlebar]) .strip {
+  padding-right: calc(var(--dsh-windows-caption-width, 0px) + 10px);
+}
+
+.frame .sidebar {
+  border-right: none;
+}
+
+.frame[data-sidebar-drawer] .sidebar {
+  border-right: 0.5px solid var(--tbelt-border-panel);
+}
+
+/* Content inside the boxes starts below the strip, so it reserves no room for window controls. The
+   root element keeps its own clearance for overlays portalled to the body. */
+.centerCol,
+.rightbar {
+  --dsh-frame-leading-clearance: 0px;
+  --dsh-frame-top-clearance: 0px;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.centerCol {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  margin: 0 var(--dsh-frame-gap) var(--dsh-frame-gap) var(--dsh-frame-main-inset);
+  overflow: hidden;
+  border: 0.5px solid var(--tbelt-border-panel);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-base);
+}
+
+.frame[data-animating] .centerCol {
+  transition: margin-left var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Unclipped: the occupant hangs its panel from this column's right edge, over the centre when the
+   column has no track. */
+.rightbar {
+  position: relative;
+  grid-column: 3;
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame[data-animating] .centerCol {
+    transition: none;
+  }
+}

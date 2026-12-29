@@ -1,5 +1,8 @@
 /** Resolve public release identifiers supplied by the packaging environment. */
 
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 /** Environment variable that supplies the Electron application identifier. */
 export const DESKTOP_APP_ID_ENV = 'DSH_DESKTOP_APP_ID'
 
@@ -8,6 +11,15 @@ export const MACOS_SIGNING_IDENTITY_ENV = 'DSH_DESKTOP_MACOS_SIGNING_IDENTITY'
 
 /** Environment variable that supplies the expected Apple Developer Team ID. */
 export const MACOS_TEAM_ID_ENV = 'DSH_DESKTOP_MACOS_TEAM_ID'
+
+/** Environment variable that selects how a macOS release is signed: `developer-id` (default) or `local`. */
+export const MACOS_SIGNING_ENV = 'DSH_DESKTOP_MACOS_SIGNING'
+
+/** Environment variable that names a designated requirement file other than the committed one. */
+export const MACOS_DESIGNATED_REQUIREMENT_FILE_ENV = 'DSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE'
+
+/** Committed designated requirement every locally signed release must carry. */
+export const MACOS_DESIGNATED_REQUIREMENT_FILE = fileURLToPath(new URL('./macos-designated-requirement.txt', import.meta.url))
 
 /** Environment variable that selects the npm registry used for the bundled runtime install. */
 export const NPM_REGISTRY_ENV = 'DSH_DESKTOP_NPM_REGISTRY'
@@ -71,7 +83,7 @@ export function resolveDesktopAppId(env) {
 /**
  * Resolve and validate the public identity expected on a macOS release.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
- * @returns {{ signingIdentity: string, teamId: string }} Expected certificate qualifier and Team ID.
+ * @returns {{ kind: 'developer-id', signingIdentity: string, teamId: string }} Expected certificate qualifier and Team ID.
  */
 export function resolveMacOSSigningEnvironment(env) {
   const signingIdentity = requireEnvironmentValue(env, MACOS_SIGNING_IDENTITY_ENV)
@@ -82,7 +94,86 @@ export function resolveMacOSSigningEnvironment(env) {
   if (!/^[A-Z0-9]{10}$/u.test(teamId)) {
     throw new Error(`desktop release environment: ${MACOS_TEAM_ID_ENV} must contain 10 uppercase letters or digits`)
   }
-  return { signingIdentity, teamId }
+  return { kind: 'developer-id', signingIdentity, teamId }
+}
+
+/**
+ * Resolve how a macOS release is signed.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {'developer-id' | 'local'} `developer-id` when the setting is absent.
+ */
+export function resolveMacOSSigningMode(env) {
+  const value = env[MACOS_SIGNING_ENV]?.trim() ?? ''
+  if (value === '' || value === 'developer-id') return 'developer-id'
+  if (value === 'local') return 'local'
+  throw new Error(`desktop release environment: ${MACOS_SIGNING_ENV} must be "developer-id" or "local"`)
+}
+
+/**
+ * Parse the one designated requirement line of a requirement file. Comment and blank lines are ignored.
+ * @param {string} text - File contents.
+ * @param {string} appId - Application identifier the requirement must name.
+ * @returns {{ designatedRequirement: string, certificateSha1: string }} Requirement line and the lowercase leaf certificate SHA-1 it pins.
+ */
+export function parseMacOSDesignatedRequirement(text, appId) {
+  const lines = text.split(/\r?\n/u).map(line => line.trim()).filter(line => line !== '' && !line.startsWith('#'))
+  if (lines.length !== 1) {
+    throw new Error('desktop release environment: the designated requirement file must hold exactly one requirement line')
+  }
+  const match = /^identifier "([^"]+)" and certificate leaf = H"([0-9a-f]{40})"$/u.exec(lines[0])
+  if (match === null) {
+    throw new Error('desktop release environment: the designated requirement must read identifier "<app ID>" and certificate leaf = H"<40 lowercase hex digits>"')
+  }
+  if (match[1] !== appId) {
+    throw new Error(`desktop release environment: the designated requirement names ${match[1]}, not ${DESKTOP_APP_ID_ENV} ${appId}`)
+  }
+  return { designatedRequirement: lines[0], certificateSha1: match[2] }
+}
+
+/**
+ * Resolve the identity of a locally signed macOS release from its committed designated requirement.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {{ kind: 'local', designatedRequirement: string, certificateSha1: string }} Requirement every release carries and the certificate it pins.
+ */
+export function resolveMacOSLocalSigningEnvironment(env) {
+  const appId = resolveDesktopAppId(env)
+  const override = env[MACOS_DESIGNATED_REQUIREMENT_FILE_ENV]?.trim() ?? ''
+  const path = override === '' ? MACOS_DESIGNATED_REQUIREMENT_FILE : override
+  let text
+  try {
+    text = readFileSync(path, 'utf8')
+  }
+  catch {
+    throw new Error(`desktop release environment: cannot read the designated requirement file ${path}; local signing needs the requirement of the signing certificate`)
+  }
+  return { kind: 'local', ...parseMacOSDesignatedRequirement(text, appId) }
+}
+
+/**
+ * Resolve the identity a macOS release must carry in its selected signing mode.
+ * @param {NodeJS.ProcessEnv} env - Packaging environment.
+ * @returns {{ kind: 'developer-id', signingIdentity: string, teamId: string } | { kind: 'local', designatedRequirement: string, certificateSha1: string }} Expected release identity.
+ */
+export function resolveMacOSReleaseSigning(env) {
+  const mode = resolveMacOSSigningMode(env)
+  switch (mode) {
+    case 'developer-id': return resolveMacOSSigningEnvironment(env)
+    case 'local': return resolveMacOSLocalSigningEnvironment(env)
+    default: throw new Error(`desktop release environment: unknown macOS signing mode ${String(mode)}`)
+  }
+}
+
+/**
+ * Return the certificate qualifier electron-builder and codesign select for a release identity.
+ * @param {{ kind: 'developer-id', signingIdentity: string } | { kind: 'local', certificateSha1: string }} signing - Expected release identity.
+ * @returns {string} Developer ID name without its prefix, or the uppercase SHA-1 that `security find-identity` prints.
+ */
+export function macOSSigningQualifier(signing) {
+  switch (signing.kind) {
+    case 'developer-id': return signing.signingIdentity
+    case 'local': return signing.certificateSha1.toUpperCase()
+    default: throw new Error('desktop release environment: unknown macOS signing identity')
+  }
 }
 
 /**

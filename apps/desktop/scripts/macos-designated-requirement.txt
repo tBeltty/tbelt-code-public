@@ -1,0 +1,3 @@
+# Designated requirement of every locally signed tBelt Code macOS release.
+# Installed copies accept an update only when it carries this requirement.
+identifier "com.tbelt.code" and certificate leaf = H"fd8b89ca38abc5b36dbddb83a4392e27827016dc"

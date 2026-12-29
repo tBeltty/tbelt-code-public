@@ -20,6 +20,8 @@ it.each(['light', 'dark'] as const)('fades the macOS fullscreen fill without fad
         for (const animation of el.getAnimations({ subtree: true })) animation.finish()
       })
 
+      const controlFill = await column.evaluate(el =>
+        getComputedStyle(el.querySelector('[data-slot="sidebar.session.action"] button')!).backgroundColor)
       // The preload marker is emulated here; native window animation is checked on macOS Desktop.
       for (const fullscreen of [true, false]) {
         const sample = await column.evaluate((el, fullscreen) => {
@@ -54,8 +56,7 @@ it.each(['light', 'dark'] as const)('fades the macOS fullscreen fill without fad
               position: style.position,
               isolation: style.isolation,
               contentOpacity: getComputedStyle(button).opacity,
-              controlFade: button.getAnimations().some(animation =>
-                animation instanceof CSSTransition && animation.transitionProperty === 'background-color'),
+              controlFill: getComputedStyle(button).backgroundColor,
             }
           } finally {
             for (const animation of animations) animation.finish()
@@ -69,7 +70,8 @@ it.each(['light', 'dark'] as const)('fades the macOS fullscreen fill without fad
         expect(sample.position).toBe('static')
         expect(sample.isolation).toBe('auto')
         expect(sample.contentOpacity).toBe('1')
-        expect(sample.controlFade).toBe(true)
+        // The sidebar is solid in both states, so its button keeps one fill through the change.
+        expect(sample.controlFill).toBe(controlFill)
       }
 
       await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -53,7 +53,7 @@ async function boot() {
   rt.slots.installLocale(locale)
   await rt.declare({
     rightbar: { kind: 'single', scope: 'root' },
-    'conversation.session.header.corner': { kind: 'single', scope: 'session' },
+    'shell.trailing': { kind: 'single', scope: 'root' },
   })
   await rt.sessions.add({ id: SESSION })
   await rt.sessions.retainFor(rt.ctx, SESSION, { source: 'mainView', facets: { conversation: true } }).ready

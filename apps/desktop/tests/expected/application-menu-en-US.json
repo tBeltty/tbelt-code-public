@@ -1,5 +1,10 @@
 [
   {
+    "id": "dsh-settings-open",
+    "label": "Settings…",
+    "enabled": false
+  },
+  {
     "label": "Check for Updates…"
   },
   {

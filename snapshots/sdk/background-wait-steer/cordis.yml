@@ -15,7 +15,7 @@
 
 - id: session-log-deepseek
   config:
-    enabled: false
+    upload: false
 
 - id: session-title-llm
   disabled: true

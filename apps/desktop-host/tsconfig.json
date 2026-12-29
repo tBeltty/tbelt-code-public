@@ -31,6 +31,18 @@
     },
     {
       "path": "../../packages/boot/plugin-manager"
+    },
+    {
+      "path": "../../packages/api/workspace-files/tsconfig.host.json"
+    },
+    {
+      "path": "../../packages/fs/fs"
+    },
+    {
+      "path": "../../packages/core/session"
+    },
+    {
+      "path": "../../packages/util/workspace-path"
     }
   ]
 }

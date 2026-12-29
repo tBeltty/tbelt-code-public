@@ -40,7 +40,8 @@ const DRAG_MARK_PATTERN = /data-window-drag(?![\w-])/
 /** Workspace root of the package tree, so the manifest can name files outside this package. */
 const PACKAGES_DIR = fileURLToPath(new URL('../../../', import.meta.url))
 
-const SIDEBAR = 'client/ui-sidebar/src/client/SidebarRoot.module.css'
+const FRAME = 'client/ui-layout/src/client/FrameBoxes.module.css'
+const SIDEBAR = 'client/ui-sidebar/src/client/SidebarTop.module.css'
 const CONVERSATION = 'client/ui-conversation/src/client/skeleton/ConversationRoot.module.css'
 const DOCKKIT = 'client/ui-dockkit/src/client/components/dockkit.module.css'
 const PLUGIN_MANAGER = 'client/ui-plugin-manager/src/client/PluginManagerPage.module.css'
@@ -66,16 +67,16 @@ interface ChromeRow {
 
 const CHROME_ROWS: readonly ChromeRow[] = [
   {
-    file: SIDEBAR,
-    selector: '.topStrip',
-    markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '52px'],
+    file: FRAME,
+    selector: '.strip',
+    markup: 'client/ui-layout/src/client/AppFrame.tsx',
+    height: ['height', 'var(--dsh-frame-strip-height)'],
   },
   {
     file: SIDEBAR,
-    selector: '.logoRow',
+    selector: '.drawerStrip',
     markup: 'client/ui-sidebar/src/client/SidebarRoot.tsx',
-    height: ['height', '60px'],
+    height: ['height', '44px'],
   },
   {
     file: CONVERSATION,

@@ -1,5 +1,5 @@
 ---
-description: "The bundled 'powered by dsh' badge skill for users and maintainers enabling, using, or debugging the optional badge provider."
+description: "The bundled 'powered by tBelt Code' badge skill for users and maintainers enabling, using, or debugging the optional badge provider."
 kind: "package-reference"
 ---
 
@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Agents can load the official "powered by dsh" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with tBelt Code. The provider has no configuration, and the shipped CLI composition includes the plugin disabled, so deployments enable it explicitly. The skill ships both Markdown snippets and a packaged PNG for systems that cannot reliably import remote images.
+Agents can load the official "powered by tBelt Code" badge skill from this bundled provider and follow its instructions for adding attribution badges to documents, PRs, and other content produced with tBelt Code. The provider has no configuration, and the shipped CLI composition includes the plugin disabled, so deployments enable it explicitly. The skill ships GitHub and Markdown snippets, and packaged light and dark PNGs for systems that cannot reliably import remote images.
 
 ## Table of Contents
 
@@ -23,9 +23,9 @@ Agents can load the official "powered by dsh" badge skill from this bundled prov
 <a id="use-this-package"></a>
 ## Use this package
 
-Enable the plugin to make the `dsh-badge` skill available in the session skill catalog; the model can then load it like any other skill and follow its instructions for adding a "powered by dsh" badge.
+Enable the plugin to make the `dsh-badge` skill available in the session skill catalog; the model can then load it like any other skill and follow its instructions for adding a "powered by tBelt Code" badge.
 
-In Plugins, this component is named **DSH** and uses the DSH tag icon. Its skill is named `dsh-badge`.
+In Plugins, this component is named **tBelt Code** and uses the tag icon with the tBelt mark. Its skill is named `dsh-badge`.
 
 ### When to choose it
 
@@ -41,12 +41,12 @@ Install `@deepseek-ai/dsh-skill-badge` into the profile and insert its plugin ro
       name: '@deepseek-ai/dsh-skill-badge'
 ```
 
-After enabling, `dsh-badge` appears in the available skills of the session catalog. The skill covers remote Markdown badges (Shields.io-based) and a packaged PNG badge asset for targets that cannot fetch remote images reliably.
+After enabling, `dsh-badge` appears in the available skills of the session catalog. The skill covers remote badges served by the tBelt Code site and packaged PNG badge assets for targets that cannot fetch remote images reliably.
 
 ### What the badge skill provides
 
-- **Markdown snippets.** Instructions for embedding the official badge markup in documents, PRs, and merge requests.
-- **Packaged PNG asset.** A `dsh-badge.png` resource (726×120 source, rendered at 121×20) that works where remote images cannot be imported.
+- **Snippets.** Instructions for embedding the official badge in documents, PRs, and merge requests. The GitHub snippet follows the reader's light or dark theme.
+- **Packaged PNG assets.** `powered-by-tbelt-code.png` and `powered-by-tbelt-code-dark.png` (954×120 source, rendered at 159×20) work where remote images cannot be imported.
 
 ### Observable success and failures
 
@@ -71,7 +71,7 @@ The provider is an immutable, synchronously registered skill source: it register
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry and the immutable provider: one candidate, resource base, body load |
-| [`assets/`](assets/) | Packaged skill body (`dsh-badge.md`) and PNG asset (`dsh-badge.png`) |
+| [`assets/`](assets/) | Packaged skill body (`dsh-badge.md`) and light and dark PNG badges |
 
 </details>
 
@@ -105,7 +105,7 @@ An omitted plugin adds no request content. When its inserted row is active, its 
 These limits define what the bundled provider does not do. They are current package constraints, not a task backlog.
 
 - **One fixed skill, no runtime customization** — the provider contributes exactly the `dsh-badge` skill; deployments that need another badge variant author their own skill instead.
-- **Remote Markdown relies on Shields.io** — the remote badge markup embeds a Shields.io image; use the packaged PNG when the target cannot fetch remote images reliably.
+- **Remote badges rely on the site** — the snippets embed the images that `site/public/assets` publishes at `code.tbelt.online`; use the packaged PNGs when the target cannot fetch remote images reliably.
 
 <a id="dev-note"></a>
 ### Dev Note

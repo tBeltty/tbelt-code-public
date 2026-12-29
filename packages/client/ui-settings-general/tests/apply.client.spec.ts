@@ -15,6 +15,7 @@ import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
+import type { DesktopAttentionRowInjected } from '../src/client/DesktopAttentionRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
@@ -316,16 +317,25 @@ describe('ui-settings-general apply', () => {
     }
   })
 
-  it('adds the attention row when the Desktop preload carries the preferences', async ({ mock, start }) => {
+  it('adds the attention rows when the Desktop preload carries the preferences', async ({ mock, start }) => {
+    const saved = { notifications: true, notifyWhenFocused: false, keepAwake: false }
+    const set = vi.fn(async () => saved)
     vi.stubGlobal('dshDesktop', { protocolVersion: 1, attention: {
-      get: vi.fn(async () => ({ notifications: true, notifyWhenFocused: false, keepAwake: true })),
-      set: vi.fn(),
+      get: vi.fn(async () => ({ notifications: true, notifyWhenFocused: false, keepAwake: true })), set,
     } })
     onTestFinished(() => { vi.unstubAllGlobals() })
     const { c } = await client(mock, start)
     expect((['display', 'notifications', 'updates'] as const).map(group =>
       c.ctx.slots.entries(`settings.general.group.${group}.item`).filter(row => row.locale === NS).map(row => row.options.id)))
-      .toEqual([['developer-tools'], ['desktop-attention'], ['current-version']])
+      .toEqual([['keep-awake', 'developer-tools'], ['desktop-attention'], ['current-version']])
+
+    const awake = c.ctx.slots.entries('settings.general.group.display.item').find(row => row.options.id === 'keep-awake')!.inject!()
+    const alerts = c.ctx.slots.entries('settings.general.group.notifications.item').find(row => row.options.id === 'desktop-attention')!.inject!()
+    expect([awake.shown, alerts.shown]).toEqual([['keepAwake'], ['notifications', 'notifyWhenFocused']])
+    const { update } = awake
+    if (typeof update !== 'function') throw new TypeError('keep-awake inject face is incomplete')
+    await (update as DesktopAttentionRowInjected['update'])({ keepAwake: false })
+    expect(set).toHaveBeenCalledWith({ keepAwake: false })
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('asks about another Host release in the shell overlay and stops asking once dismissed', async ({ mock, start }) => {

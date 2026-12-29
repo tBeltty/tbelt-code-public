@@ -6,19 +6,25 @@ import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { compareOrRefreshGolden, launchWebScaffold, seedSession, watchConsole, webSnapshotMode } from './scaffold.ts'
 
-/** A returning rail uses its compact layout without wide-content or icon-entry animations. */
-async function assertCompactRail(sidebar: Locator): Promise<void> {
-  expect(await sidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
+/** The conversation's content box: below the 44px control strip, 9px clear of the window and inside a 1px line. */
+function mainBox(width: number, height: number, start = 9): { x: number; y: number; width: number; height: number } {
+  return { x: start + 1, y: 45, width: width - start - 11, height: height - 55 }
+}
+
+/** A sidebar that leaves drawer mode stays closed: no width and no content or icon-entry animations. */
+async function assertClosedSidebar(sidebar: Locator): Promise<void> {
+  expect(await sidebar.page().locator('[data-shell-leading]')
+    .getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
   expect(await sidebar.evaluate((el) => {
     const root = el.firstElementChild!
     return {
-      fits: root.getBoundingClientRect().width <= el.parentElement!.getBoundingClientRect().width,
+      width: el.parentElement!.getBoundingClientRect().width,
       animations: root.getAnimations({ subtree: true })
         .filter((animation): animation is CSSAnimation =>
           animation instanceof CSSAnimation && /wide-in|rail-in|rail-fade-in/.test(animation.animationName))
         .map(animation => animation.animationName),
     }
-  })).toEqual({ fits: true, animations: [] })
+  })).toEqual({ width: 0, animations: [] })
 }
 
 it.each(['light', 'dark'] as const)('keeps the macOS drawer opaque and excludes inert content from window drag regions in %s mode', async (colorScheme) => {
@@ -80,7 +86,7 @@ it.each(['light', 'dark'] as const)('keeps the macOS drawer opaque and excludes 
   }
 })
 
-it('hides a collapsed rail immediately when it becomes a drawer', async () => {
+it('hides a closed sidebar immediately when it becomes a drawer', async () => {
   const scaffold = await launchWebScaffold({
     extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
@@ -92,7 +98,7 @@ it('hides a collapsed rail immediately when it becomes a drawer', async () => {
       await page.getByRole('button', { name: 'Open sidebar', exact: true }).waitFor()
       const sidebar = page.locator('[data-slot="sidebar"]')
       const sidebarColumn = sidebar.locator('..')
-      await expect.poll(async () => (await sidebarColumn.boundingBox())?.width).toBe(56)
+      await expect.poll(async () => (await sidebarColumn.boundingBox())?.width).toBe(0)
       await sidebarColumn.evaluate((el) => {
         el.parentElement!.style.setProperty('--ds-transition-duration-slow', '100s')
       })
@@ -106,7 +112,7 @@ it('hides a collapsed rail immediately when it becomes a drawer', async () => {
       expect(state).toEqual({ visibility: 'hidden', transitions: [] })
       await page.setViewportSize({ width: 768, height: 844 })
       await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
-      await assertCompactRail(sidebar)
+      await assertClosedSidebar(sidebar)
       await page.setViewportSize({ width: 767, height: 844 })
       await page.locator('[data-sidebar-drawer]').waitFor()
       await page.getByRole('button', { name: 'Open sidebar', exact: true }).click()
@@ -125,7 +131,7 @@ it('hides a collapsed rail immediately when it becomes a drawer', async () => {
       })
       await page.setViewportSize({ width: 768, height: 844 })
       await page.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
-      await assertCompactRail(sidebar)
+      await assertClosedSidebar(sidebar)
     } finally {
       await browser.close()
     }
@@ -254,13 +260,12 @@ it('overlays the conversation and closes after navigation without losing its sid
       const opener = page.getByRole('button', { name: 'Open sidebar', exact: true })
       await opener.waitFor()
       const frame = page.locator('[data-sidebar-drawer]')
-      expect(await page.locator('[data-shell-leading]').getByRole('button').count()).toBe(1)
-      expect(await frame.evaluate(el => getComputedStyle(el).getPropertyValue('--dsh-frame-leading-clearance').trim()))
-        .toBe('48px')
+      expect(await page.locator('[data-shell-leading]').getByRole('button').count()).toBe(3)
       await expect.poll(() => frame.getAttribute('data-sidebar-collapsed')).toBe('true')
       const sidebar = page.locator('[data-slot="sidebar"]')
       const original = await sidebar.elementHandle()
       const main = page.locator('[data-slot="main"]').locator('..')
+      expect(await main.evaluate(el => getComputedStyle(el).getPropertyValue('--dsh-frame-leading-clearance').trim())).toBe('0px')
       const closed = await main.boundingBox()
       // A long test-owned duration keeps the transition available until its
       // animation clock is sampled and finished explicitly.
@@ -270,7 +275,7 @@ it('overlays the conversation and closes after navigation without losing its sid
       await drawer.waitFor()
       await assertMaskFade(frame, 0, 1)
       await expect.poll(() => main.boundingBox()).toEqual(closed)
-      expect(closed?.width).toBe(390)
+      expect(closed).toEqual(mainBox(390, 844))
       expect(await main.evaluate(el => el.closest('[inert]') !== null)).toBe(true)
       expect(await page.locator('[data-side="sidebar"]').count()).toBe(0)
       const workspaceRow = drawer.locator('[data-row-key^="workspace:"]').first()
@@ -283,7 +288,7 @@ it('overlays the conversation and closes after navigation without losing its sid
       for (const button of await workspaceButtons.all()) expect(await button.isVisible()).toBe(false)
       await workspaceRow.tap()
       for (const button of await workspaceButtons.all()) await button.waitFor()
-      await drawer.getByRole('button', { name: 'Search sessions', exact: true }).tap()
+      await drawer.locator('[data-session-search]').tap()
       const search = drawer.getByPlaceholder('Search session names')
       expect(await search.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px')
       await drawer.getByRole('button', { name: 'Clear search', exact: true }).tap()
@@ -390,7 +395,7 @@ it('overlays the conversation and closes after navigation without losing its sid
 
       await page.setViewportSize({ width: 768, height: 844 })
       await expect.poll(() => frame.count()).toBe(0)
-      await expect.poll(async () => Math.round((await main.boundingBox())!.width)).toBe(712)
+      await expect.poll(async () => Math.round((await main.boundingBox())!.width)).toBe(748)
       await page.setViewportSize({ width: 767, height: 844 })
       await expect.poll(() => frame.count()).toBe(1)
 
@@ -402,12 +407,9 @@ it('overlays the conversation and closes after navigation without losing its sid
       await drawer.getByRole('button', { name: 'Collapse sidebar', exact: true }).tap()
       expect(await mask.evaluate(el => getComputedStyle(el).opacity)).toBe('0')
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      await expect.poll(async () => Math.round((await main.boundingBox())!.width)).toBe(767)
+      await expect.poll(async () => Math.round((await main.boundingBox())!.width)).toBe(747)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(767)
-      await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
-      await expect.poll(() => main.evaluate(el => getComputedStyle(el).paddingTop)).toBe('0px')
-      await page.evaluate(() => { delete document.documentElement.dataset.platform })
-      await expect.poll(() => main.evaluate(el => getComputedStyle(el).paddingTop)).toBe('48px')
+      expect(await main.evaluate(el => getComputedStyle(el).paddingTop)).toBe('0px')
 
       await page.setViewportSize({ width: 390, height: 844 })
       await drawer.waitFor({ state: 'hidden' })
@@ -448,11 +450,11 @@ it('overlays the conversation and closes after navigation without losing its sid
         window.visualViewport!.dispatchEvent(new Event('scroll'))
       })
       await expect.poll(() => root.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 })
-      await expect.poll(async () => (await main.boundingBox())?.height).toBe(844)
+      await expect.poll(async () => (await main.boundingBox())?.height).toBe(789)
       await opener.tap()
       await expect.poll(async () => (await drawer.boundingBox())?.height).toBe(844)
       const searchWithKeyboard = drawer.getByPlaceholder('Search session names')
-      await drawer.getByRole('button', { name: 'Search sessions', exact: true }).tap()
+      await drawer.locator('[data-session-search]').tap()
       await searchWithKeyboard.tap()
       await searchWithKeyboard.fill('retained search')
       await drawer.getByRole('button', { name: 'Settings', exact: true }).tap()
@@ -499,40 +501,40 @@ it('overlays the conversation and closes after navigation without losing its sid
         await expect.poll(() => frame.count()).toBe(0)
         await posture.send('Emulation.setDevicePostureOverride', { posture: { type: 'folded' } })
         await opener.tap()
-        await expect.poll(() => main.boundingBox()).toEqual({ x: 475.5, y: 0, width: 475.5, height: 669 })
+        await expect.poll(() => main.boundingBox()).toEqual(mainBox(951, 669, 478.5))
         expect(await page.locator('[data-side="sidebar"]').count()).toBe(0)
         const foldSearch = page.getByPlaceholder('Search session names')
-        if (!(await foldSearch.isVisible())) await page.getByRole('button', { name: 'Search sessions', exact: true }).tap()
+        if (!(await foldSearch.isVisible())) await page.locator('[data-session-search]').tap()
         await foldSearch.fill('fold search')
         const wideFrame = page.locator('[data-rightbar-collapsed]')
-        const collapseSidebar = page.getByRole('button', { name: 'Collapse sidebar', exact: true })
+        const sidebarControl = sidebar.getByRole('button', { name: 'View options', exact: true })
         await wideFrame.evaluate((el) => { el.style.setProperty('--ds-transition-duration-slow', '100s') })
         await posture.send('Emulation.clearDevicePostureOverride')
-        await assertFoldResize(collapseSidebar, 475.5, 280)
-        await expect.poll(() => main.boundingBox()).toEqual({ x: 280, y: 0, width: 671, height: 669 })
+        await assertFoldResize(sidebarControl, 475.5, 280)
+        await expect.poll(() => main.boundingBox()).toEqual(mainBox(951, 669, 283))
         expect(await page.locator('[data-side="sidebar"]').count()).toBe(1)
         expect(await foldSearch.evaluate(el => el === document.activeElement)).toBe(true)
         expect(await foldSearch.inputValue()).toBe('fold search')
         await wideFrame.evaluate((el) => { el.style.setProperty('--ds-transition-duration-slow', '100s') })
         await posture.send('Emulation.setDevicePostureOverride', { posture: { type: 'folded' } })
-        await assertFoldResize(collapseSidebar, 280, 475.5)
-        await expect.poll(async () => (await main.boundingBox())?.x).toBe(475.5)
+        await assertFoldResize(sidebarControl, 280, 475.5)
+        await expect.poll(async () => (await main.boundingBox())?.x).toBe(479.5)
         expect(await foldSearch.evaluate(el => el === document.activeElement)).toBe(true)
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await posture.send('Emulation.clearDevicePostureOverride')
-        await expect.poll(async () => (await main.boundingBox())?.x).toBe(280)
+        await expect.poll(async () => (await main.boundingBox())?.x).toBe(284)
         // Scroll-driven text fades remain registered even with reduced motion.
         expect(await wideFrame.evaluate(el => el.getAnimations({ subtree: true })
           .filter(animation => animation.timeline === document.timeline).length)).toBe(0)
         await posture.send('Emulation.setDevicePostureOverride', { posture: { type: 'folded' } })
-        await expect.poll(async () => (await main.boundingBox())?.x).toBe(475.5)
+        await expect.poll(async () => (await main.boundingBox())?.x).toBe(479.5)
         await page.emulateMedia({ reducedMotion: 'no-preference' })
         await page.setViewportSize({ width: 669, height: 951 })
         await expect.poll(() => frame.getAttribute('data-sidebar-collapsed')).toBe('true')
         await drawer.waitFor({ state: 'hidden' })
         await opener.tap()
         await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(280)
-        expect(await main.boundingBox()).toEqual({ x: 0, y: 0, width: 669, height: 951 })
+        expect(await main.boundingBox()).toEqual(mainBox(669, 951))
       } finally {
         await posture.detach()
       }
@@ -541,12 +543,13 @@ it('overlays the conversation and closes after navigation without losing its sid
       try {
         await pointerPage.goto(scaffold.authenticatedUrl)
         await pointerPage.getByRole('button', { name: 'Open sidebar', exact: true }).click()
-        expect(await pointerPage.getByPlaceholder('Search session names').evaluate(el => getComputedStyle(el).fontSize)).toBe('13px')
+        const pointerDrawer = pointerPage.getByRole('dialog', { name: 'Navigation', exact: true })
+        await pointerDrawer.waitFor()
         const pointerWorkspace = pointerPage.locator('[data-row-key^="workspace:"]').first()
         const pointerWorkspaceButtons = pointerWorkspace.getByRole('button', { includeHidden: true })
         await pointerWorkspace.click()
         expect(await pointerWorkspace.getAttribute('aria-expanded')).toBe('false')
-        const collapseSidebar = pointerPage.getByRole('button', { name: 'Collapse sidebar', exact: true })
+        const collapseSidebar = pointerDrawer.getByRole('button', { name: 'Collapse sidebar', exact: true })
         await collapseSidebar.focus()
         await collapseSidebar.hover()
         for (const button of await pointerWorkspaceButtons.all()) expect(await button.isVisible()).toBe(false)
@@ -554,7 +557,7 @@ it('overlays the conversation and closes after navigation without losing its sid
         for (const button of await pointerWorkspaceButtons.all()) await button.waitFor()
         await pointerWorkspace.click()
         for (const label of ['Collapse sidebar', 'View options']) {
-          await pointerPage.getByRole('button', { name: label, exact: true }).hover()
+          await pointerDrawer.getByRole('button', { name: label, exact: true }).hover()
           const tooltip = pointerPage.getByRole('tooltip').filter({ hasText: label })
           await tooltip.waitFor()
           expect(await tooltip.evaluate(el => el.closest('[data-slot="sidebar"]'))).toBeNull()
@@ -564,44 +567,44 @@ it('overlays the conversation and closes after navigation without losing its sid
         }
         const pointerRow = pointerPage.getByRole('treeitem').filter({ has: pointerPage.getByText('Drawer navigation', { exact: true }) })
         await pointerRow.click()
-        await pointerPage.getByRole('dialog', { name: 'Navigation', exact: true }).waitFor({ state: 'hidden' })
+        await pointerDrawer.waitFor({ state: 'hidden' })
         await pointerPage.getByRole('button', { name: 'Open sidebar', exact: true }).click()
-        await pointerPage.getByRole('button', { name: 'Collapse sidebar', exact: true }).hover()
+        await collapseSidebar.hover()
         await expect.poll(() => pointerRow.getByRole('button', { name: 'Session actions for Drawer navigation', exact: true }).isVisible()).toBe(false)
         await pointerRow.hover()
         for (const label of ['Session actions for Drawer navigation', 'Archive session', 'Pin session']) {
           await pointerRow.getByRole('button', { name: label, exact: true }).waitFor()
         }
-        await pointerPage.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
-        const pointerDrawer = pointerPage.getByRole('dialog', { name: 'Navigation', exact: true })
+        await collapseSidebar.click()
         await pointerDrawer.waitFor({ state: 'hidden' })
         await pointerPage.setViewportSize({ width: 767, height: 844 })
         await pointerPage.getByRole('button', { name: 'Open sidebar', exact: true }).press('Enter')
         await pointerDrawer.waitFor()
         expect(await pointerDrawer.evaluate(el => el.contains(document.activeElement))).toBe(true)
-        await pointerPage.getByRole('button', { name: 'Search sessions', exact: true }).click()
-        await expect.poll(() => pointerPage.getByPlaceholder('Search session names')
-          .evaluate(el => el === document.activeElement)).toBe(true)
+        await pointerDrawer.locator('[data-session-search]').click()
+        const pointerSearch = pointerDrawer.getByPlaceholder('Search session names')
+        await expect.poll(() => pointerSearch.evaluate(el => el === document.activeElement)).toBe(true)
+        expect(await pointerSearch.evaluate(el => getComputedStyle(el).fontSize)).toBe('13px')
         await pointerPage.setViewportSize({ width: 768, height: 844 })
         await pointerPage.locator('[data-sidebar-drawer]').waitFor({ state: 'detached' })
-        const pointerSidebar = pointerPage.locator('[data-slot="sidebar"]')
-        await expect.poll(() => pointerSidebar.getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
-        const railToggle = pointerSidebar.getByRole('button', { name: 'Open sidebar', exact: true })
-        expect(await railToggle.evaluate(el => el === document.activeElement)).toBe(true)
+        const strip = pointerPage.locator('[data-shell-leading]')
+        await expect.poll(() => strip.getByRole('button', { name: 'New session', exact: true }).count()).toBe(1)
+        const reopen = strip.getByRole('button', { name: 'Open sidebar', exact: true })
+        await expect.poll(() => reopen.evaluate(el => el === document.activeElement)).toBe(true)
       } finally {
         await pointerPage.close()
       }
       expect(console.pageErrors).toEqual([])
       expect(console.warnings).toEqual([])
       const result = [
-        '390px: closed sidebar has no rail; main width 390px',
+        '390px: closed sidebar takes no width; the conversation box is 372px wide',
         'open: main geometry retained; background inert; no resize handle',
         'close: Session navigation, Plugins navigation, mask and Escape',
         'retained: sidebar DOM and opener focus',
-        '768px: 56px rail; main width 712px; drawer focus transfers to the rail toggle',
-        'breakpoint motion: collapsed rail hides immediately and returns compact without crossfades; expanded sidebar and explicit toggles retain their slides',
-        '767px: hidden drawer; main width 767px; no page overflow',
-        'global panels: browser top inset 48px; macOS keeps its existing clearance',
+        '768px: closed sidebar takes no width; main width 748px; drawer focus transfers to the strip toggle',
+        'breakpoint motion: a closed sidebar hides immediately and returns closed without crossfades; expanded sidebar and explicit toggles retain their slides',
+        '767px: hidden drawer; main width 747px; no page overflow',
+        'global panels: no top inset below the control strip',
         'tooltips: sidebar and workspace controls escape the drawer and fit the viewport',
         'search input: 16px on touch; 13px with a fine pointer',
         'simulated keyboard: homepage and drawer retain 844px layout height without following the 360px visual viewport; Settings stays within the viewport',
@@ -612,7 +615,7 @@ it('overlays the conversation and closes after navigation without losing its sid
         'fold transitions: sidebar controls follow the divider in both directions; reduced motion changes width without animation',
         'drawer mask: opacity transitions from 0 to 1 on open and 1 to 0 on close',
         'reduced motion: drawer and mask settle without transitions',
-        'Web header: only the sidebar opener remains, with 48px leading clearance',
+        'control strip: the sidebar opener, search and New Session; the header below keeps no leading clearance',
         'below 768px: plugin and automation pages use 20px insets; Web view tabs align at 20px, while Desktop and wider Web tabs retain 28px',
         'touch selected Session: More remains visible; update time is hidden; pinned rows offer Unpin before More with Workspace action spacing',
         'touch Workspace: actions appear only while expanded, including after folding the focused row',
@@ -647,7 +650,8 @@ it('dismisses retained sidebar menus at the drawer breakpoint and preserves thei
       const original = await row.elementHandle()
       for (const label of ['View options', 'Session actions for Menu regression']) {
         await page.setViewportSize({ width: 1024, height: 844 })
-        await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).waitFor()
+        // The drawer's own toggle leaves with the drawer; the strip's stays.
+        await page.locator('[data-shell-leading]').getByRole('button', { name: 'Collapse sidebar', exact: true }).waitFor()
         if (label.startsWith('Session')) await row.hover()
         await page.getByRole('button', { name: label, exact: true }).click()
         await page.getByRole('menu').waitFor()

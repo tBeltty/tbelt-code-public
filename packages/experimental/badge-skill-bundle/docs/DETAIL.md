@@ -1,1 +1,1 @@
-![DSH badge skill feature preview](preview.svg)
+![tBelt Code badge skill feature preview](preview.svg)

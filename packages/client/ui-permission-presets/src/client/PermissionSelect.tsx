@@ -190,6 +190,7 @@ export function PermissionSelect({
         onSelect={choose}
         onClose={closeMenu}
         side="top"
+        align="end"
         portal
         anchor={
           <button

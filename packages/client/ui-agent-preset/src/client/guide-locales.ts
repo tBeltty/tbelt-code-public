@@ -10,7 +10,7 @@ export const guideEn = {
   guideStandardIntro: 'Choose Standard mode when starting a new task. Describe what you want to accomplish, point to the relevant files, and explain how to check the result.',
   guideStandardExplanation: [
     '### How it works',
-    'The agent calls tools directly to read and edit files, search, and run terminal commands. It includes Skills, planning, goals, subagents, workflows, plugin management, read-only runtime inspection, and context compaction.',
+    'The agent calls tools directly to read and edit files, search, and run terminal commands. It includes Skills, planning, goals, subagents, plugin management, read-only runtime inspection, and context compaction.',
     'For questions about tBelt Code and plugin or preset work you request, the dsh-doc skill guides the agent to the installed documentation and source. Its instructions load only when requested or relevant; loading it does not change files, tools, or the profile.',
     '### When to choose it',
     'Start here for everyday coding, file work, and research. Standard mode can also write scripts and process files in batches. PTC changes how tool calls are organized; it is not required for batch tasks.',
@@ -72,7 +72,7 @@ export const guideEn = {
     '### What is included',
     'Terminal commands, file reading, writing, and editing, and Skills. The prompt is a few lines long, so each step sends far less than in Standard mode. Compaction stays on for long tasks.',
     '### Other capabilities',
-    'File search, web search, subagents, workflows, background jobs, todo lists, and memory start off. The agent turns on a group when the task needs it and keeps it on for the rest of the session. Scheduled follow-ups and language-server queries are not available in this mode.',
+    'File search, web search, subagents, background jobs, todo lists, and memory start off. The agent turns on a group when the task needs it and keeps it on for the rest of the session. Scheduled follow-ups and language-server queries are not available in this mode.',
   ].join('\n\n'),
   guideFastUsage: [
     '### Fix a small bug',
@@ -146,7 +146,7 @@ export const guideEs = {
     '### Qué incluye',
     'Comandos de terminal, lectura, escritura y edición de archivos, y skills. El prompt tiene pocas líneas, así que cada paso envía mucho menos que en el modo estándar. La compactación sigue activa en las tareas largas.',
     '### Otras capacidades',
-    'La búsqueda de archivos, la búsqueda web, los subagentes, los workflows, las tareas en segundo plano, las listas de tareas y la memoria empiezan desactivados. El agente activa un grupo cuando la tarea lo necesita y lo mantiene activo el resto de la sesión. Los seguimientos programados y las consultas al servidor de lenguaje no están disponibles en este modo.',
+    'La búsqueda de archivos, la búsqueda web, los subagentes, las tareas en segundo plano, las listas de tareas y la memoria empiezan desactivados. El agente activa un grupo cuando la tarea lo necesita y lo mantiene activo el resto de la sesión. Los seguimientos programados y las consultas al servidor de lenguaje no están disponibles en este modo.',
   ].join('\n\n'),
   guideFastUsage: [
     '### Corregir un error pequeño',
@@ -180,7 +180,7 @@ export const guideEl = {
   guideStandardIntro: 'Επιλέξτε την Τυπική λειτουργία όταν ξεκινάτε μια νέα εργασία. Περιγράψτε τι θέλετε να πετύχετε, υποδείξτε τα σχετικά αρχεία και εξηγήστε πώς θα ελεγχθεί το αποτέλεσμα.',
   guideStandardExplanation: [
     '### How it works',
-    'The agent calls tools directly to read and edit files, search, and run terminal commands. It includes Skills, planning, goals, subagents, workflows, plugin management, read-only runtime inspection, and context compaction.',
+    'The agent calls tools directly to read and edit files, search, and run terminal commands. It includes Skills, planning, goals, subagents, plugin management, read-only runtime inspection, and context compaction.',
     'For questions about tBelt Code and plugin or preset work you request, the dsh-doc skill guides the agent to the installed documentation and source. Its instructions load only when requested or relevant; loading it does not change files, tools, or the profile.',
     '### When to choose it',
     'Start here for everyday coding, file work, and research. Standard mode can also write scripts and process files in batches. PTC changes how tool calls are organized; it is not required for batch tasks.',
@@ -196,7 +196,7 @@ export const guideEl = {
     '### What reaches the model',
     'Tool results first reach the program, which can filter and combine them. The model receives what the program prints or returns; image results are attached separately. Nested tool calls are still recorded and remain subject to tool permissions.',
     '### Compared with Standard mode',
-    'Both modes can handle coding and batch tasks. Standard mode exposes individual tools directly; PTC organizes tool calls in code. The current PTC preset leaves the workflow tool disabled. Speed and token use depend on the task and how the program handles its results.',
+    'Both modes can handle coding and batch tasks. Standard mode exposes individual tools directly; PTC organizes tool calls in code. Speed and token use depend on the task and how the program handles its results.',
   ].join('\n\n'),
   guidePtcUsage: '### Έλεγχος ενός συνόλου αρχείων ρυθμίσεων\n\n> Έλεγξε όλα τα αρχεία JSON στο configs/. Απαρίθμησε τα υποχρεωτικά πεδία που λείπουν και τις τιμές που δεν είναι έγκυρες σύμφωνα με το schema.json. Αποθήκευσε ένα CSV με μία γραμμή ανά πρόβλημα. Συμπερίλαβε στην αναφορά τα αρχεία που δεν διαβάζονται και συνέχισε τον έλεγχο των υπολοίπων. Άφησε τα αρχικά αρχεία αμετάβλητα.\n\nΑναμενόμενο αποτέλεσμα: μια σύνοψη των προβλημάτων και μια αναφορά CSV. Το πρόγραμμα μπορεί να επαναλαμβάνει τους ίδιους ελέγχους, να χειρίζεται μεμονωμένες αποτυχίες και να συγκεντρώνει τα αποτελέσματα.\n\n### Σύνοψη αρχείων καταγραφής σφαλμάτων\n\n> Ανάλυσε τα αρχεία καταγραφής στο logs/. Ομαδοποίησε τα σφάλματα ανά υπηρεσία και τύπο σφάλματος. Εμφάνισε τις δέκα συχνότερες ομάδες και ένα παράδειγμα από την καθεμία. Αποθήκευσε τους πλήρεις αριθμούς σε ένα CSV.\n\nΑναμενόμενο αποτέλεσμα: οι κορυφαίες ομάδες σφαλμάτων και ένας πλήρης πίνακας μετρήσεων. Τα ενδιάμεσα δεδομένα μπορούν να συγκεντρωθούν στο πρόγραμμα πριν η σύνοψη φτάσει στο μοντέλο.',
   guideMinimalIntro: 'Επιλέξτε την Ελάχιστη λειτουργία για μια νέα εργασία. Για σύγκριση, κρατήστε σταθερά το μοντέλο, τις άδειες, την είσοδο και την αρχική κατάσταση του χώρου εργασίας σε όλες τις εκτελέσεις.',

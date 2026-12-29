@@ -8,8 +8,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
   resolveDesktopAppId,
+  macOSSigningQualifier,
   resolveMacOSNotarizationEnvironment,
-  resolveMacOSSigningEnvironment,
+  resolveMacOSReleaseSigning,
 } from './desktop-release-environment.mjs'
 import { notarizeMacOSDiskImageArtifact } from './notarize-macos-disk-images.mjs'
 import { verifyMacOSSignatureAfterSign } from './verify-macos-signature.mjs'
@@ -71,8 +72,13 @@ export function createElectronBuilderConfig(
   // An unsigned macOS release is ad-hoc signed, not notarized, and ships without an update feed.
   const unsignedMacOS = packagesMacOS && unsigned
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
-  const macOSSigning = packagesMacOS && !unsignedMacOS ? resolveMacOSSigningEnvironment(env) : undefined
-  if (packagesMacOS && !unsignedMacOS) resolveMacOSNotarizationEnvironment(env)
+  // A locally signed release carries its own certificate and its update feed, and is never notarized.
+  const macOSSigning = packagesMacOS && !unsignedMacOS ? resolveMacOSReleaseSigning(env) : undefined
+  const notarizesMacOS = macOSSigning?.kind === 'developer-id'
+  // `-` ad-hoc signs an unsigned release so Apple Silicon will launch it.
+  let macOSIdentity = unsignedMacOS ? '-' : undefined
+  if (macOSSigning !== undefined) macOSIdentity = macOSSigningQualifier(macOSSigning)
+  if (notarizesMacOS) resolveMacOSNotarizationEnvironment(env)
   const buildPaths = desktopTargetBuildPaths(resolveDesktopBuildTarget(env, hostPlatform, hostArch))
   let primaryRuntimeDestination
   let dshDestination
@@ -173,19 +179,28 @@ export function createElectronBuilderConfig(
         CFBundleLocalizations: ['en', 'es', 'el', 'fr'],
         NSMicrophoneUsageDescription: `${PRODUCT_NAME} uses your microphone to transcribe speech into message drafts.`,
       },
-      // `-` ad-hoc signs an unsigned release so Apple Silicon will launch it.
-      identity: unsignedMacOS ? '-' : macOSSigning?.signingIdentity,
+      identity: macOSIdentity,
       forceCodeSigning: !unsignedMacOS,
       hardenedRuntime: !unsignedMacOS,
       entitlements: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
       entitlementsInherit: fileURLToPath(new URL('./macos-entitlements.plist', import.meta.url)),
       // ASAR-unpacked native runtime files are pre-signed; PAK resources are sealed by their enclosing bundle.
       signIgnore: ['/Contents/Resources/app\\.asar\\.unpacked/dsh(?:/|$)', '/Contents/Resources/runtime/primary-runtime(?:/|$)', '\\.pak$'],
-      notarize: !unsignedMacOS,
+      notarize: notarizesMacOS,
       target: ['dmg', 'zip'],
     },
     dmg: {
       format: 'ULMO',
+      title: PRODUCT_NAME,
+      // disk-image/draw.py draws the picture around these positions, and electron-builder adds its @2x file.
+      background: fileURLToPath(new URL('../disk-image/background.png', import.meta.url)),
+      icon: fileURLToPath(new URL('../disk-image/volume.icns', import.meta.url)),
+      iconSize: 128,
+      iconTextSize: 13,
+      contents: [
+        { x: 170, y: 206, type: 'file', name: `${PRODUCT_NAME}.app` },
+        { x: 490, y: 206, type: 'link', path: '/Applications' },
+      ],
       sign: !unsignedMacOS,
       writeUpdateInfo: false,
     },
@@ -238,15 +253,11 @@ export function createElectronBuilderConfig(
         await verifyMacOSAppUpdateConfig(appPath, resolveMacOSAppUpdateFeed(context.packager.config.publish),
           context.packager.appInfo.updaterCacheDirName)
       }
-      verifyMacOSSignatureAfterSign(context, macOSSigning ?? resolveMacOSSigningEnvironment(env))
+      verifyMacOSSignatureAfterSign(context, macOSSigning ?? resolveMacOSReleaseSigning(env))
     },
     artifactBuildCompleted: artifact => {
-      if (!artifact.file.endsWith('.dmg') || unsignedMacOS) return
-      return notarizeMacOSDiskImageArtifact(
-        artifact,
-        env,
-        macOSSigning ?? resolveMacOSSigningEnvironment(env),
-      )
+      if (!artifact.file.endsWith('.dmg') || macOSSigning?.kind !== 'developer-id') return
+      return notarizeMacOSDiskImageArtifact(artifact, env, macOSSigning)
     },
     win: {
       forceCodeSigning: !unsigned,

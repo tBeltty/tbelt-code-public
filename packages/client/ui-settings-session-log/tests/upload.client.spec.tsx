@@ -14,10 +14,10 @@ afterEach(cleanup)
 
 function fixture(writable = true) {
   const formState = createSnapshotStore<ConfigFormSnapshot<UploadSettings>>({
-    status: 'ready', value: { enabled: true }, base: {}, user: {}, revision: 0, writable,
+    status: 'ready', value: { upload: true }, base: {}, user: {}, revision: 0, writable,
   })
   const set = vi.fn(async (_field: string, enabled: unknown) => {
-    formState.update((state) => { state.value = { enabled: enabled === true } })
+    formState.update((state) => { state.value = { upload: enabled === true } })
     return true
   })
   const form: ConfigForm<UploadSettings> = {
@@ -39,7 +39,7 @@ it('shows a saved preference and keeps its notice after the row unmounts', async
   render(<UploadToast {...props} />)
   fireEvent.click(screen.getByRole('switch', { name: en.title }))
   await waitFor(() => { expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false') })
-  expect(set).toHaveBeenCalledWith('enabled', false)
+  expect(set).toHaveBeenCalledWith('upload', false)
   row.unmount()
   expect(screen.getByText(en.saved)).toBeTruthy()
 })

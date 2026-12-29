@@ -1,5 +1,5 @@
 ---
-description: "The web search settings page on the dsh web client's Plugins page: the search provider the agent uses and that provider's API key, checked before it is stored."
+description: "The Web search page in the dsh web client's Settings: the search provider the agent uses and that provider's API key, checked before it is stored."
 kind: "package-reference"
 ---
 
@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Open **Plugins** in the sidebar and select **Web search** in the Official group to choose the search provider the agent uses and enter its API key. The page stages what is typed and writes it only on save. Before saving, the Host checks a new key with the chosen provider alone; a rejected key is reported and nothing is stored. The key is written through the credentials domain rather than the settings document, so its literal never rides a response. The page exists while the Host serves the `web` namespace.
+Open **Settings** and select **Web search** to choose the search provider the agent uses and enter its API key. The page stages what is typed and writes it only on save. Before saving, the Host checks a new key with the chosen provider alone; a rejected key is reported and nothing is stored. The key is written through the credentials domain rather than the settings document, so its literal never rides a response. The page exists while the Host serves the `web` namespace.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ Open **Plugins** in the sidebar and select **Web search** in the Official group 
 <a id="use-this-package"></a>
 ## Use this package
 
-The **Web search** card in the Official group opens the page. **Search provider** lists free search first, then the providers with a key that the Host serves (Exa, Perplexity, Brave, and Tavily in the shipped app), as radio buttons; choosing one stages the `web` namespace's `searchProvider` and drops a key typed for a previous choice. **Free, no key (Exa and DuckDuckGo)** replaces the pinned provider with the value `free` and keeps every stored key. It also shows as selected while nothing is pinned and no listed provider has a key; with a key stored and nothing pinned, no option is selected. **API key** appears for the chosen provider, starts blank on every load, and reports only whether a key is configured; a blank draft keeps the stored key, and the control is disabled when the credential cannot be written from here, such as a key the process environment supplies.
+The page is in the Agent group of Settings. The **Web search** card of the Plugins page keeps its place and leads there. **Search provider** lists free search first, then the providers with a key that the Host serves (Exa, Perplexity, Brave, and Tavily in the shipped app), as radio buttons with a line that says whether the provider has a key; choosing one stages the `web` namespace's `searchProvider` and drops a key typed for a previous choice. **Free, no key** (Exa and DuckDuckGo) replaces the pinned provider with the value `free` and keeps every stored key. It also shows as selected while nothing is pinned and no listed provider has a key; with a key stored and nothing pinned, no option is selected. **API key** appears for the chosen provider, starts blank on every load, and reports only whether a key is configured; a blank draft keeps the stored key, and the control is disabled when the credential cannot be written from here, such as a key the process environment supplies.
 
 **Save** first sends a typed key to `remote.web.checkSearchKey`. A rejected key, or a check that could not run, shows the provider's message and writes nothing; a key the provider accepts with no quota left is saved, with a note that searches fail until the quota renews. Choosing a provider that has no key, and typing none, stops the save with a prompt to add one. Leaving the page drops the drafts.
 
@@ -35,7 +35,7 @@ The **Web search** card in the Official group opens the page. **Search provider*
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web` namespace through `ctx.configForms.get` and keeps the staged form in `WebSearchCardController` over the shared `SettingsFormModel` of `ui-primitives`, with `searchProvider` as a text field and the key as the form's one secret control. The provider list and each provider's credential reference come from `remote.web.searchProviders`; key states come from `remote.credentials.describe`. The controller's `save` runs `remote.web.checkSearchKey` before the form's own save, which writes `searchProvider` and then the key through `remote.credentials.set` under the chosen provider's reference. The controller re-reads key states when the Host reports `credentials/reference-updated` for a listed reference. The page registers `WebSearchCard` into the Plugins page's `plugins.item` slot through `ctx.configForms.whileServed`.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web` namespace through `ctx.configForms.get` and keeps the staged form in `WebSearchCardController` over the shared `SettingsFormModel` of `ui-primitives`, with `searchProvider` as a text field and the key as the form's one secret control. The provider list and each provider's credential reference come from `remote.web.searchProviders`; key states come from `remote.credentials.describe`. The controller's `save` runs `remote.web.checkSearchKey` before the form's own save, which writes `searchProvider` and then the key through `remote.credentials.set` under the chosen provider's reference. The controller re-reads key states when the Host reports `credentials/reference-updated` for a listed reference. Through `ctx.configForms.whileServed`, `WebSearchCard` registers into `settings.section` and `WebSearchPointer` into the Plugins page's `plugins.item` slot. The pointer's button calls the optional `ctx.settingsNavigation.openSection('web-search')` and does nothing in a composition without the Settings shell.
 
 </details>
 
@@ -44,7 +44,7 @@ The Host half is an empty `apply`, present only so the package holds a Loader ro
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot the page registers into.
+- [ui-plugin-manager](../ui-plugin-manager/README.md) — the Plugins page and the `plugins.item` slot of the card that leads to the page.
 - [ui-settings](../ui-settings/README.md) — the settings scope and the served-namespace watch the page rides.
 - [ui-primitives](../ui-primitives/README.md) — the settings form model and fields the page renders.
 - [credentials](../../credentials/README.md) — the credential-reference seam the key writes through.

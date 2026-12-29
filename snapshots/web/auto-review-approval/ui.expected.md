@@ -4,7 +4,6 @@
   - navigation "Session hierarchy": {{workspace}}
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -20,9 +19,9 @@
 - 'button "Tool call Error: Auto review of tool \"mystery\" failed; its body was not executed: auto-review: reviewer ended with error UNKNOWN: provider unavailable"'
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Agent preset: Standard mode"': Standard mode
+- 'button "Access mode, current: Auto review"': Auto review
 - button "Send message" [disabled]
 - button "1 turns 2 steps"
 
@@ -32,7 +31,6 @@
   - navigation "Session hierarchy": {{workspace}}
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -52,8 +50,8 @@
 - button "Inspect"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Auto review"': Auto review
-- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Agent preset: Standard mode"': Standard mode
+- 'button "Access mode, current: Auto review"': Auto review
 - button "Send message" [disabled]
 - button "1 turns 2 steps"

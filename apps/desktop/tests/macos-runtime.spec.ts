@@ -1,12 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { signMacOSRuntime } from '../scripts/macos-runtime.ts'
-import { signMacOSRuntimeCode, verifyMacOSNotarizedApplication, verifyMacOSRuntimeCode } from '../scripts/verify-macos-signature.mjs'
+import { signMacOSRuntimeCode, verifyMacOSHelperApplication, verifyMacOSRuntimeCode } from '../scripts/verify-macos-signature.mjs'
 
 vi.mock('../scripts/verify-macos-signature.mjs', () => ({
-  signMacOSRuntimeCode: vi.fn(), verifyMacOSNotarizedApplication: vi.fn(), verifyMacOSRuntimeCode: vi.fn(),
+  signMacOSRuntimeCode: vi.fn(), verifyMacOSHelperApplication: vi.fn(), verifyMacOSRuntimeCode: vi.fn(),
 }))
 const roots: string[] = []
 function root(): string {
@@ -14,7 +14,7 @@ function root(): string {
   roots.push(path)
   return path
 }
-const identity = { signingIdentity: 'Example (TEAMID1234)', teamId: 'TEAMID1234' }
+const identity = { kind: 'developer-id', signingIdentity: 'Example (TEAMID1234)', teamId: 'TEAMID1234' } as const
 afterEach(() => {
   vi.resetAllMocks()
   for (const path of roots.splice(0)) rmSync(path, { recursive: true, force: true })
@@ -33,6 +33,25 @@ function machO(path: string): void {
   writeFileSync(path, Buffer.from('cffaedfe00000000', 'hex'))
 }
 
+it.skipIf(process.platform === 'win32')('signs the interpreter once and leaves its command aliases as links', async () => {
+  const path = root()
+  const bin = join(path, 'dependencies/python/bin')
+  machO(join(bin, 'python3.12'))
+  for (const name of ['python', 'python3']) symlinkSync('python3.12', join(bin, name))
+  await expect(signMacOSRuntime(path, 'com.example.app', identity, 'arm64')).resolves.toBe(1)
+  expect(vi.mocked(signMacOSRuntimeCode).mock.calls.map(([file]) => file)).toEqual([join(bin, 'python3.12')])
+})
+
+it.skipIf(process.platform === 'win32').each(['outside', 'broken'])('refuses a link with an %s target before signing any file', async (kind) => {
+  const path = root()
+  const outside = root()
+  machO(join(path, 'addon.node'))
+  machO(join(outside, 'python3.12'))
+  symlinkSync(join(outside, kind === 'outside' ? 'python3.12' : 'missing'), join(path, 'python'))
+  await expect(signMacOSRuntime(path, 'com.example.app', identity, 'arm64')).rejects.toThrow(kind === 'outside' ? 'link python leaves the signed runtime' : 'ENOENT')
+  expect(signMacOSRuntimeCode).not.toHaveBeenCalled()
+})
+
 it('verifies the notarized Computer Use helper as a bundle and signs other bundles per file', async () => {
   const path = root()
   machO(join(path, helperBundle, 'Contents/MacOS/dsh-cua-native'))
@@ -42,7 +61,7 @@ it('verifies the notarized Computer Use helper as a bundle and signs other bundl
   machO(office)
   machO(join(path, 'addon.node'))
   await expect(signMacOSRuntime(path, 'com.example.app', identity, 'arm64')).resolves.toBe(2)
-  expect(verifyMacOSNotarizedApplication).toHaveBeenCalledExactlyOnceWith(join(path, helperBundle), identity)
+  expect(verifyMacOSHelperApplication).toHaveBeenCalledExactlyOnceWith(join(path, helperBundle), identity)
   expect(vi.mocked(signMacOSRuntimeCode).mock.calls.map(([file]) => file).sort()).toEqual([join(path, 'addon.node'), office].sort())
 })
 
@@ -50,7 +69,7 @@ it('rejects a helper bundle that fails notarized-application verification before
   const path = root()
   machO(join(path, helperBundle, 'Contents/MacOS/dsh-cua-native'))
   machO(join(path, 'addon.node'))
-  vi.mocked(verifyMacOSNotarizedApplication).mockImplementationOnce(() => { throw new Error('stapler validate exited with 65') })
+  vi.mocked(verifyMacOSHelperApplication).mockImplementationOnce(() => { throw new Error('stapler validate exited with 65') })
   await expect(signMacOSRuntime(path, 'com.example.app', identity, 'arm64')).rejects.toThrow('stapler validate')
   expect(signMacOSRuntimeCode).not.toHaveBeenCalled()
 })

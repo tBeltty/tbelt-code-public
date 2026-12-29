@@ -4,7 +4,9 @@ import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { parseRules, varReferences } from './stylesheet-scan.ts'
 
-const stylesheet = readFileSync(resolve(import.meta.dirname, '../src/styles/design-platform.css'), 'utf8')
+/** The platform palette and the tBelt Code sheet that restates part of it, in import order. */
+const stylesheet = ['design-platform.css', 'tbelt-palette.css']
+  .map(name => readFileSync(resolve(import.meta.dirname, '../src/styles', name), 'utf8')).join('\n')
 const illustration = readFileSync(resolve(import.meta.dirname, '../../ui-schedule/src/client/ScheduleEmptyIllustration.tsx'), 'utf8')
 const rules = parseRules(stylesheet)
 const PREFIX = '--dsw-alias-illustration-'
@@ -17,7 +19,7 @@ function definitions(dark: boolean): Map<string, string> {
   return new Map(rules.filter(rule => rule.selectors.includes(selector)).flatMap(rule => rule.declarations))
 }
 
-/** Read the two opaque color notations of design-platform.css: `rgb(r, g, b)` and `#rrggbb`. */
+/** Read the two opaque color notations of the palette sheets: `rgb(r, g, b)` and `#rrggbb`. */
 function parseColor(value: string): Rgb | undefined {
   const rgb = /^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/.exec(value)
   if (rgb !== null) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]

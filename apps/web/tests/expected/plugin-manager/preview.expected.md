@@ -1,17 +1,17 @@
-- heading "DSH badge skill" [level=3]
+- heading "tBelt Code badge skill" [level=3]
 - text: v{{version}} Experimental
-- paragraph: Let agents add a “powered by dsh” badge to documents, pull requests, and other outputs.
+- paragraph: Let agents add a “powered by tBelt Code” badge to documents, pull requests, and other outputs.
 - status
-- switch "Enable DSH badge skill": Enable
-- img "DSH badge skill feature preview"
-- tablist "DSH badge skill":
+- switch "Enable tBelt Code badge skill": Enable
+- img "tBelt Code badge skill feature preview"
+- tablist "tBelt Code badge skill":
   - tab "Settings" [selected]
 - tabpanel "Settings":
   - heading "Components" [level=4]
   - text: 1 total
   - list:
     - listitem:
-      - text: DSH Provide the official powered-by-DSH badge skill.
+      - text: tBelt Code Provide the official “powered by tBelt Code” badge skill.
       - code: skill-badge
       - code: "@deepseek-ai/dsh-skill-badge"
       - text: "Off"

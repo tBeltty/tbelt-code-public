@@ -1,5 +1,5 @@
-/* The tBelt Code identity: the --tbelt-* tokens from packages/client/ui-theme design-platform.css
-   and the rules in .agents/skills/atmos-ui-stylist. Dark only, one cyan accent, depth from surface steps. */
+/* The tBelt Code identity: the site's own values, close to the --tbelt-* tokens in
+   packages/client/ui-theme tbelt-palette.css, and the rules in .agents/skills/atmos-ui-stylist. Dark only, one cyan accent, depth from surface steps. */
 :root {
   color-scheme: dark;
   --bg-base: #101010;

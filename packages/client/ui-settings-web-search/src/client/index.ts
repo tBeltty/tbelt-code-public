@@ -1,7 +1,8 @@
 /**
  * The web-search settings page, browser half: which provider the `web`
- * namespace pins, and that provider's key. The page registers into the
- * Plugins page's `plugins.item` slot while the Host serves that namespace.
+ * namespace pins, and that provider's key. The page is a `settings.section`
+ * entry while the Host serves that namespace; the Plugins page keeps a card
+ * that leads to it.
  */
 
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -16,10 +17,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { WebSearchCard } from './WebSearchCard.tsx'
+import { WebSearchPointer, type WebSearchPointerFace } from './WebSearchPointer.tsx'
 import { WEB_NS, WebSearchCardController } from './web-search-card-controller.ts'
 import { en, es, el, fr, type WebSearchSettingsLocaleKey } from './locales.ts'
 
 export type { WebSearchCardProps } from './WebSearchCard.tsx'
+export type { WebSearchPointerFace, WebSearchPointerProps } from './WebSearchPointer.tsx'
 export type {
   WebSearchCardFace, WebSearchCardState, WebSearchKeyStatus, WebSearchProviderOption, WebSearchSettings,
 } from './web-search-card-controller.ts'
@@ -34,6 +37,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'settings.webSearch'
+
+/** Id of the settings page, and of the Plugins card that leads to it. */
+const SECTION = 'web-search'
 
 /** Required services (cordis fiber inject). */
 export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'remote.web', 'configForms']
@@ -54,7 +60,11 @@ export function apply(ctx: ClientContext): void {
     () => ctx.remote.$on('credentials/reference-updated', (ref) => { card.refreshCredential(ref) }),
     'ui-settings-web-search: credential invalidations',
   )
-  ctx.effect(() => ctx.configForms.whileServed([WEB_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
-    name: 'plugins.item', id: 'web-search', order: 20, label: () => t('title'), locale: NS, inject: () => card.inject(),
+  ctx.effect(() => ctx.configForms.whileServed([WEB_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: SECTION, order: 15, label: () => t('title'), locale: NS, inject: () => card.inject(),
   }, WebSearchCard))), 'ui-settings-web-search: page')
+  ctx.effect(() => ctx.configForms.whileServed([WEB_NS], () => ctx.slots.inject('plugins.item', () => ctx.slots.register({
+    name: 'plugins.item', id: SECTION, order: 20, label: () => t('title'), locale: NS,
+    inject: (): WebSearchPointerFace => ({ openPage: () => { ctx.get('settingsNavigation')?.openSection(SECTION) } }),
+  }, WebSearchPointer))), 'ui-settings-web-search: Plugins card')
 }

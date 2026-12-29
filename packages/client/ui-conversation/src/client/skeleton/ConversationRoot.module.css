@@ -813,6 +813,11 @@
     max-width: 120px;
   }
 
+  /* The open Session's title takes the room its row has left. */
+  .crumbCurrent {
+    max-width: 260px;
+  }
+
   .headerUtilities {
     margin-left: 6px;
   }

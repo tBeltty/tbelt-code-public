@@ -22,8 +22,9 @@ const NEUTRAL_BORDER = /--dsw-alias-border-/
 
 const sheetCss = readFileSync(
   fileURLToPath(new URL('../src/styles/gradient-shadow-text.css', import.meta.url)), 'utf8')
-const platformCss = readFileSync(
-  fileURLToPath(new URL('../src/styles/design-platform.css', import.meta.url)), 'utf8')
+/** The platform palette and the tBelt Code sheet that restates part of it, in import order. */
+const platformCss = ['design-platform.css', 'tbelt-palette.css'].map(name => readFileSync(
+  fileURLToPath(new URL(`../src/styles/${name}`, import.meta.url)), 'utf8')).join('\n')
 
 describe('elevation tokens', () => {
   const rules = parseRules(sheetCss)

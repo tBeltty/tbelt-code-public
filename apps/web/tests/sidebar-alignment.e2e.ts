@@ -23,7 +23,9 @@ const ACTION_TRAILING_INSET = 7
 const SEARCH_HEIGHT = 32
 const SEARCH_TRANSITION_MS = 180
 const HEADER_LABEL_OFFSET = 7
-const HEADER_ACTION_RIGHT_OFFSETS = { search: -61, view: -29, add: 3 }
+const HEADER_ACTION_RIGHT_OFFSETS = { view: -29, add: 3 }
+/** The header's own search control; the frame strip's button opens it, and it stays hidden while closed. */
+const SEARCH_FIELD_BUTTON = '[data-sidebar-workspace-header] button[aria-label="Search sessions"]'
 
 /**
  * Measure painted glyphs and pointer targets independently of the row's layout cells.
@@ -143,7 +145,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
 
   it('aligns the 32px expanded search with both edges of New session', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-search-alignment'))
-    const searchButton = page.getByRole('button', { name: 'Search sessions', exact: true })
+    const searchButton = page.locator(SEARCH_FIELD_BUTTON)
     const input = page.getByPlaceholder('Search session names', { exact: true })
     const search = input.locator('..')
     const newSession = page.locator('button[class*="newSession"]')
@@ -162,7 +164,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       await expect.poll(async () => {
         const reference = await newSession.boundingBox()
         if (reference === null) throw new Error('New session has no layout box')
-        const controls = [searchButton, page.getByRole('button', { name: 'View options', exact: true }), page.getByRole('button', { name: 'Add workspace', exact: true })]
+        const controls = [page.getByRole('button', { name: 'View options', exact: true }), page.getByRole('button', { name: 'Add workspace', exact: true })]
         const boxes = await Promise.all(controls.map(control => control.boundingBox()))
         return boxes.map(box => box === null ? null : box.x + box.width - reference.x - reference.width)
       }).toEqual(Object.values(HEADER_ACTION_RIGHT_OFFSETS))
@@ -170,7 +172,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       const referenceBox = await newSession.boundingBox()
       if (labelBox === null || referenceBox === null) throw new Error('Sidebar heading has no layout box')
       expect(labelBox.x - referenceBox.x).toBe(HEADER_LABEL_OFFSET)
-      await searchButton.click()
+      await page.locator('[data-session-search]').click()
       await expect.poll(() => searchButton.getAttribute('aria-expanded')).toBe('true')
       await expect.poll(measure, { timeout: 10_000 }).toEqual({ height: SEARCH_HEIGHT, leftOffset: 0, rightOffset: 0 })
       expect(await input.evaluate(element => element === document.activeElement)).toBe(true)
@@ -181,7 +183,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     expect(tripwire.warnings).toEqual([])
   })
 
-  it.each(['Search sessions', 'View options', 'Add workspace'])('keeps the %s tooltip visible across its full bounds', async (name) => {
+  it.each(['View options', 'Add workspace'])('keeps the %s tooltip visible across its full bounds', async (name) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-toolbar-tooltip'))
     const trigger = page.getByRole('button', { name, exact: true })
     await trigger.hover()
@@ -221,12 +223,11 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
 
   it('interpolates header spacing with the search expansion and collapse', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-search-transition'))
-    const header = page.locator('[class*="sectionHeader"]').filter({ has: page.getByRole('button', { name: 'Search sessions', exact: true }) })
+    const header = page.locator('[data-sidebar-workspace-header]')
     for (const expand of [true, false]) {
       const samples = await header.evaluate(async (element, { expand, duration }) => {
-        const button = element.querySelector<HTMLButtonElement>('button[aria-label="Search sessions"]')
         const input = element.querySelector<HTMLInputElement>('input')
-        if (button === null || input === null) throw new Error('Search controls are missing')
+        if (input === null) throw new Error('Search field is missing')
         // Pause transitions at their first frame, before scheduler delays can consume their duration.
         const pause = (event: Event): void => {
           if (event.target instanceof Element) {
@@ -237,7 +238,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
         try {
           await new Promise<void>((resolve) => {
             element.addEventListener('transitionrun', () => { resolve() }, { once: true })
-            if (expand) button.click()
+            if (expand) document.querySelector<HTMLButtonElement>('[data-session-search]')!.click()
             else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
           })
           const animations = element.getAnimations({ subtree: true })
@@ -292,22 +293,21 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     { usedSearch: false, entry: 'search' },
     { usedSearch: true, entry: 'search' },
     { usedSearch: true, entry: 'toggle-with-query' },
-  ] as const)('lands the header at its final rail-to-wide geometry ($entry, prior search: $usedSearch)', async ({ usedSearch, entry }) => {
+  ] as const)('lands the header at its final geometry when the sidebar opens ($entry, prior search: $usedSearch)', async ({ usedSearch, entry }) => {
     onTestFailed(() => saveFailureShot(page, `web-e2e-sidebar-rail-${entry}-${String(usedSearch)}`))
     if (usedSearch) {
-      await page.getByRole('button', { name: 'Search sessions', exact: true }).click()
+      await page.locator('[data-session-search]').click()
       const input = page.getByPlaceholder('Search session names', { exact: true })
       if (entry === 'toggle-with-query') await input.fill(sessionTitle)
       else await input.press('Escape')
     }
     await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
-    await expect.poll(() => page.getByRole('button', { name: 'Account menu', exact: true }).getAttribute('data-collapsed')).toBe('true')
+    await page.locator('[data-sidebar-collapsed]').waitFor()
     const add = page.getByRole('button', { name: 'Add workspace', exact: true })
     const samples = await add.evaluate(async (button, entry) => {
       const header = button.closest<HTMLElement>('[class*="sectionHeader"]')
       const root = header?.parentElement
       if (header === null || root === null || root === undefined) throw new Error('Workspace header is missing')
-      const railClass = root.className
       const measure = () => {
         const origin = root.getBoundingClientRect()
         const bounds = header.getBoundingClientRect()
@@ -324,21 +324,20 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
           paddingLeft: Number.parseFloat(style.paddingLeft), paddingRight: Number.parseFloat(style.paddingRight),
           gap: Number.parseFloat(style.columnGap),
           transitionDuration: style.transitionDuration,
-          searchExpanded: header.querySelector('button[aria-label="Search sessions"]')?.getAttribute('aria-expanded'),
         }
       }
       const first = await new Promise<ReturnType<typeof measure>>((resolve) => {
-        // Observe the first rendered wide frame after the rail gesture's React updates.
+        // Observe the first rendered wide frame after the opening gesture's React updates.
         const observer = new MutationObserver(() => {
-          if (root.className === railClass) return
+          if (document.querySelector('[data-sidebar-collapsed]') !== null) return
           observer.disconnect()
           requestAnimationFrame(() => { resolve(measure()) })
         })
-        observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+        observer.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-sidebar-collapsed'] })
         const trigger = entry === 'search'
-          ? root.querySelector<HTMLButtonElement>('button[aria-label="Search sessions"]')
+          ? document.querySelector<HTMLButtonElement>('[data-session-search]')
           : document.querySelector<HTMLButtonElement>('button[aria-label="Open sidebar"]')
-        if (trigger === null) { observer.disconnect(); throw new Error('Rail expansion trigger is missing') }
+        if (trigger === null) { observer.disconnect(); throw new Error('Sidebar opening control is missing') }
         trigger.click()
       })
       const headerTransitions = header.getAnimations()
@@ -355,10 +354,11 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     }, entry)
     expect(samples.headerTransitions).toEqual([])
     expect(samples.first.transitionDuration).toBe('0s')
-    expect(samples.first).toEqual(samples.last)
+    // Search gestures animate the spacing again once the sidebar has settled.
+    expect(samples.first).toEqual({ ...samples.last, transitionDuration: '0s' })
     expect(samples.first).toMatchObject(entry !== 'toggle'
-      ? { marginRight: 0, paddingLeft: 4, paddingRight: 4, gap: 0, searchExpanded: 'true' }
-      : { marginRight: -4, paddingLeft: 12, paddingRight: 1, gap: 4, searchExpanded: 'false' })
+      ? { marginRight: 0, paddingLeft: 4, paddingRight: 4, gap: 0 }
+      : { marginRight: -4, paddingLeft: 12, paddingRight: 1, gap: 4 })
     expect(samples.sameHeader).toBe(true)
     expect(samples.sameAdd).toBe(true)
     if (entry === 'search') {
@@ -373,7 +373,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     await page.getByRole('button', { name: 'View options', exact: true }).click()
     await page.getByRole('menuitem', { name: 'All conversations (show archived)', exact: true }).click()
     await expect.poll(() => page.locator('[data-row-key="session:sidebar-search-geometry"]').textContent()).toContain(archivedTitle)
-    await page.getByRole('button', { name: 'Search sessions', exact: true }).click()
+    await page.locator('[data-session-search]').click()
     await page.getByPlaceholder('Search session names', { exact: true }).fill('Archived geometry')
     const row = page.getByRole('treeitem').filter({ hasText: archivedTitle })
     await row.hover()

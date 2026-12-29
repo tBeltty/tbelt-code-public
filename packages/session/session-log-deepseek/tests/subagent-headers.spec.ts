@@ -19,7 +19,7 @@ async function harness(enabled = true): Promise<Context> {
   await ctx.plugin(SessionStore)
   await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(DeepSeekLlmApiExtensionRegistry)
-  await ctx.plugin(SessionLogDeepSeek, { enabled })
+  await ctx.plugin(SessionLogDeepSeek, { upload: enabled })
   return ctx
 }
 

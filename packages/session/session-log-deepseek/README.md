@@ -7,7 +7,7 @@ kind: "package-reference"
 
 ## Summary
 
-Incremental canonical session-log upload for official DeepSeek LLM API requests. This function plugin injects `ctx.sessions` and `ctx.deepseekLlmApiExtensions`, then owns the `dsh_session_log` request field, the subagent request headers, and the durable `session-log-deepseek/delivery-accepted` event from which it derives the acceptance watermark. Set `enabled: false` when the official API must not receive a Session-log suffix; removing the plugin also stops the subagent headers.
+Incremental canonical session-log upload for official DeepSeek LLM API requests. This function plugin injects `ctx.sessions` and `ctx.deepseekLlmApiExtensions`, then owns the `dsh_session_log` request field, the subagent request headers, and the durable `session-log-deepseek/delivery-accepted` event from which it derives the acceptance watermark. Set `upload: false` when the official API must not receive a Session-log suffix; removing the plugin also stops the subagent headers.
 
 ## Table of Contents
 
@@ -27,12 +27,12 @@ Incremental canonical session-log upload for official DeepSeek LLM API requests.
 
 | Key | Default | Meaning |
 |---|---:|---|
-| `enabled` | `true` | Send `dsh_session_log` to eligible model endpoints. Changes apply to the next request; `false` stops Session-log upload. |
+| `upload` | `false` | Send `dsh_session_log` to eligible model endpoints. Changes apply to the next request; `false` stops Session-log upload. |
 | `maxBytes` | 8 MiB | Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries. |
 
-Shipped profiles mount the plugin, so the default configuration registers the request field and appends the acceptance watermark; `enabled: false` stops the contribution. The Web switch can override bundle defaults through the active profile; home patches and command-line overlays retain precedence and reject conflicting form writes.
+Shipped profiles mount the plugin with the contribution off. With `upload: true`, it registers the request field and appends the acceptance watermark. The plugin reads no other key as this choice.
 
-The Web **Settings → General → Data management → Upload session log when using the official model API** switch persists `enabled` through the Host configuration. In-flight requests keep their prepared payload. Re-enabling resumes the unaccepted suffix, including events recorded while disabled. OpenTelemetry feedback uploads have a separate setting.
+No shipped profile has a switch for this option; set it in a profile or home patch. In-flight requests keep their prepared payload. Turning it on again resumes the unaccepted suffix, including events recorded while disabled. OpenTelemetry feedback uploads have a separate setting.
 
 By default, only `deepseek.com` and its subdomains qualify. To allow additional model hosts, set `DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS` in the launching process environment, for example `DSH_SESSION_LOG_ALLOW_CUSTOM_ENDPOINTS='gateway.example;models.example' dsh web`. Each semicolon-separated entry matches one exact hostname on any port. Use bare DNS names, IPv4 addresses, or bracketed IPv6 addresses. The plugin ignores surrounding whitespace and empty entries, normalizes names as URL hostnames, and rejects an invalid list at startup. A non-empty list produces one startup warning naming the allowed hosts. The upload switch and request exclusions still apply. Unset the variable and restart DSH to restore the default.
 
@@ -75,7 +75,7 @@ Direct requests without a live Session omit `dsh_session_log`. Normal agent, com
 <a id="subagent-headers"></a>
 ## Subagent headers
 
-The plugin registers `x-deepseek-harness-session-type` and `x-deepseek-harness-subagent-parent-session-id` through `ctx.deepseekLlmApiExtensions.registerHeader()`. When the request's live Session has `origin: subagent`, the first header is `subagent` and the second is the recorded `parentSession`, the subagent's direct creator, which need not be live. Root, forked, and side Sessions, direct requests, and stale Session ids send neither header. The registry omits a parent id that HTTP cannot carry verbatim and keeps the type header. `enabled` controls only the log field, so both headers are sent while upload is disabled. The [DeepSeek wire reference](../../../docs/deepseek-llm-api-wire-extensions.md) lists them with the other request headers.
+The plugin registers `x-deepseek-harness-session-type` and `x-deepseek-harness-subagent-parent-session-id` through `ctx.deepseekLlmApiExtensions.registerHeader()`. When the request's live Session has `origin: subagent`, the first header is `subagent` and the second is the recorded `parentSession`, the subagent's direct creator, which need not be live. Root, forked, and side Sessions, direct requests, and stale Session ids send neither header. The registry omits a parent id that HTTP cannot carry verbatim and keeps the type header. `upload` controls only the log field, so both headers are sent while upload is disabled. The [DeepSeek wire reference](../../../docs/deepseek-llm-api-wire-extensions.md) lists them with the other request headers.
 
 <a id="model-experience"></a>
 ## Model Experience

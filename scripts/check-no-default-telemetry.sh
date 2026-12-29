@@ -14,6 +14,7 @@ guarded='dsh-session-telemetry-otel|dsh-host-product-telemetry-otel|dsh-client-p
 forbidden_host='deepseeksvc\.com'
 
 # Print every guarded row of one cordis patch file that is not disabled.
+# The session log row has its own switch, `upload`; `enabled` does nothing there.
 enabled_rows() {
   awk -v guarded="$guarded" '
     function flush() {
@@ -23,7 +24,8 @@ enabled_rows() {
     /^[[:space:]]*- id:/ { flush(); id = $3 }
     $0 ~ "name: .?@deepseek-ai/(" guarded ")" { name = $0; sub(/.*name: /, "", name) }
     /^[[:space:]]+disabled: true[[:space:]]*$/ { off = 1 }
-    /^[[:space:]]+enabled: false[[:space:]]*$/ { off = 1 }
+    /^[[:space:]]+enabled: false[[:space:]]*$/ && name !~ /dsh-session-log-deepseek/ { off = 1 }
+    /^[[:space:]]+upload: false[[:space:]]*$/ && name ~ /dsh-session-log-deepseek/ { off = 1 }
     END { flush() }
   ' "$1"
 }
@@ -47,6 +49,15 @@ if [[ "${1:-}" == --self-test ]]; then
   [[ -n "$(enabled_rows "$tmp")" ]] || { echo 'self-test: enabled row was not rejected' >&2; exit 1; }
   printf '%s\n' '- insert:' '    - id: t' "      name: '@deepseek-ai/dsh-session-telemetry-otel'" '      disabled: true' > "$tmp"
   [[ -z "$(enabled_rows "$tmp")" ]] || { echo 'self-test: disabled row was rejected' >&2; exit 1; }
+  session_log() { printf '%s\n' '- insert:' '    - id: s' "      name: '@deepseek-ai/dsh-session-log-deepseek'" '      config:' "        $1" > "$tmp"; }
+  for setting in 'upload: true' 'enabled: false' 'maxBytes: 1'; do
+    session_log "$setting"
+    [[ -n "$(enabled_rows "$tmp")" ]] || { echo "self-test: session log row with '$setting' was not rejected" >&2; exit 1; }
+  done
+  session_log 'upload: false'
+  [[ -z "$(enabled_rows "$tmp")" ]] || { echo 'self-test: session log row with upload off was rejected' >&2; exit 1; }
+  printf '%s\n' '- insert:' '    - id: t' "      name: '@deepseek-ai/dsh-session-telemetry-otel'" '      config:' '        upload: false' > "$tmp"
+  [[ -n "$(enabled_rows "$tmp")" ]] || { echo 'self-test: telemetry row with only upload off was not rejected' >&2; exit 1; }
   echo 'self-test passed'
   exit 0
 fi

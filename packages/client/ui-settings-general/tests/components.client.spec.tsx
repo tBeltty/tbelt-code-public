@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { allowAllAccess, bindSnapshotSelector, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GeneralSectionComponentProps } from '../src/client/GeneralSection.tsx'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
+import { SettingsPageContext } from '../src/client/settings-parts.tsx'
 import {
   GeneralGroup, DisplayGroup, InteractionGroup, NotificationsGroup, DataGroup, UpdatesGroup,
 } from '../src/client/GeneralGroup.tsx'
@@ -139,7 +140,7 @@ describe('General group bodies', () => {
     const renderSlot = vi.fn(() => 'Preference content')
     const view = render(<Group {...kit} renderSlot={renderSlot} />)
     expect(view.container.textContent).toBe('Preference content')
-    expect(renderSlot).toHaveBeenCalledExactlyOnceWith(slotName, {})
+    expect(renderSlot).toHaveBeenCalledExactlyOnceWith(slotName, {}, undefined)
   })
 })
 
@@ -151,6 +152,7 @@ describe('GeneralSection', () => {
     )
     const props: GeneralSectionComponentProps = {
       ...kit, t, renderSlot, close: vi.fn(), useGroups: bindSnapshotSelector(source),
+      useItems: select => select(new Map()),
     }
     const view = render(<GeneralSection {...props} />)
     return { view, renderSlot, source }
@@ -166,6 +168,16 @@ describe('GeneralSection', () => {
     expect(renderSlot).toHaveBeenNthCalledWith(1, 'settings.general.group', {}, { only: 'custom' })
     expect(renderSlot).toHaveBeenNthCalledWith(2, 'settings.general.group', {}, { only: 'display' })
     expect(screen.getByTestId('slot-settings.general.group-custom')).toBeTruthy()
+  })
+
+  it('names a page with one subject in its title alone', () => {
+    const props: GeneralSectionComponentProps = {
+      ...kit, t, renderSlot: () => null, close: vi.fn(), useGroups: select => select([]),
+      useItems: select => select(new Map([['notifications', { label: 'Notifications', items: [{ id: 'desktop-attention', label: undefined }] }]])),
+    }
+    render(<SettingsPageContext value="general.notifications"><GeneralSection {...props} /></SettingsPageContext>)
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Notifications')
+    expect(screen.getByRole('heading', { level: 3 }).className).toContain('hiddenTitle')
   })
 
   it('follows group additions, localized labels, and removal through its injected source', () => {
@@ -330,14 +342,16 @@ describe('Desktop attention row', () => {
 
   it('renders nothing before the preferences load', () => {
     const state = createSnapshotStore<DesktopAttentionSettings | undefined>(undefined)
-    const { container } = render(<DesktopAttentionRow {...kit} t={t} useAttention={bindSnapshotSelector(state)} update={vi.fn()} />)
+    const { container } = render(<DesktopAttentionRow {...kit} t={t} useAttention={bindSnapshotSelector(state)} shown={['keepAwake']} update={vi.fn()} />)
     expect(container.innerHTML).toBe('')
   })
 
   it('toggles each preference and reports a failed save', async () => {
     const state = createSnapshotStore<DesktopAttentionSettings | undefined>(initial)
     const update = vi.fn(() => Promise.reject(new Error('write failed')))
-    render(<DesktopAttentionRow {...kit} t={t} useAttention={bindSnapshotSelector(state)} update={update} />)
+    render(<DesktopAttentionRow {...kit} t={t} useAttention={bindSnapshotSelector(state)} shown={['notifyWhenFocused', 'keepAwake']} update={update} />)
+    // The registration that shows two preferences leaves the third to another page.
+    expect(screen.queryByRole('switch', { name: en['attention.notifications.title'] })).toBeNull()
     fireEvent.click(screen.getByRole('switch', { name: en['attention.keepAwake.title'] }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe(en['attention.error']) })
     expect(update).toHaveBeenCalledWith({ keepAwake: false })

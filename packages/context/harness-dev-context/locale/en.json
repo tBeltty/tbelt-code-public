@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Harness development context",
-    "description": "Give the model the Harness source directory and Web URL without changing its system prompt."
+    "title": "tBelt Code development context",
+    "description": "Give the model the tBelt Code source directory and Web URL without changing its system prompt."
   }
 }

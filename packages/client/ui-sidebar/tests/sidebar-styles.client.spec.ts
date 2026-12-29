@@ -54,6 +54,16 @@ function reducedMotion(): string {
   return css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*)\n\}/u)?.[1] ?? ''
 }
 
+describe('SidebarTop.module.css', () => {
+  it('gives the brand row room only while a seat holds content', () => {
+    const top = readFileSync(fileURLToPath(new URL('../src/client/SidebarTop.module.css', import.meta.url)), 'utf8')
+    const sheet = transform({ filename: 'SidebarTop.module.css', code: Buffer.from(top), cssModules: { pattern: '[local]' } }).code.toString()
+    const row = (content: string) => `<div class="brand"><div data-slot="sidebar.brand.mark">${content}</div></div>`
+    const { document, getComputedStyle } = new JSDOM(`<style>${sheet}</style>${row('')}${row('<svg></svg>')}`).window
+    expect([...document.querySelectorAll('.brand')].map(element => getComputedStyle(element).display)).toEqual(['none', 'flex'])
+  })
+})
+
 describe('SidebarRoot.module.css', () => {
   it('uses a compact expanded navigation gap without shrinking the collapsed rail spacing', () => {
     expect(declarations('.panelList')?.get('gap')).toBe('2px')

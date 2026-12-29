@@ -2,6 +2,9 @@
 
 const RELEASES_URL = 'https://github.com/tBeltty/tbelt-code-public/releases'
 
+/** Page that always offers the newest installer, for a user whose app cannot check for updates. */
+export const DOWNLOAD_PAGE_URL = 'https://code.tbelt.online/#download'
+
 /** Longest notes text a native dialog shows; longer notes end with an ellipsis. */
 const MAX_NOTES_CHARS = 1200
 
@@ -24,13 +27,14 @@ export function feedReleaseName(name: string | null | undefined): string | undef
 }
 
 /**
- * Turn changelog Markdown into plain dialog text: headings lose their marker and list items get a bullet.
+ * Turn changelog Markdown into plain dialog text: headings lose their marker, list items get a bullet, and code
+ * loses its backticks.
  * @param markdown - Changelog section body.
  * @returns Plain text of at most 1200 characters.
  */
 export function releaseNotesDialogText(markdown: string): string {
   const text = markdown.split('\n')
-    .map(line => line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• '))
+    .map(line => line.replace(/^#{1,6}\s+/, '').replace(/^[-*]\s+/, '• ').replaceAll('`', ''))
     .join('\n').replace(/\n{3,}/g, '\n\n').trim()
   return text.length <= MAX_NOTES_CHARS ? text : `${text.slice(0, MAX_NOTES_CHARS - 1).trimEnd()}…`
 }

@@ -45,16 +45,8 @@ interface Rename {
   readonly manifest?: string
 }
 
-/** The mapping this codemod applies; `vendor/README.md` and `vendor/im/README.md` carry the same tables. */
+/** The mapping this codemod applies; `vendor/README.md` carries the same table. */
 const RENAMES: readonly Rename[] = [
-  { directory: 'core', upstream: '@satorijs/core', scoped: '@deepseek-ai/cordis-plugin-im-core', manifest: 'vendor/im/README.md' },
-  { directory: 'adapter-lark', upstream: '@satorijs/adapter-lark', scoped: '@deepseek-ai/cordis-plugin-im-adapter-lark', manifest: 'vendor/im/README.md' },
-  { directory: 'adapter-qq', upstream: '@satorijs/adapter-qq', scoped: '@deepseek-ai/cordis-plugin-im-adapter-qq', manifest: 'vendor/im/README.md' },
-  { directory: 'markdown', upstream: '@satorijs/markdown', scoped: '@deepseek-ai/cordis-plugin-im-markdown', manifest: 'vendor/im/README.md' },
-  { directory: 'element', upstream: '@satorijs/element', scoped: '@deepseek-ai/satori-element', manifest: 'vendor/im/README.md' },
-  { directory: 'element', upstream: '@cordisjs/element', scoped: '@deepseek-ai/cordis-element' },
-  { directory: 'http', upstream: '@cordisjs/http', scoped: '@deepseek-ai/cordis-plugin-http' },
-  { directory: 'fetch-file', upstream: '@cordisjs/fetch-file', scoped: '@deepseek-ai/cordis-fetch-file' },
   { directory: 'cordis', upstream: 'cordis', scoped: '@deepseek-ai/cordis' },
   { directory: 'cosmokit', upstream: 'cosmokit', scoped: '@deepseek-ai/cosmokit' },
   { directory: 'schemastery', upstream: 'schemastery', scoped: '@deepseek-ai/schemastery' },
@@ -89,11 +81,6 @@ interface GenericSkip {
 }
 
 const GENERIC_SKIPS: readonly GenericSkip[] = [
-  // Preserve the Cordis plugin metadata key and keyword; dependency keys have exact edits below.
-  { file: 'vendor/element/package.json', upstream: ['cordis'] },
-  { file: 'vendor/http/package.json', upstream: ['cordis'] },
-  { file: 'vendor/im/core/package.json', upstream: ['cordis'] },
-  { file: 'vendor/im/markdown/package.json', upstream: ['cordis'] },
   // `Symbol.for('schemastery')` and the `vendor:` metadata field are upstream identifiers.
   { file: 'vendor/schemastery/src/index.ts', upstream: ['schemastery'] },
   // Narrows a Standard Schema by the same upstream `vendor:` identifier.
@@ -140,6 +127,7 @@ const GENERIC_SKIPS: readonly GenericSkip[] = [
   { file: 'docs/upgrade-guide/v0.2.2-rc.1/subagent-interrupt-default/guide.zh.md', upstream: ['cordis'] },
   { file: 'docs/upgrade-guide/v0.2.3-alpha.2/apply-patch-default-on/guide.md', upstream: ['cordis'] },
   { file: 'docs/upgrade-guide/v0.2.3-alpha.2/apply-patch-default-on/guide.zh.md', upstream: ['cordis'] },
+  { file: 'docs/upgrade-guide/v0.3.0-rc.4/personal-skills-directory/guide.md', upstream: ['cordis'] },
   { file: 'scripts/gen-tool-catalog.ts', upstream: ['cordis'] },
   { file: 'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.md', upstream: ['cordis'] },
   { file: 'docs/upgrade-guide/v0.2.0-rc.2/schedule-bundle-retired/guide.zh.md', upstream: ['cordis'] },
@@ -232,20 +220,6 @@ const POSTCONDITIONS: readonly PostCondition[] = [
  * quote a neighbouring line the generic pass would rewrite.
  */
 const EXACT_EDITS: readonly ExactEdit[] = [
-  {
-    id: 'http-framework-dependencies',
-    file: 'vendor/http/package.json',
-    find: '"cordis": "workspace:~"',
-    replace: '"@deepseek-ai/cordis": "workspace:~"',
-    expect: 2,
-  },
-  {
-    id: 'im-core-framework-dependencies',
-    file: 'vendor/im/core/package.json',
-    find: '"cordis": "workspace:~"',
-    replace: '"@deepseek-ai/cordis": "workspace:~"',
-    expect: 2,
-  },
   {
     id: 'loader-diff-schemastery-import',
     file: 'vendor/loader/src/config/diff.ts',
@@ -360,25 +334,11 @@ const VENDORED_LIBRARY = /^@deepseek-ai\\/(?:(?:cosmokit|schemastery)(?:\\/|$)|c
     expect: 1,
   },
   {
-    id: 'vendoring-cookbook-tree-comment-zh',
-    file: 'docs/cookbook/adding-a-vendored-package.zh.md',
-    find: '  package.json     # from upstream; set "private": true, keep name/exports/type',
-    replace: '  package.json     # from upstream; rescope the name, keep exports/type (publishable release member, no private flag)',
-    expect: 1,
-  },
-  {
     // The checklist told the next vendoring to keep upstream's name.
     id: 'vendoring-cookbook-name-invariant',
     file: 'docs/cookbook/adding-a-vendored-package.md',
     find: "keep upstream's `name`/`version`/`exports`/`type`",
     replace: "rescope the `name` ([mapping](../rescope.md)) while keeping upstream's `exports`/`type`",
-    expect: 1,
-  },
-  {
-    id: 'vendoring-cookbook-name-invariant-zh',
-    file: 'docs/cookbook/adding-a-vendored-package.zh.md',
-    find: '保留上游的 `name`/`version`/`exports`/`type`',
-    replace: '改写 `name` 的 scope（[映射](../rescope.zh.md)），保留上游的 `exports`/`type`',
     expect: 1,
   },
   {

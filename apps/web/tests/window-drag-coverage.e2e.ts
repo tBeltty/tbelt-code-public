@@ -472,35 +472,19 @@ describe('web e2e: macOS window drag coverage', () => {
     } finally { await page.close() }
   })
 
-  it('keeps the macOS sidebar toggle stationary as its expanded content starts fading', async () => {
+  it('keeps the macOS sidebar toggle stationary while the sidebar closes', async () => {
     const { page, tripwire } = await desktopPage()
     try {
-      const open = page.getByRole('button', { name: 'Open sidebar', exact: true })
-      if (await open.isVisible()) await open.click()
-      const toggle = page.getByRole('button', { name: 'Collapse sidebar', exact: true })
+      const toggle = page.locator('[data-shell-leading] [data-sidebar-toggle]')
       await toggle.waitFor()
-      const positions = await toggle.evaluate(async (button) => {
-        if (!(button instanceof HTMLButtonElement)) throw new Error('Sidebar toggle is not a button')
-        const root = button.closest('[class*="topStrip"]')!.parentElement!
-        const position = () => ({
-          left: button.getBoundingClientRect().left - root.getBoundingClientRect().left,
-          transform: getComputedStyle(button).transform,
-        })
-        const before = position()
-        // Observe the class change before the 150ms fade can settle under host contention.
-        const fading = await new Promise<ReturnType<typeof position>>((resolve) => {
-          const observer = new MutationObserver(() => {
-            if (![...root.classList].some(name => name.includes('fading'))) return
-            observer.disconnect()
-            resolve(position())
-          })
-          observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-          button.click()
-        })
-        return { before, fading }
-      })
-      expect(positions.before.transform).toBe('matrix(1, 0, 0, 1, 4, 0)')
-      expect(positions.fading).toEqual(positions.before)
+      if (await toggle.getAttribute('aria-label') === 'Open sidebar') await toggle.click()
+      await settled(page)
+      const before = await toggle.boundingBox()
+      await toggle.click()
+      expect(await toggle.getAttribute('aria-label')).toBe('Open sidebar')
+      expect(await toggle.boundingBox()).toEqual(before)
+      await settled(page)
+      expect(await toggle.boundingBox()).toEqual(before)
       expect(tripwire.pageErrors).toEqual([])
     } finally {
       await page.close()
@@ -537,7 +521,7 @@ describe('web e2e: macOS window drag coverage', () => {
         }
         await settled(page)
         const before = await toolbarGeometry()
-        expect(before.top).toBe(platform === 'darwin' ? 0 : 40)
+        expect(before.top).toBe(platform === 'darwin' ? 45 : 41)
         expect(before.headingTop).toBe(8)
         expect(before.buttons).toHaveLength(2)
         expect(await body.evaluate(element => element.getBoundingClientRect().top))
@@ -591,11 +575,11 @@ describe('web e2e: macOS window drag coverage', () => {
       const pulsing = firstRecallPulse(page)
       await page.locator('[data-sidebar-right-expand]').click()
       await page.locator('[data-sidebar-right-panel][data-sidebar-right-open]').waitFor({ timeout: 15_000 })
-      // The panel slides in from the frame's right edge; probing before the slide
+      // The panel slides in from the frame's right edge and rests 9px before it; probing before the slide
       // settles measures the hidden position, where the band does not reach.
       await expect.poll(async () => page.locator('[data-sidebar-right-panel]').evaluate((element) => {
         const rect = element.getBoundingClientRect()
-        return Math.round(innerWidth - rect.right) === 0
+        return Math.round(innerWidth - rect.right) === 9
           && element.getAnimations({ subtree: true })
             .filter(animation => animation.timeline instanceof DocumentTimeline)
             .every(animation => animation.playState === 'finished' || animation.playState === 'idle')
@@ -821,6 +805,8 @@ describe('web e2e: macOS window drag coverage', () => {
         expect(isDraggableAt(await collectedRegions(page, INTERACTIVE_SELECTOR), ...point)).toBe(false)
       }
 
+      // The press that closed the sidebar left the pointer on this same button.
+      await page.mouse.move(1000, 900)
       const beforeTooltip = await collectedRegions(page, INTERACTIVE_SELECTOR)
       await opener.hover()
       await assertOverlay(page.getByRole('tooltip'), beforeTooltip)
@@ -861,11 +847,10 @@ describe('web e2e: macOS window drag coverage', () => {
 
       const surface = await collectedSurface(page, INTERACTIVE_SELECTOR)
       const { regions } = surface
-      // The row starts at the window's top edge: a page inset above it would be a strip
-      // no drag region covers, which is the dead band at the very top of this page.
-      expect(rect.y, 'the page head starts at the window’s top edge').toBeLessThanOrEqual(0.5)
-      // The page head owns its run, clearance included: that is the entry page's
-      // window strip, with no frame band behind it.
+      // The control strip above the page is draggable, and the row starts where the strip ends: an inset
+      // between them would be a band no drag region covers.
+      expect(rect.y, 'the page head starts at the control strip’s bottom edge').toBeLessThanOrEqual(45)
+      expect(isDraggableAt(regions, rect.x + 200, 20), 'the control strip above the page').toBe(true)
       expect(
         isDraggableAt(regions, rect.x + 40, rect.y + 8),
         'the plugin manager page head',

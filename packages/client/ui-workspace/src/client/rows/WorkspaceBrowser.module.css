@@ -110,6 +110,11 @@
     gap 180ms var(--ds-ease-in-out);
 }
 
+/* A search that opens the sidebar lands at its final spacing; the sidebar's own slide is the motion. */
+:global(:is([data-sidebar-collapsed], [data-animating])) .root:not(.rail) .sectionHeader.searchSpacingMotion {
+  transition: none;
+}
+
 .root:not(.rail) .sectionHeader:not(:has(.searchExpanded)) {
   margin-right: -4px;
   padding-right: 1px;
@@ -145,10 +150,13 @@
   transition-delay: 0s, 0s, 0s, 0s, 180ms;
 }
 
+/* The frame strip holds the search button; the closed field takes no room here. */
 .searchSlot {
   flex: 1;
-  max-width: 28px;
-  min-width: 28px;
+  max-width: 0;
+  min-width: 0;
+  overflow: hidden;
+  visibility: hidden;
   display: flex;
   align-items: center;
   margin-left: auto;
@@ -161,6 +169,7 @@
 
 .searchSlotExpanded {
   max-width: 100%;
+  visibility: visible;
   padding-left: 0;
 }
 

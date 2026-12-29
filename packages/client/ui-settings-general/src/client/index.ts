@@ -43,6 +43,7 @@ import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperTo
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
+import { settingsItemLedger } from './settings-item-ledger.ts'
 import { HostReleasePrompt, type HostReleasePromptInjected } from './HostReleasePrompt.tsx'
 import { en, es, el, fr, type SettingsKey } from './locales.ts'
 
@@ -107,12 +108,16 @@ export function apply(ctx: ClientContext): void {
   if (carrier?.protocolVersion === 1 && carrier.attention !== undefined) {
     const desktopAttention = new DesktopAttentionSource(carrier.attention)
     ctx.effect(() => () => { desktopAttention.dispose() }, 'ui-settings-general: desktop attention carrier')
+    const showing = (shown: DesktopAttentionRowInjected['shown']) => (): DesktopAttentionRowInjected => ({
+      hooks: { attention: desktopAttention.store }, shown,
+      update: patch => desktopAttention.update(patch),
+    })
     ctx.slots.inject('settings.general.group.notifications.item', () => ctx.slots.register({
       name: 'settings.general.group.notifications.item', id: 'desktop-attention', order: 16, locale: NS,
-      inject: (): DesktopAttentionRowInjected => ({
-        hooks: { attention: desktopAttention.store },
-        update: patch => desktopAttention.update(patch),
-      }),
+      inject: showing(['notifications', 'notifyWhenFocused']),
+    }, DesktopAttentionRow))
+    ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+      name: 'settings.general.group.display.item', id: 'keep-awake', order: 14, locale: NS, inject: showing(['keepAwake']),
     }, DesktopAttentionRow))
   }
   const desktopUpdate = new DesktopUpdateSource(carrier?.protocolVersion === 1 ? carrier.updates : undefined)
@@ -178,10 +183,13 @@ export function apply(ctx: ClientContext): void {
   let rows: readonly SettingsSectionRow[] = []
   let onboardingVersion = -1
   let onboardingSteps: readonly SettingsOnboardingStep[] = []
+  const items = settingsItemLedger(ctx)
   const shellInjected = (): SettingsRootInjected => ({
+    optionText: (namespace, key) => ctx.locale.bind(namespace)(key),
     openDesktopUpdate: () => { desktopUpdate.open() },
     reconnect: () => { connection.reconnect() },
     hooks: {
+      items,
       shortcuts: ctx.shortcuts.catalog,
       desktopUpdate: desktopUpdate.store,
       connectionState: connection.state,
@@ -246,9 +254,9 @@ export function apply(ctx: ClientContext): void {
           'web:macos': { code: 'Comma', modifiers: ['primary', 'alt'] },
           'web:windows': { code: 'Comma', modifiers: ['primary', 'alt'] },
         },
-        regions: ['page', 'editable', 'terminal'], modals: ['settings'],
+        regions: ['page', 'editable', 'terminal'], modals: ['settings', 'sidebar'],
         resolve: ({ modal }) => {
-          if (modal !== null && modal !== 'settings') return { status: 'blocked', reason: 'modal' }
+          if (modal !== null && modal !== 'settings' && modal !== 'sidebar') return { status: 'blocked', reason: 'modal' }
           return { status: 'handled', run: () => {
             if (modal === 'settings') closeTopModal(document)
             else shellInstance.actions.open()
@@ -315,7 +323,7 @@ export function apply(ctx: ClientContext): void {
       let version = -1
       let revision = -1
       let groups: readonly { id: string; label: string }[] = []
-      return { hooks: { groups: {
+      return { hooks: { items, groups: {
         getSnapshot: () => {
           const nextVersion = slots.getVersion('settings.general.group')
           const nextRevision = locale.getSnapshot().revision

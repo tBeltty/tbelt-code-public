@@ -23,6 +23,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { apply, inject, type OpenInAppActionInjected, type OpenPathInjected } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { OpenInAppAction } from '../src/client/OpenInAppAction.tsx'
+import { SessionDirectoryAction } from '../src/client/SessionDirectoryAction.tsx'
 import { OpenPathAction } from '../src/client/OpenPathAction.tsx'
 import { OpenPathEmptyAction } from '../src/client/OpenPathEmptyAction.tsx'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
@@ -374,7 +375,8 @@ describe('open-in-app browser half', () => {
   it('keeps the file-tree control without an independent Session header opener and removes it on teardown', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apps: [] }), { status: 200 })))
     const { ctx, fiber } = await bench()
-    expect(headerEntryIds(ctx)).toEqual([])
+    expect(headerEntryIds(ctx)).toEqual(['open-in-app'])
+    expect(ctx.slots.entries('conversation.session.header.utilities')[0]?.component).toBe(SessionDirectoryAction)
     expect(ctx.slots.entries('sidebar.right.tab.files.actions')[0]?.component).toBe(OpenInAppAction)
     await fiber.dispose()
     expect(headerEntryIds(ctx)).toEqual([])

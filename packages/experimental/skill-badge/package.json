@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-skill-badge",
-  "description": "Bundled dsh badge skill provider for tBelt Code",
+  "description": "Bundled tBelt Code badge skill provider",
   "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"

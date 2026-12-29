@@ -1574,6 +1574,17 @@ describe('WorkspaceBrowser', () => {
     expect(input.value).toBe('kept')
   })
 
+  it('keeps the search open through the click on the frame strip that opened it', () => {
+    const controls = createWorkspaceShortcutControls()
+    mount({ useWorkspaceShortcuts: bindSnapshotSelector(controls.state), requestSearch: controls.search })
+    render(<button type="button" data-session-search onClick={controls.search}><svg data-testid="strip-search" /></button>)
+    fireEvent.click(screen.getByTestId('strip-search'))
+    const search = screen.getByRole('button', { name: 'Buscar sesiones' })
+    expect(search.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(screen.getByTestId('strip-search'))
+    expect(search.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('opens a Host content hit, exits search, and reveals its hidden grouped row', async () => {
     createWorkspaceViewStore().create().actions.setGroupBy('workspace-tree')
     createWorkspaceViewStore().create().actions.setGroupExpanded('root', false)

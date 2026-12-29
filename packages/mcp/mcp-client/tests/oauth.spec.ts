@@ -223,6 +223,7 @@ describe('MCP OAuth', () => {
       expect(grant.clientId).toBe(expectedClientId)
       expect(client).toMatchObject({ client_id: expectedClientId, ...clientId === undefined ? { scope } : {} })
       expect(world.registrations()).toBe(clientId === undefined ? Math.min(index + 1, 2) : 0)
+      expect(new Set(world.registeredNames)).toEqual(new Set(clientId === undefined ? ['tBelt Code'] : []))
       const authorization = new URL(waiting.authorizationUrl!)
       expect(authorization.searchParams.get('scope')).toBe(scope)
       expect(authorization.searchParams.get('client_id')).toBe(expectedClientId)

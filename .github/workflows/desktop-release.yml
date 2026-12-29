@@ -1,5 +1,5 @@
 name: Desktop release
-run-name: Desktop release ${{ inputs.target }}${{ !inputs.upload && ' (no upload)' || '' }}
+run-name: ${{ inputs.clear_test_feed && 'Clear the macOS test feed' || format('Desktop release {0}', inputs.target) }}${{ inputs.macos_rehearsal && ' (macOS signing rehearsal)' || '' }}${{ inputs.update_feed == 'macos-test' && ' (macOS test feed)' || '' }}${{ !inputs.upload && ' (no upload)' || '' }}
 
 # Build one desktop installer and, when the update bucket is configured, upload
 # it so installed apps update themselves. Started by hand only; it builds the
@@ -13,11 +13,23 @@ run-name: Desktop release ${{ inputs.target }}${{ !inputs.upload && ' (no upload
 # Optional variables:   DOWNLOAD_BUCKET_LIMIT_GB (default 8) and DOWNLOAD_KEEP_VERSIONS
 #   (default 2). The upload keeps that many releases per platform, deletes older
 #   ones, and refuses to run if the bucket would still exceed the limit.
-# macOS signing:        CSC_LINK (base64 .p12 Developer ID certificate), CSC_KEY_PASSWORD,
-#   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER (secrets) and
-#   DSH_DESKTOP_MACOS_SIGNING_IDENTITY, DSH_DESKTOP_MACOS_TEAM_ID (variables).
-#   Without CSC_LINK the macOS build is ad-hoc signed and not notarized: users
-#   approve it once in System Settings, and it does not update itself.
+# macOS signing, in this order of preference:
+#   - MACOS_LOCAL_SIGNING_P12 (base64 .p12) and MACOS_LOCAL_SIGNING_PASSWORD
+#     (secrets): the project's own certificate, which must match the designated
+#     requirement committed in apps/desktop/scripts/macos-designated-requirement.txt.
+#     The build is not notarized: users approve the first install once, and
+#     every later release updates itself. The release is checked against that
+#     requirement before anything is uploaded.
+#   - CSC_LINK (base64 .p12 Developer ID certificate), CSC_KEY_PASSWORD,
+#     APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER (secrets) and
+#     DSH_DESKTOP_MACOS_SIGNING_IDENTITY, DSH_DESKTOP_MACOS_TEAM_ID (variables).
+#   - Neither: the build is ad-hoc signed and does not update itself.
+#   Only a build signed with the project certificate can be uploaded.
+#   The macOS signing rehearsal signs with a throwaway certificate made on the
+#   runner, checks the release against it, and never uploads.
+#   The macOS test feed uploads under tbelt-code/macos-test/ in the production
+#   bucket, so only builds made for that feed read it. clear_test_feed deletes
+#   that folder and builds nothing.
 # Windows builds here are unsigned (the signing setup needs a hardware token):
 # SmartScreen warns on first install, but they are uploaded and update
 # themselves like the other platforms.
@@ -33,6 +45,19 @@ on:
         description: Upload to the update bucket
         type: boolean
         default: true
+      update_feed:
+        description: Update feed (macos-test is a separate folder for update tests)
+        type: choice
+        options: [release, macos-test]
+        default: release
+      macos_rehearsal:
+        description: macOS only, sign with a throwaway certificate and never upload
+        type: boolean
+        default: false
+      clear_test_feed:
+        description: Build nothing and delete the macOS test feed (clear upload to leave the bucket unchanged)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -41,7 +66,7 @@ jobs:
   package:
     # Hosted runner minutes are free only for public repositories. Images are
     # pinned: a moved `ubuntu-latest` broke the Linux build (scripts/check-pinned-runners.sh).
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && !inputs.clear_test_feed }}
     runs-on: ${{ inputs.target == 'mac-arm64' && 'macos-26' || inputs.target == 'win-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     steps:
@@ -91,13 +116,95 @@ jobs:
         shell: bash
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
+          MACOS_LOCAL_SIGNING_P12: ${{ secrets.MACOS_LOCAL_SIGNING_P12 }}
+          REHEARSAL: ${{ inputs.macos_rehearsal }}
+          UPLOAD: ${{ inputs.upload }}
         run: |
-          if [[ -n "$CSC_LINK" ]]; then echo 'signed=true' >> "$GITHUB_OUTPUT"
-          else echo '::notice::CSC_LINK is not set; building an unsigned macOS release.'; echo 'signed=false' >> "$GITHUB_OUTPUT"
+          if [[ "$REHEARSAL" == 'true' ]]; then
+            if [[ "$UPLOAD" == 'true' ]]; then echo '::error::A macOS signing rehearsal never uploads; clear the upload option.'; exit 1; fi
+            mode=rehearsal
+          elif [[ -n "$MACOS_LOCAL_SIGNING_P12" ]]; then mode=local
+          elif [[ -n "$CSC_LINK" ]]; then mode=developer-id
+          else echo '::notice::No macOS signing secret is set; building an ad-hoc signed macOS release.'; mode=unsigned
           fi
+          echo "Signing mode: $mode"
+          # Installed copies update only to releases signed with the committed certificate.
+          if [[ "$UPLOAD" == 'true' && "$mode" != 'local' ]]; then
+            echo '::error::A macOS release is uploaded only when it is signed with the project certificate; set MACOS_LOCAL_SIGNING_P12 and MACOS_LOCAL_SIGNING_PASSWORD.'
+            exit 1
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+      # A throwaway identity proves the local signing path without the real key;
+      # its designated requirement replaces the committed one for this run only.
+      - name: Create a throwaway signing identity
+        if: steps.macos.outputs.mode == 'rehearsal'
+        shell: bash
+        env:
+          DSH_DESKTOP_APP_ID: ${{ vars.DSH_DESKTOP_APP_ID }}
+        run: |
+          folder="$RUNNER_TEMP/local-signing"
+          mkdir -m 700 "$folder"
+          password=$(/usr/bin/openssl rand -hex 16)
+          echo "::add-mask::$password"
+          export password
+          cat > "$folder/openssl.cnf" <<'CNF'
+          [ req ]
+          distinguished_name = dn
+          prompt = no
+          x509_extensions = codesign
+          [ dn ]
+          CN = tBelt Code Rehearsal Signing
+          [ codesign ]
+          basicConstraints = critical,CA:false
+          keyUsage = critical,digitalSignature
+          extendedKeyUsage = critical,codeSigning
+          CNF
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -keyout "$folder/key.pem" \
+            -out "$folder/certificate.pem" -config "$folder/openssl.cnf" 2>/dev/null
+          # The system LibreSSL writes a PKCS#12 file that security import reads.
+          /usr/bin/openssl pkcs12 -export -inkey "$folder/key.pem" -in "$folder/certificate.pem" \
+            -name 'tBelt Code Rehearsal Signing' -out "$folder/identity.p12" -passout env:password
+          rm -f "$folder/key.pem"
+          sha1=$(/usr/bin/openssl x509 -noout -fingerprint -sha1 -in "$folder/certificate.pem" | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
+          printf 'identifier "%s" and certificate leaf = H"%s"\n' "$DSH_DESKTOP_APP_ID" "$sha1" > "$folder/designated-requirement.txt"
+          cat "$folder/designated-requirement.txt"
+          {
+            echo "LOCAL_SIGNING_P12=$folder/identity.p12"
+            echo "LOCAL_SIGNING_PASSWORD=$password"
+            echo "LOCAL_SIGNING_REQUIREMENT=$folder/designated-requirement.txt"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare local signing
+        if: steps.macos.outputs.mode == 'local'
+        shell: bash
+        env:
+          MACOS_LOCAL_SIGNING_P12: ${{ secrets.MACOS_LOCAL_SIGNING_P12 }}
+          MACOS_LOCAL_SIGNING_PASSWORD: ${{ secrets.MACOS_LOCAL_SIGNING_PASSWORD }}
+        run: |
+          folder="$RUNNER_TEMP/local-signing"
+          mkdir -m 700 "$folder"
+          printf '%s' "$MACOS_LOCAL_SIGNING_P12" | base64 --decode > "$folder/identity.p12"
+          {
+            echo "LOCAL_SIGNING_P12=$folder/identity.p12"
+            echo "LOCAL_SIGNING_PASSWORD<<LOCAL_SIGNING_PASSWORD_END"
+            printf '%s\n' "$MACOS_LOCAL_SIGNING_PASSWORD"
+            echo "LOCAL_SIGNING_PASSWORD_END"
+          } >> "$GITHUB_ENV"
+
+      # electron-builder signs only with a valid identity, and a self-signed
+      # certificate becomes one once it is trusted for code signing.
+      - name: Trust the local signing certificate
+        if: steps.macos.outputs.mode == 'local' || steps.macos.outputs.mode == 'rehearsal'
+        shell: bash
+        run: |
+          folder="$RUNNER_TEMP/local-signing"
+          /usr/bin/openssl pkcs12 -in "$LOCAL_SIGNING_P12" -nokeys -clcerts -passin env:LOCAL_SIGNING_PASSWORD -out "$folder/trusted.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$folder/trusted.pem"
+          echo "Trusted certificate SHA-1: $(/usr/bin/openssl x509 -noout -fingerprint -sha1 -in "$folder/trusted.pem" | sed 's/.*=//; s/://g')"
 
       - name: Prepare macOS signing
-        if: inputs.target == 'mac-arm64' && steps.macos.outputs.signed == 'true'
+        if: inputs.target == 'mac-arm64' && steps.macos.outputs.mode == 'developer-id'
         shell: bash
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
@@ -131,6 +238,8 @@ jobs:
           DOWNLOAD_PROD_COS_BUCKET: ${{ vars.DOWNLOAD_PROD_COS_BUCKET }}
           DOWNLOAD_PROD_COS_SECRET_ID: ${{ secrets.DOWNLOAD_PROD_COS_SECRET_ID }}
           DOWNLOAD_PROD_COS_SECRET_KEY: ${{ secrets.DOWNLOAD_PROD_COS_SECRET_KEY }}
+          UPDATE_FEED: ${{ inputs.update_feed }}
+          SIGNING_MODE: ${{ steps.macos.outputs.mode }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -145,12 +254,23 @@ jobs:
           esac
           {
             echo "DSH_DESKTOP_AUTO_UPDATE_ENV=production"
+            echo "DSH_DESKTOP_UPDATE_FEED=$UPDATE_FEED"
             echo "DSH_DESKTOP_RELEASE_NAME=$RELEASE_NAME"
             echo "DSH_DESKTOP_RELEASE_NOTES_FILE=$RELEASE_NOTES_FILE"
             for name in DSH_DESKTOP_APP_ID DOWNLOAD_PROD_ORIGIN DOWNLOAD_PROD_COS_BUCKET DOWNLOAD_PROD_COS_SECRET_ID DOWNLOAD_PROD_COS_SECRET_KEY; do
               if [[ -n "${!name}" ]]; then printf '%s=%s\n' "$name" "${!name}"; fi
             done
-            if [[ '${{ steps.macos.outputs.signed }}' == 'true' ]]; then
+            case "$SIGNING_MODE" in
+              local|rehearsal)
+                echo "DSH_DESKTOP_MACOS_SIGNING=local"
+                printf 'CSC_LINK=%s\n' "$LOCAL_SIGNING_P12"
+                # Quoted so a password with spaces or # reads back intact.
+                printf 'CSC_KEY_PASSWORD="%s"\n' "$LOCAL_SIGNING_PASSWORD"
+                if [[ -n "${LOCAL_SIGNING_REQUIREMENT:-}" ]]; then
+                  printf 'DSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE=%s\n' "$LOCAL_SIGNING_REQUIREMENT"
+                fi ;;
+            esac
+            if [[ "$SIGNING_MODE" == 'developer-id' ]]; then
               printf 'CSC_LINK=%s\n' "$CSC_LINK_FILE"
               for name in CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER DSH_DESKTOP_MACOS_SIGNING_IDENTITY DSH_DESKTOP_MACOS_TEAM_ID; do
                 printf '%s=%s\n' "$name" "${!name}"
@@ -173,13 +293,15 @@ jobs:
 
       - name: Package
         shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.macos.outputs.mode }}
         run: |
           desktop() { pnpm --filter @deepseek-ai/dsh-desktop run "$1" -- --build-version '${{ steps.version.outputs.version }}'; }
           case '${{ inputs.target }}' in
             linux-x64) desktop package:linux:x64 ;;
             mac-arm64)
-              if [[ '${{ steps.macos.outputs.signed }}' == 'true' ]]; then desktop package:mac:arm64
-              else desktop package:mac:arm64:unsigned-release
+              if [[ "$SIGNING_MODE" == 'unsigned' ]]; then desktop package:mac:arm64:unsigned-release
+              else desktop package:mac:arm64
               fi ;;
             win-x64)   desktop package:win:x64:unsigned-release ;;
           esac
@@ -196,13 +318,47 @@ jobs:
           (( ${#images[@]} == 1 )) || { echo "::error::expected one disk image, found ${#images[@]}"; exit 1; }
           apps/desktop/scripts/smoke-macos-installer.sh "${images[0]}"
 
-      - name: Keep the picture of the installed app
+      # Installs the version people have today, opens it, installs this build over it and opens that with the same data.
+      - name: Check that the published version updates to this build
+        shell: bash
+        timeout-minutes: 20
+        env:
+          DOWNLOAD_PROD_ORIGIN: ${{ vars.DOWNLOAD_PROD_ORIGIN }}
+        run: |
+          if [[ -z "$DOWNLOAD_PROD_ORIGIN" ]]; then echo '::notice::No download origin is set, so there is no published version to update from.'; exit 0; fi
+          check() { "$@" pnpm --filter @deepseek-ai/dsh-desktop run smoke:installed-update '${{ inputs.target }}' '.desktop-build/targets/${{ inputs.target }}/artifacts'; }
+          if [[ '${{ inputs.target }}' == 'linux-x64' ]]; then
+            command -v xvfb-run > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq xvfb > /dev/null; }
+            check xvfb-run -a
+          else check env
+          fi
+
+      - name: Keep the pictures of the disk image and the installed app
         if: inputs.target == 'mac-arm64'
         uses: actions/upload-artifact@v4
         with:
           name: installed-app-${{ inputs.target }}
-          path: ${{ runner.temp }}/installed-app.png
+          path: ${{ runner.temp }}/installed-app*.png
           if-no-files-found: warn
+
+      # The upload repeats this check; running it here also covers builds that are
+      # not uploaded. The rehearsal then proves a wrong requirement is refused.
+      - name: Check the release against its designated requirement
+        if: steps.macos.outputs.mode == 'local' || steps.macos.outputs.mode == 'rehearsal'
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.macos.outputs.mode }}
+        run: |
+          artifacts=(apps/desktop/.desktop-build/targets/mac-arm64/artifacts/*.zip apps/desktop/.desktop-build/targets/mac-arm64/artifacts/*.dmg)
+          verify() { pnpm --filter @deepseek-ai/dsh-desktop run verify:mac-release -- "${artifacts[@]/#/$PWD/}"; }
+          verify
+          if [[ "$SIGNING_MODE" == 'rehearsal' ]]; then
+            cp "$LOCAL_SIGNING_REQUIREMENT" "$LOCAL_SIGNING_REQUIREMENT.good"
+            sed -E 's/H"[0-9a-f]{40}"/H"0000000000000000000000000000000000000000"/' "$LOCAL_SIGNING_REQUIREMENT.good" > "$LOCAL_SIGNING_REQUIREMENT"
+            if verify; then echo '::error::A release signed by another certificate passed the check.'; exit 1; fi
+            echo 'A wrong designated requirement was refused, as expected.'
+            mv "$LOCAL_SIGNING_REQUIREMENT.good" "$LOCAL_SIGNING_REQUIREMENT"
+          fi
 
       - name: Upload to the update bucket
         if: inputs.upload
@@ -211,6 +367,7 @@ jobs:
           DOWNLOAD_S3_ENDPOINT: ${{ vars.DOWNLOAD_S3_ENDPOINT }}
           DOWNLOAD_BUCKET_LIMIT_GB: ${{ vars.DOWNLOAD_BUCKET_LIMIT_GB }}
           DOWNLOAD_KEEP_VERSIONS: ${{ vars.DOWNLOAD_KEEP_VERSIONS }}
+          UPDATE_FEED: ${{ inputs.update_feed }}
         run: |
           case '${{ inputs.target }}' in
             linux-x64) pnpm --filter @deepseek-ai/dsh-desktop run upload:linux:x64 ;;
@@ -218,12 +375,14 @@ jobs:
             win-x64)   pnpm --filter @deepseek-ai/dsh-desktop run upload:win:x64 ;;
           esac
           # A fixed URL that always serves the newest installer, for the download site.
+          # Test feed builds never replace it.
+          if [[ "$UPDATE_FEED" == 'macos-test' ]]; then exit 0; fi
           pnpm --filter @deepseek-ai/dsh-desktop run "upload:latest:${{ inputs.target == 'linux-x64' && 'linux:x64' || inputs.target == 'mac-arm64' && 'mac:arm64' || 'win:x64' }}"
 
       - name: Remove release settings
         if: always()
         shell: bash
-        run: rm -f apps/desktop/.env.linux apps/desktop/.env.macos apps/desktop/.env.windows
+        run: rm -rf apps/desktop/.env.linux apps/desktop/.env.macos apps/desktop/.env.windows "$RUNNER_TEMP/local-signing"
 
       - name: Keep the installer as a workflow artifact
         uses: actions/upload-artifact@v4
@@ -233,3 +392,29 @@ jobs:
             apps/desktop/.desktop-build/targets/${{ inputs.target }}/artifacts/*
             apps/desktop/.desktop-build/targets/${{ inputs.target }}/unsigned-artifacts/*
           if-no-files-found: error
+
+  clear-test-feed:
+    if: ${{ !github.event.repository.private && inputs.clear_test_feed }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Delete the macOS test feed
+        if: inputs.upload
+        env:
+          DOWNLOAD_S3_ENDPOINT: ${{ vars.DOWNLOAD_S3_ENDPOINT }}
+          DOWNLOAD_PROD_COS_BUCKET: ${{ vars.DOWNLOAD_PROD_COS_BUCKET }}
+          DOWNLOAD_PROD_COS_SECRET_ID: ${{ secrets.DOWNLOAD_PROD_COS_SECRET_ID }}
+          DOWNLOAD_PROD_COS_SECRET_KEY: ${{ secrets.DOWNLOAD_PROD_COS_SECRET_KEY }}
+        run: pnpm --filter @deepseek-ai/dsh-desktop run clear:macos-test-feed

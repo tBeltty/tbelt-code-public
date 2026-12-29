@@ -4,6 +4,8 @@
  * Import and authorize the required p12 before work; delete the owned keychain after work settles.
  * Children receive only its path, never the p12 password. Existing login keychains are not unlocked.
  * The owned keychain is prepended to the user search list for the run and the previous list is restored.
+ * In local signing mode the p12 certificate must be the one the designated requirement pins and a valid code-signing
+ * identity, which a self-signed certificate becomes once trusted for code signing; setup fails otherwise.
  * Abrupt process termination requires the CI runner to clean its temporary directory.
  * @param environment Validated platform configuration with local CSC_LINK and CSC_KEY_PASSWORD.
  * @param action All signing work, settled before cleanup.

@@ -27,7 +27,7 @@
 
 - id: session-log-deepseek
   config:
-    enabled: false
+    upload: false
 
 # Time sampling is wall-clock dependent and unrelated to the MCP tools.
 - id: time-context

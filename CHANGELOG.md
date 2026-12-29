@@ -4,6 +4,36 @@ What changed in each version of tBelt Code, newest first. Versions follow [Seman
 
 ## [Unreleased]
 
+## [0.3.0-rc.4.20261229] - 2026-12-29
+
+### Before you update
+
+- On macOS, install this version by hand once. macOS then asks again for microphone and computer use access.
+- Sending conversation logs to DeepSeek is off, even if your profile file turned it on. Set it again to keep sending.
+
+### New
+
+- Drag an image from a conversation or a preview into another app or a folder.
+- In Settings, search for an option by its name.
+- Open a conversation's folder in another app with the button above it.
+- On macOS, the View menu opens the sidebars and session search.
+
+### Improvements
+
+- The app has a new look. In the message box, the model and permission menus swapped sides.
+- Settings is split into short pages and fits narrow windows.
+- On macOS, the app installs new versions when you confirm the update prompt.
+- Open Settings from the application menu.
+- On macOS, Shift+Command+V pastes text without its formatting.
+- If an update check fails, a button opens the download page.
+- The optional badge for documents now says powered by tBelt Code.
+
+### Fixes
+
+- The app opens even when another program uses its network port.
+- In the update prompt, the notes no longer show under the buttons.
+- Texts that still used an older name now say tBelt Code.
+
 ## [0.3.0-rc.4.20261223.3] - 2026-12-23
 
 ### Before you update
@@ -483,7 +513,8 @@ What changed in each version of tBelt Code, newest first. Versions follow [Seman
 - Downloads always give you the newest installer.
 - When a key runs out of credit, the app says so.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261223.3...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261229...HEAD
+[0.3.0-rc.4.20261229]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261229
 [0.3.0-rc.4.20261223.3]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.3
 [0.3.0-rc.4.20261223.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.2
 [0.3.0-rc.4.20261223]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223

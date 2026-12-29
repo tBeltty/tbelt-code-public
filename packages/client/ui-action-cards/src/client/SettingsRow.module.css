@@ -13,9 +13,6 @@
 }
 
 .description {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   margin-top: 4px;
   color: var(--dsw-alias-label-secondary);
   font-size: 12px;
@@ -23,9 +20,11 @@
 }
 
 .infoButton {
-  flex: none;
   width: 20px;
   height: 20px;
+  /* Follows the last word, without making its line taller. */
+  margin: -1px 0 -1px 4px;
   padding: 0;
+  vertical-align: middle;
   color: var(--dsw-alias-label-caption);
 }

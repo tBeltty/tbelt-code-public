@@ -24,6 +24,25 @@ const UPDATE_ENVIRONMENTS = {
 
 const UPDATE_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])
 
+/** Environment variable that selects the update feed folder: `release` (default) or `macos-test`. */
+export const DESKTOP_UPDATE_FEED_ENV = 'DSH_DESKTOP_UPDATE_FEED'
+
+/** Production bucket folder of the macOS update rehearsal feed, apart from the release feeds under `dsh-desk/`. */
+export const MACOS_TEST_FEED_PREFIX = 'tbelt-code/macos-test'
+
+/**
+ * Resolve the update feed folder a build points at.
+ * @param {NodeJS.ProcessEnv} env - Packaging or upload environment.
+ * @returns {'release' | 'macos-test'} `release` when the setting is absent.
+ */
+export function resolveDesktopUpdateFeed(env) {
+  const value = env[DESKTOP_UPDATE_FEED_ENV]?.trim() || 'release'
+  if (value !== 'release' && value !== 'macos-test') {
+    throw new Error(`desktop auto-update: ${DESKTOP_UPDATE_FEED_ENV} must be "release" or "macos-test"`)
+  }
+  return value
+}
+
 /**
  * Resolve the update deployment, defaulting local release work to test.
  * @param {NodeJS.ProcessEnv} env - Packaging or upload environment.
@@ -128,12 +147,16 @@ function httpsOrigin(value, name) {
  * @param {NodeJS.ProcessEnv} env - Packaging or upload environment.
  * @param {NodeJS.Platform} platform - Target Node.js platform.
  * @param {string} arch - Target Node.js architecture.
- * @returns {{ environment: 'test' | 'production', target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string }} Resolved updater configuration.
- * @throws {Error} When the test deployment lacks a valid HTTPS origin or a 32-character lowercase hexadecimal release ID.
+ * @returns {{ environment: 'test' | 'production', feed: 'release' | 'macos-test', target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string }} Resolved updater configuration.
+ * @throws {Error} When the test deployment lacks a valid HTTPS origin or a 32-character lowercase hexadecimal release ID, or the macOS test feed is selected for another target or deployment.
  */
 export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
   const environment = resolveDesktopAutoUpdateEnvironment(env)
   const target = resolveDesktopAutoUpdateTarget(platform, arch)
+  const feed = resolveDesktopUpdateFeed(env)
+  if (feed === 'macos-test' && (environment !== 'production' || !target.startsWith('mac-'))) {
+    throw new Error(`desktop auto-update: ${DESKTOP_UPDATE_FEED_ENV}=macos-test requires a macOS target and ${DESKTOP_AUTO_UPDATE_ENV}=production`)
+  }
   const deployment = UPDATE_ENVIRONMENTS[environment]
   let origin = deployment.fixedOrigin
   if (origin === undefined) {
@@ -141,7 +164,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
     if (originEnvName === undefined) throw new Error('desktop auto-update: selected deployment has no origin')
     origin = httpsOrigin(requiredEnvironmentValue(env, originEnvName), originEnvName)
   }
-  let releasePrefix = 'dsh-desk'
+  let releasePrefix = feed === 'macos-test' ? MACOS_TEST_FEED_PREFIX : 'dsh-desk'
   if (environment === 'test') {
     const releaseId = requiredEnvironmentValue(env, 'DOWNLOAD_TEST_RELEASE_ID')
     if (!/^[a-f0-9]{32}$/u.test(releaseId)) {
@@ -152,6 +175,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
   const keyPrefix = `${releasePrefix}/feeds/${target}`
   return {
     environment,
+    feed,
     target,
     origin,
     keyPrefix,
@@ -165,7 +189,7 @@ export function resolveDesktopAutoUpdateConfig(env, platform, arch) {
  * @param {NodeJS.ProcessEnv} env - Upload environment.
  * @param {NodeJS.Platform} platform - Target Node.js platform.
  * @param {string} arch - Target Node.js architecture.
- * @returns {{ environment: 'test' | 'production', target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string, bucket: string, secretIdEnvName: string, secretKeyEnvName: string }} Resolved upload configuration.
+ * @returns {{ environment: 'test' | 'production', feed: 'release' | 'macos-test', target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64', origin: string, publicUrl: string, keyPrefix: string, binaryKeyPrefix: string, bucket: string, secretIdEnvName: string, secretKeyEnvName: string }} Resolved upload configuration.
  * @throws {Error} When the selected deployment lacks a bucket or valid updater configuration.
  */
 export function resolveDesktopUploadConfig(env, platform, arch) {

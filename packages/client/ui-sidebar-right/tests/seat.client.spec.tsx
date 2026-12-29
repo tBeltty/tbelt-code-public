@@ -93,7 +93,7 @@ async function mountSeat(viewportWidth = 1440, canShow = true, entryCount = 0, o
     'sidebar-right.test.opener': { kind: 'single', scope: 'session' },
     'rightbar': { kind: 'single', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },
-    'conversation.session.header.corner': { kind: 'single', scope: 'session' },
+    'shell.trailing': { kind: 'single', scope: 'root' },
   })
   await runtime.sessions.add({ id: SESSION })
   let reference = runtime.sessions.retainFor(runtime.ctx, SESSION, { source: 'mainView', facets: { conversation: true } })
@@ -709,12 +709,12 @@ describe('RightbarSeat presentation', () => {
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(false)
     act(() => { h.actions.splitPane(SESSION) })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(false)
-    fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    act(() => { h.controller.toggleExpanded() })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(false)
     act(() => { h.actions.setExpanded(SESSION, true) })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(true)
     // Closing before the slide ends clears the mark.
-    fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    act(() => { h.controller.toggleExpanded() })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(false)
     // Leaving the screen cancels the slide, so returning shows the items in place.
     act(() => { h.actions.setExpanded(SESSION, true) })
@@ -748,7 +748,7 @@ describe('RightbarSeat presentation', () => {
     expect(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width')).toBe('420px')
     fireEvent.click(element(h.view.container, '[data-sidebar-right-mode]'))
     expect(h.layout().mode).toBe('fullscreen')
-    expect(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width')).toBe('calc(100vw + 1px)')
+    expect(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width')).toBe('calc(100vw - var(--dsh-frame-main-start, 0px))')
     expect(panel.dataset['sidebarRightPanel']).toBe('fullscreen')
     expect(element(h.view.container, '[data-tab-body]')).toBe(body)
     expect(h.frame.openRightbar).toHaveBeenLastCalledWith(true, true)
@@ -757,7 +757,7 @@ describe('RightbarSeat presentation', () => {
     expect(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width')).toBe('420px')
     expect(element(h.view.container, '[data-tab-body]')).toBe(body)
     expect(h.frame.openRightbar).toHaveBeenLastCalledWith(true, false)
-    fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    act(() => { h.controller.toggleExpanded() })
     expect(h.layout().expanded).toBe(false)
     expect(h.frame.closeRightbar).toHaveBeenCalled()
   })
@@ -898,7 +898,7 @@ describe('RightbarSeat fullscreen entry', () => {
     vi.spyOn(element(h.view.container, '[data-sidebar-right-panel]'), 'getAnimations').mockReturnValue([slide.animation])
     h.open()
     expect(h.frame.openRightbar).not.toHaveBeenCalled()
-    if (change === 'close') fireEvent.click(element(h.view.container, '[data-sidebar-right-toggle]'))
+    if (change === 'close') act(() => { h.controller.toggleExpanded() })
     else if (change === 'push') fireEvent.click(element(h.view.container, '[data-sidebar-right-mode]'))
     else if (change === 'session') {
       await h.runtime.sessions.add({ id: OTHER })
@@ -1110,12 +1110,10 @@ describe('slot-owned useTabInfo', () => {
       label: id, aliases: [], binding: null, modified: true, conflicts: [], issue: null,
       keys: ['Ctrl', 'G'], aria: 'Control+G' })
     act(() => {
-      h.catalog.set(['page.close', 'pane.fullscreen.toggle', 'sidebar.right.toggle'].map(entry))
+      h.catalog.set(['page.close', 'pane.fullscreen.toggle'].map(entry))
       h.controller.toggleExpanded()
     })
-    for (const selector of ['[data-sidebar-right-mode]', '[data-sidebar-right-toggle]']) {
-      expect(element(h.view.container, selector).getAttribute('aria-keyshortcuts')).toBe('Control+G')
-    }
+    expect(element(h.view.container, '[data-sidebar-right-mode]').getAttribute('aria-keyshortcuts')).toBe('Control+G')
   })
 
   it('explains the two-pane limit and adds a guide only to a pane without one', async () => {

@@ -1,119 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`sidebar shell snapshots > renders Windows caption controls in expanded and collapsed states > windows collapsed 1`] = `
-<div
-  data-plugin=""
-  data-slot="sidebar"
-  style="display: contents;"
->
-  <div
-    class="root collapsed railIn quietBars"
-    style=""
-  >
-    <div
-      class="logoRow"
-      data-window-drag="true"
-    >
-      <button
-        aria-label="Open sidebar"
-        class="iconButton toggle"
-        data-sidebar-toggle="true"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="panelIcon"
-          data-content="d95b7908"
-          data-icon="dsw-icon-panel-left-outline-regular"
-          height="16"
-          width="16"
-        />
-        <div
-          data-plugin=""
-          data-slot="sidebar.toggle.badge"
-          style="display: contents;"
-        />
-      </button>
-    </div>
-    <div
-      class="newSessionRow"
-    >
-      <div
-        data-plugin=""
-        data-slot="sidebar.session.action"
-        style="display: contents;"
-      >
-        <button
-          aria-label="New session"
-          class="newSession"
-          type="button"
-        >
-          <span
-            class="newSessionLabelMask"
-          >
-            <span
-              class="newSessionContent"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="6e5e38f3"
-                data-icon="dsw-icon-new-chat-outline-regular"
-                height="16"
-                width="16"
-              />
-            </span>
-          </span>
-        </button>
-      </div>
-    </div>
-    <div
-      class="scrollRegion"
-    >
-      <div
-        class="scrollArea"
-      >
-        <div
-          class="regionArea"
-        >
-          <div
-            data-plugin=""
-            data-slot="sidebar.workspaces"
-            style="display: contents;"
-          />
-        </div>
-      </div>
-      <span
-        aria-hidden="true"
-        class="scrollFade"
-      />
-    </div>
-    <div
-      class="footArea"
-    >
-      <div
-        class="footerActions"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.footer.action"
-          style="display: contents;"
-        />
-      </div>
-      <div
-        class="settingsArea"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.settings"
-          style="display: contents;"
-        />
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`sidebar shell snapshots > renders Windows caption controls in expanded and collapsed states > windows expanded 1`] = `
+exports[`sidebar shell snapshots > renders the expanded column (New Session button, empty holes) 1`] = `
 <div
   data-plugin=""
   data-slot="sidebar"
@@ -124,230 +11,20 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
     style="width: 300px;"
   >
     <div
-      class="logoRow"
-      data-window-drag="true"
-    >
-      <button
-        aria-label="New session"
-        class="brand wide"
-        tabindex="-1"
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          class="brandIdentity"
-        >
-          <span
-            class="brandMark"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <span
-                class="copyVersion"
-                data-copy-version="true"
-              >
-                <svg
-                  aria-hidden="true"
-                  data-content="23849037"
-                  fill="none"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  width="24"
-                />
-              </span>
-            </div>
-          </span>
-          <span
-            class="brandName"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.name"
-              style="display: contents;"
-            >
-              <span
-                class="localBuildBrand copyVersion"
-                data-copy-version="true"
-              >
-                <span
-                  class="localBuildTitle"
-                >
-                  tBelt Code
-                </span>
-                <span
-                  class="buildVersion"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
-              </span>
-            </div>
-            <span
-              class="tag previewBadge"
-              data-tone="info"
-            >
-              Preview
-            </span>
-          </span>
-        </span>
-      </button>
-      <button
-        aria-label="Collapse sidebar"
-        class="iconButton toggle"
-        data-sidebar-toggle="true"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="panelIcon"
-          data-content="d95b7908"
-          data-icon="dsw-icon-panel-left-outline-regular"
-          height="16"
-          width="16"
-        />
-      </button>
-    </div>
-    <div
-      class="newSessionRow"
+      class="brand"
     >
       <div
         data-plugin=""
-        data-slot="sidebar.session.action"
+        data-slot="sidebar.brand.mark"
         style="display: contents;"
-      >
-        <button
-          aria-label="New session"
-          class="newSession"
-          type="button"
-        >
-          <span
-            class="newSessionLabelMask"
-          >
-            <span
-              class="newSessionContent"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="532cf99a"
-                data-icon="dsw-icon-new-chat-outline-medium"
-                height="14"
-                width="14"
-              />
-              <span
-                class="newSessionLabel wide"
-              >
-                New Session
-              </span>
-            </span>
-          </span>
-        </button>
-      </div>
-    </div>
-    <div
-      class="scrollRegion"
-    >
+      />
       <div
-        class="scrollArea"
-        data-sidebar-scrollport=""
-      >
-        <div
-          class="regionArea"
-        >
-          <div
-            data-plugin=""
-            data-slot="sidebar.workspaces"
-            style="display: contents;"
-          />
-        </div>
-      </div>
-      <span
-        aria-hidden="true"
-        class="scrollFade"
+        data-plugin=""
+        data-slot="sidebar.brand.name"
+        style="display: contents;"
       />
     </div>
     <div
-      class="footArea"
-    >
-      <div
-        class="footerActions"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.footer.action"
-          style="display: contents;"
-        />
-      </div>
-      <div
-        class="settingsArea"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.settings"
-          style="display: contents;"
-        />
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`sidebar shell snapshots > renders the collapsed rail after the crossfade settles, in place 1`] = `
-<div
-  data-plugin=""
-  data-slot="sidebar"
-  style="display: contents;"
->
-  <div
-    class="root collapsed railIn quietBars"
-    style=""
-  >
-    <div
-      class="logoRow"
-      data-window-drag="true"
-    >
-      <button
-        aria-label="Open sidebar"
-        class="iconButton toggle"
-        data-sidebar-toggle="true"
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          class="railMark"
-        >
-          <div
-            data-plugin=""
-            data-slot="sidebar.brand.mark"
-            style="display: contents;"
-          >
-            <svg
-              aria-hidden="true"
-              data-content="23849037"
-              fill="none"
-              height="24"
-              viewBox="0 0 24 24"
-              width="24"
-            />
-          </div>
-        </span>
-        <svg
-          aria-hidden="true"
-          class="panelIcon"
-          data-content="d95b7908"
-          data-icon="dsw-icon-panel-left-outline-regular"
-          height="18"
-          width="18"
-        />
-        <div
-          data-plugin=""
-          data-slot="sidebar.toggle.badge"
-          style="display: contents;"
-        />
-      </button>
-    </div>
-    <div
       class="newSessionRow"
     >
       <div
@@ -360,199 +37,17 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           class="newSession"
           type="button"
         >
-          <span
-            class="newSessionLabelMask"
-          >
-            <span
-              class="newSessionContent"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="6e5e38f3"
-                data-icon="dsw-icon-new-chat-outline-regular"
-                height="18"
-                width="18"
-              />
-            </span>
-          </span>
-        </button>
-      </div>
-    </div>
-    <div
-      class="scrollRegion"
-    >
-      <div
-        class="scrollArea"
-      >
-        <div
-          class="regionArea"
-        >
-          <div
-            data-plugin=""
-            data-slot="sidebar.workspaces"
-            style="display: contents;"
+          <svg
+            aria-hidden="true"
+            data-content="ebc5d6eb"
+            data-icon="dsw-icon-plus-outline-medium"
+            height="14"
+            width="14"
           />
-        </div>
-      </div>
-      <span
-        aria-hidden="true"
-        class="scrollFade"
-      />
-    </div>
-    <div
-      class="footArea"
-    >
-      <div
-        class="footerActions"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.footer.action"
-          style="display: contents;"
-        />
-      </div>
-      <div
-        class="settingsArea"
-      >
-        <div
-          data-plugin=""
-          data-slot="sidebar.settings"
-          style="display: contents;"
-        />
-      </div>
-    </div>
-  </div>
-</div>
-`;
-
-exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsule, empty holes) 1`] = `
-<div
-  data-plugin=""
-  data-slot="sidebar"
-  style="display: contents;"
->
-  <div
-    class="root quietBars"
-    style="width: 300px;"
-  >
-    <div
-      class="logoRow"
-      data-window-drag="true"
-    >
-      <button
-        aria-label="New session"
-        class="brand wide"
-        tabindex="-1"
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          class="brandIdentity"
-        >
           <span
-            class="brandMark"
+            class="newSessionLabel wide"
           >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <span
-                class="copyVersion"
-                data-copy-version="true"
-              >
-                <svg
-                  aria-hidden="true"
-                  data-content="23849037"
-                  fill="none"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  width="24"
-                />
-              </span>
-            </div>
-          </span>
-          <span
-            class="brandName"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.name"
-              style="display: contents;"
-            >
-              <span
-                class="localBuildBrand copyVersion"
-                data-copy-version="true"
-              >
-                <span
-                  class="localBuildTitle"
-                >
-                  tBelt Code
-                </span>
-                <span
-                  class="buildVersion"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
-              </span>
-            </div>
-            <span
-              class="tag previewBadge"
-              data-tone="info"
-            >
-              Preview
-            </span>
-          </span>
-        </span>
-      </button>
-      <button
-        aria-label="Collapse sidebar"
-        class="iconButton toggle"
-        data-sidebar-toggle="true"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="panelIcon"
-          data-content="d95b7908"
-          data-icon="dsw-icon-panel-left-outline-regular"
-          height="16"
-          width="16"
-        />
-      </button>
-    </div>
-    <div
-      class="newSessionRow"
-    >
-      <div
-        data-plugin=""
-        data-slot="sidebar.session.action"
-        style="display: contents;"
-      >
-        <button
-          aria-label="New session"
-          class="newSession"
-          type="button"
-        >
-          <span
-            class="newSessionLabelMask"
-          >
-            <span
-              class="newSessionContent"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="532cf99a"
-                data-icon="dsw-icon-new-chat-outline-medium"
-                height="14"
-                width="14"
-              />
-              <span
-                class="newSessionLabel wide"
-              >
-                New Session
-              </span>
-            </span>
+            New Session
           </span>
         </button>
       </div>
@@ -616,90 +111,18 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
     style="width: 300px;"
   >
     <div
-      class="logoRow"
-      data-window-drag="true"
+      class="brand"
     >
-      <button
-        aria-label="Nueva sesión"
-        class="brand wide"
-        tabindex="-1"
-        type="button"
-      >
-        <span
-          aria-hidden="true"
-          class="brandIdentity"
-        >
-          <span
-            class="brandMark"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.mark"
-              style="display: contents;"
-            >
-              <span
-                class="copyVersion"
-                data-copy-version="true"
-              >
-                <svg
-                  aria-hidden="true"
-                  data-content="23849037"
-                  fill="none"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  width="24"
-                />
-              </span>
-            </div>
-          </span>
-          <span
-            class="brandName"
-          >
-            <div
-              data-plugin=""
-              data-slot="sidebar.brand.name"
-              style="display: contents;"
-            >
-              <span
-                class="localBuildBrand copyVersion"
-                data-copy-version="true"
-              >
-                <span
-                  class="localBuildTitle"
-                >
-                  tBelt Code
-                </span>
-                <span
-                  class="buildVersion"
-                >
-                  1.2.3-rc.4-abc1234-dirty
-                </span>
-              </span>
-            </div>
-            <span
-              class="tag previewBadge"
-              data-tone="info"
-            >
-              Vista previa
-            </span>
-          </span>
-        </span>
-      </button>
-      <button
-        aria-label="Contraer barra lateral"
-        class="iconButton toggle"
-        data-sidebar-toggle="true"
-        type="button"
-      >
-        <svg
-          aria-hidden="true"
-          class="panelIcon"
-          data-content="d95b7908"
-          data-icon="dsw-icon-panel-left-outline-regular"
-          height="16"
-          width="16"
-        />
-      </button>
+      <div
+        data-plugin=""
+        data-slot="sidebar.brand.mark"
+        style="display: contents;"
+      />
+      <div
+        data-plugin=""
+        data-slot="sidebar.brand.name"
+        style="display: contents;"
+      />
     </div>
     <div
       class="newSessionRow"
@@ -714,25 +137,161 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           class="newSession"
           type="button"
         >
+          <svg
+            aria-hidden="true"
+            data-content="ebc5d6eb"
+            data-icon="dsw-icon-plus-outline-medium"
+            height="14"
+            width="14"
+          />
           <span
-            class="newSessionLabelMask"
+            class="newSessionLabel wide"
           >
-            <span
-              class="newSessionContent"
-            >
-              <svg
-                aria-hidden="true"
-                data-content="532cf99a"
-                data-icon="dsw-icon-new-chat-outline-medium"
-                height="14"
-                width="14"
-              />
-              <span
-                class="newSessionLabel wide"
-              >
-                Nueva sesión
-              </span>
-            </span>
+            Nueva sesión
+          </span>
+        </button>
+      </div>
+    </div>
+    <div
+      class="scrollRegion"
+    >
+      <div
+        class="scrollArea"
+        data-sidebar-scrollport=""
+      >
+        <div
+          class="regionArea"
+        >
+          <div
+            data-plugin=""
+            data-slot="sidebar.workspaces"
+            style="display: contents;"
+          />
+        </div>
+      </div>
+      <span
+        aria-hidden="true"
+        class="scrollFade"
+      />
+    </div>
+    <div
+      class="footArea"
+    >
+      <div
+        class="footerActions"
+      >
+        <div
+          data-plugin=""
+          data-slot="sidebar.footer.action"
+          style="display: contents;"
+        />
+      </div>
+      <div
+        class="settingsArea"
+      >
+        <div
+          data-plugin=""
+          data-slot="sidebar.settings"
+          style="display: contents;"
+        />
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+exports[`sidebar shell snapshots > repeats the frame strip above New Session in the open drawer 1`] = `
+<div
+  data-plugin=""
+  data-slot="sidebar"
+  style="display: contents;"
+>
+  <div
+    aria-label="Navigation"
+    aria-modal="true"
+    class="root quietBars"
+    data-shortcut-modal="sidebar"
+    role="dialog"
+    style="width: 300px;"
+    tabindex="-1"
+  >
+    <div
+      class="drawerStrip"
+      data-window-drag="true"
+    >
+      <div
+        class="controls"
+      >
+        <button
+          aria-label="Collapse sidebar"
+          class="button"
+          data-dsh-automatic-focus=""
+          data-modal-autofocus=""
+          data-sidebar-toggle="true"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            data-content="d95b7908"
+            data-icon="dsw-icon-panel-left-outline-regular"
+            height="16"
+            width="16"
+          />
+        </button>
+        <button
+          aria-label="Search sessions"
+          class="button"
+          data-session-search="true"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            data-content="93b02dd0"
+            data-icon="dsw-icon-search-outline-regular"
+            height="16"
+            width="16"
+          />
+        </button>
+      </div>
+    </div>
+    <div
+      class="brand"
+    >
+      <div
+        data-plugin=""
+        data-slot="sidebar.brand.mark"
+        style="display: contents;"
+      />
+      <div
+        data-plugin=""
+        data-slot="sidebar.brand.name"
+        style="display: contents;"
+      />
+    </div>
+    <div
+      class="newSessionRow"
+    >
+      <div
+        data-plugin=""
+        data-slot="sidebar.session.action"
+        style="display: contents;"
+      >
+        <button
+          aria-label="New session"
+          class="newSession"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            data-content="ebc5d6eb"
+            data-icon="dsw-icon-plus-outline-medium"
+            height="14"
+            width="14"
+          />
+          <span
+            class="newSessionLabel wide"
+          >
+            New Session
           </span>
         </button>
       </div>

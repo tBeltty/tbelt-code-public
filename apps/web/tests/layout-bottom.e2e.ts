@@ -36,17 +36,19 @@ it('reserves bottom content height without remounting it on main-panel navigatio
       await page.goto(scaffold.authenticatedUrl)
       await page.locator('[data-shell-bottom]').waitFor({ state: 'attached' })
       const expected: string[] = []
-      const check = async (height: number, caption = 0) => {
+      const check = async (height: number, strip = 44) => {
         await expect.poll(async () => (await geometry(page)).bottom.height).toBe(height)
         const result = await geometry(page)
         const viewportHeight = page.viewportSize()!.height
         expect(result.bottom).toEqual({ top: viewportHeight - height, height, bottom: viewportHeight })
-        expect(result.main).toEqual({ top: caption, height: viewportHeight - caption - height, bottom: viewportHeight - height })
+        const column = { top: strip, height: viewportHeight - strip - height, bottom: viewportHeight - height }
+        // The conversation's box keeps 9px of ground below it, and its line paints 1px at this pixel density.
+        expect(result.main).toEqual({ top: strip + 1, height: column.height - 11, bottom: column.bottom - 10 })
         expect(result.sidebar).toEqual(page.viewportSize()!.width < 768
-          ? { top: 0, height: viewportHeight, bottom: viewportHeight } : result.main)
-        expect(result.rightbar).toEqual(result.main)
+          ? { top: 0, height: viewportHeight, bottom: viewportHeight } : column)
+        expect(result.rightbar).toEqual(column)
         expect(result.overlay).toEqual({ top: 0, height: viewportHeight, bottom: viewportHeight })
-        for (const handle of result.handles) expect(handle).toEqual(result.main)
+        for (const handle of result.handles) expect(handle).toEqual(column)
         expect(result.pageHeight).toBe(viewportHeight)
         return result
       }
@@ -71,7 +73,7 @@ it('reserves bottom content height without remounting it on main-panel navigatio
           if (value === 'darwin') document.documentElement.setAttribute('data-platform', value)
           document.documentElement.style.setProperty('--dsh-windows-titlebar-height', '40px')
         }, platform)
-        expected.push(`${platform}: ${JSON.stringify(await check(360, platform === 'windows' ? 40 : 0))}`)
+        expected.push(`${platform}: ${JSON.stringify(await check(360, platform === 'windows' ? 40 : 44))}`)
       }
       await page.setViewportSize({ width: 520, height: 600 })
       await expect.poll(() => page.locator('[data-shell-bottom]').locator('..').getAttribute('data-sidebar-collapsed')).toBe('true')

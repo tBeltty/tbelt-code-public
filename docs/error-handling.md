@@ -36,6 +36,13 @@ An empty `catch` has no statement other than `;` in its block, and it discards e
 **The `try` holds one statement.** One statement means one syntactic statement, such as one call or one assignment, however many lines it spans; it does not mean one line. With several statements, the reason covers one expected failure while the clause also discards the others, including defects such as a `TypeError`, and a failure in an early statement skips the later ones while the caller sees success:
 
 ```ts
+import { unlink } from 'node:fs/promises'
+
+declare const tempFile: string
+declare const id: string
+declare const registry: Map<string, unknown>
+declare function emit(event: 'removed', id: string): void
+
 // Rejected: three statements in one try.
 try {
   await unlink(tempFile)
@@ -64,6 +71,10 @@ When several statements each tolerate a failure, give each its own `try` and rea
 **Accept only some failures by testing them.** When only some failures are safe, such as a missing file while a permission error must still surface, write a non-empty `catch` that tests `code` or `name` and rethrows the rest; the checker does not check such a clause.
 
 ```ts
+import { unlink } from 'node:fs/promises'
+
+declare const tempFile: string
+
 try {
   await unlink(tempFile)
 } catch (error) {

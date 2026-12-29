@@ -20,15 +20,14 @@ const visiblePackages = packages.filter(pkg => !HIDDEN_BUNDLES.has(pkg.name))
 const excludedPackages = packages.filter(pkg => HIDDEN_BUNDLES.has(pkg.name))
 const expectedPath = fileURLToPath(new URL('./expected/official-previews/inventory.expected.md', import.meta.url))
 const labels = {
-  en: { plugins: 'Plugins', settings: 'Settings', general: 'General', light: 'Light', dark: 'Dark' },
+  en: { plugins: 'Plugins', settings: 'Settings', appearance: 'Appearance', light: 'Light', dark: 'Dark' },
 } as const
 
 /** Select the product theme through Settings rather than mutating CSS or settings storage. */
 async function selectTheme(page: Page, locale: 'en', theme: 'light' | 'dark'): Promise<void> {
   const copy = labels[locale]
-  await openSettings(page)
+  await openSettings(page, copy.appearance)
   const settings = page.getByRole('dialog', { name: copy.settings, exact: true })
-  await settings.getByRole('button', { name: copy.general, exact: true }).click()
   await settings.getByRole('button', { name: copy[theme], exact: true }).click()
   await page.keyboard.press('Escape')
   await settings.waitFor({ state: 'hidden' })

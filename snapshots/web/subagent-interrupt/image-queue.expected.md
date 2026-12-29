@@ -6,7 +6,6 @@
   - text: Standard mode
   - button "Session panel"
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
@@ -50,7 +49,7 @@
     - button "Steer queued message"
 - textbox "Cmd/Ctrl+Enter steers all queued messages"
 - button "Add files or run commands"
-- 'button "Access mode, current: Custom"': Custom
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Access mode, current: Custom"': Custom
 - button "Stop generating"
 - button "1 turns 1 steps"

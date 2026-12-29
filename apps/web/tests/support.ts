@@ -368,19 +368,23 @@ export function probeFreePort(): Promise<number> {
 }
 
 /**
- * Open collapsed mobile navigation before using a sidebar action.
+ * Open a closed sidebar before using one of its actions. Frames under 1000px start with it closed.
  * @param page - browser page with the mounted sidebar, in English.
  */
 export async function revealNavigationDrawer(page: Page): Promise<void> {
   const drawer = await page.evaluate(() => window.innerWidth < 768
     && !document.documentElement.hasAttribute('data-windows-titlebar'))
   await page.waitForFunction(expected => Boolean(document.querySelector('[data-sidebar-drawer]')) === expected, drawer)
-  const closed = page.locator('[data-sidebar-drawer][data-sidebar-collapsed]')
+  // The frame solves its columns in the frame after a resize, so a width set just before this call needs two.
+  await page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) }))
+  const closed = page.locator('[data-sidebar-collapsed]')
   if (await closed.count() === 0) return
   await page.locator('[data-shell-leading]').getByRole('button', {
     name: 'Open sidebar', exact: true,
   }).click()
   await closed.waitFor({ state: 'detached' })
+  // Geometry reads that follow need the sidebar at its final width.
+  await page.locator('[data-animating]').waitFor({ state: 'detached' })
 }
 
 /**
@@ -522,10 +526,14 @@ export function credentialOnboardingStarted(page: Page): Promise<Request> {
  * that follows the pull, such as {@link credentialOnboardingStarted} or the
  * Session that startup navigation opens.
  * @param page - browser page with the mounted sidebar, in English.
+ * @param settingsPage - page to show, by its name in the navigation; the first page when absent.
  */
-export async function openSettings(page: Page): Promise<void> {
+export async function openSettings(page: Page, settingsPage?: string): Promise<void> {
   await revealNavigationDrawer(page)
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  if (settingsPage === undefined) return
+  await page.getByRole('dialog', { name: 'Settings', exact: true })
+    .getByRole('navigation').getByRole('button', { name: settingsPage, exact: true }).click()
 }
 
 /** localStorage key of the Session panel's docking preference, which the header toggle flips. */
@@ -631,13 +639,31 @@ export async function hideSessionPanel(page: Page): Promise<void> {
 }
 
 /**
- * The right Sidebar's fullscreen panel box: 1px wider than the viewport, so the
- * first column's divider sits past the window's left edge where the frame clips it.
+ * The right Sidebar's fullscreen panel box: the conversation's box, below the 44px control strip and
+ * 9px clear of the window's other edges.
  * @param viewport - the page viewport size.
+ * @param sidebar - rendered width of the left Sidebar, 0 while it is closed or a drawer.
  * @returns the panel's expected bounding box.
  */
-export function fullscreenBox(viewport: { width: number; height: number }): { x: number; y: number; width: number; height: number } {
-  return { x: -1, y: 0, width: viewport.width + 1, height: viewport.height }
+export function fullscreenBox(
+  viewport: { width: number; height: number }, sidebar = 0,
+): { x: number; y: number; width: number; height: number } {
+  const x = sidebar + (sidebar === 0 ? 9 : 3)
+  return { x, y: 44, width: viewport.width - x - 9, height: viewport.height - 44 - 9 }
+}
+
+/**
+ * Open the sidebar's session search from the control strip, or from the open drawer's copy of its controls.
+ * @param page - a page that shows the application frame; an open search keeps its text.
+ * @returns the search field.
+ */
+export async function openSessionSearch(page: Page): Promise<Locator> {
+  const drawer = page.getByRole('dialog', { name: 'Navigation', exact: true })
+  const controls = await drawer.count() > 0 ? drawer : page
+  await controls.locator('[data-session-search]').click()
+  const field = page.getByRole('textbox', { name: 'Search session names', exact: true })
+  await field.waitFor()
+  return field
 }
 
 /**

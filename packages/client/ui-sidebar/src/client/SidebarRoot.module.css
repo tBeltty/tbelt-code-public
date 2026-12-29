@@ -88,7 +88,7 @@
 }
 
 :global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
-  --dsh-windows-menu-start: 84px;
+  --dsh-windows-menu-start: 120px;
 }
 
 :global([data-windows-titlebar]) .collapsed .newSession {

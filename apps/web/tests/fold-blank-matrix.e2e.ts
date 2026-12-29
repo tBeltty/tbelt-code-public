@@ -25,7 +25,7 @@ import { sessionFixtureName } from '@deepseek-ai/dsh-session-snapshot'
 import { snapshotSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
 import { createChatScrollFixture, type ChatScrollFixture } from './chat-scroll-fixture.ts'
 import { foldStoredSession, launchWebScaffold, parseSeedFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
-import { newEnglishPage, openSettings, showSessionPanel } from './support.ts'
+import { newEnglishPage, openSettings, showSessionPanel, openSessionSearch } from './support.ts'
 
 declare global {
   interface Window {
@@ -446,8 +446,7 @@ async function placeReader(page: Page, root: string, reader: Reader): Promise<vo
 
 async function openSessionBySearch(page: Page, query: string): Promise<void> {
   await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
-  const searchButton = page.getByRole('button', { name: 'Search sessions' })
-  if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
+  await openSessionSearch(page)
   await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(query)
   const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
   await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
@@ -455,7 +454,7 @@ async function openSessionBySearch(page: Page, query: string): Promise<void> {
 }
 
 async function choosePreferences(page: Page, scenario: Case): Promise<void> {
-  await openSettings(page)
+  await openSettings(page, 'Conversation')
   const dialog = page.getByRole('dialog', { name: 'Settings', exact: true })
   const timing = dialog.getByText('When to Collapse Work Details', { exact: true }).locator('../..')
   await timing.getByRole('button').click()

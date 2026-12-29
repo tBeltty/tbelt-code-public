@@ -35,6 +35,7 @@ describe('web e2e: shortcut reference', () => {
       const settingsItem = trigger
       expect(await settingsItem.getAttribute('aria-keyshortcuts')).toBe(key === 'Meta' ? 'Alt+Meta+,' : 'Control+Alt+,')
       await settingsItem.click()
+      await page.getByRole('navigation').getByRole('button', { name: title, exact: true }).click()
       await page.getByRole('button', { name: view, exact: true }).click()
       const dialog = page.getByRole('dialog', { name: title, exact: true })
       await dialog.waitFor()
@@ -118,7 +119,7 @@ describe('web e2e: shortcut reference', () => {
       expect(await recorder.evaluate(element => ({
         color: getComputedStyle(element).color, border: getComputedStyle(element).borderColor,
       })))
-        .toEqual({ color: 'rgb(196, 196, 196)', border: 'rgba(255, 255, 255, 0.2)' })
+        .toEqual({ color: 'rgb(196, 196, 196)', border: 'rgba(255, 255, 255, 0.14)' })
       expect(await recorder.evaluate(element => ({
         focused: element === document.activeElement,
         outline: getComputedStyle(element).outlineStyle, shadow: getComputedStyle(element).boxShadow,
@@ -179,21 +180,21 @@ describe('web e2e: shortcut reference', () => {
       expect(await row.getByRole('button').count()).toBe(1)
       expect(await page.getByRole('dialog').count()).toBe(2)
       for (const query of ['abc', 'sendEnter']) {
-        await page.getByRole('searchbox').fill(query)
+        await dialog.getByRole('searchbox').fill(query)
         expect(await dialog.getByRole('listitem').count()).toBe(0)
         expect(await dialog.getByRole('status').textContent()).toBe('No matching shortcuts')
         if (query === 'abc') await compareOrRefreshGolden(join(expected, `${name}-empty.expected.md`),
           await captureStableAria(page, '[data-shortcut-modal="shortcuts"]', scaffold.workspaceCwd), mode)
       }
       for (const query of ['toggle left', 'tgllft', 'toggle left sidebar']) {
-        await page.getByRole('searchbox').fill(query)
+        await dialog.getByRole('searchbox').fill(query)
         expect(await dialog.getByRole('listitem').count()).toBe(1)
         expect(await dialog.getByRole('listitem').textContent()).toContain('Toggle left sidebar')
       }
       await page.keyboard.press(`${key}+Alt+Comma`)
       expect(await referenceNode!.evaluate(element => element.isConnected)).toBe(true)
       expect(await page.getByRole('dialog').count()).toBe(2)
-      expect(await page.getByRole('searchbox').inputValue()).toBe('toggle left sidebar')
+      expect(await dialog.getByRole('searchbox').inputValue()).toBe('toggle left sidebar')
       expect(await searchInput.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
       expect(await searchSurfaceStyle()).toEqual(focusedSearchSurface)
       await page.keyboard.press(referenceKey)
@@ -221,7 +222,7 @@ describe('web e2e: shortcut reference', () => {
       await page.keyboard.press(referenceKey)
       await dialog.waitFor()
       expect(await page.getByRole('dialog').count()).toBe(1)
-      expect(await page.getByRole('searchbox').inputValue()).toBe('')
+      expect(await dialog.getByRole('searchbox').inputValue()).toBe('')
       await page.setViewportSize({ width: 420, height: 500 })
       const compactBounds = (await dialog.boundingBox())!
       expect(compactBounds.x).toBeGreaterThanOrEqual(24)
@@ -237,7 +238,7 @@ describe('web e2e: shortcut reference', () => {
         return event.defaultPrevented
       }), key)).toEqual(Array<boolean>(6).fill(false))
       await page.setViewportSize({ width: 1440, height: 1000 })
-      await openSettings(page)
+      await openSettings(page, 'Keyboard shortcuts')
       const viewButton = page.getByRole('button', { name: view, exact: true })
       const viewHint = `Open from anywhere ${key === 'Meta' ? '⌘ /' : 'Ctrl + /'}`
       await viewButton.hover()
@@ -264,7 +265,7 @@ describe('web e2e: shortcut reference', () => {
       await viewButton.hover()
       expect(await page.getByRole('tooltip').getAttribute('aria-label')).toBe(viewHint)
       await viewButton.click()
-      await page.getByRole('searchbox').fill('abc')
+      await dialog.getByRole('searchbox').fill('abc')
       expect(await dialog.getByRole('listitem').count()).toBe(0)
       expect(await dialog.locator('footer').textContent()).toContain('1 customized')
       await resetAll.click()
@@ -283,7 +284,7 @@ describe('web e2e: shortcut reference', () => {
       await confirm.waitFor({ state: 'hidden' })
       expect(await resetAll.isDisabled()).toBe(true)
       expect(await dialog.locator('footer').textContent()).toBe('Restore all defaults')
-      expect(await page.getByRole('searchbox').evaluate(element => element === document.activeElement)).toBe(true)
+      expect(await dialog.getByRole('searchbox').evaluate(element => element === document.activeElement)).toBe(true)
       expect(await searchInput.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none')
       expect(await searchSurfaceStyle()).toEqual(focusedSearchSurface)
       await page.keyboard.press('Escape')
@@ -341,27 +342,27 @@ describe('web e2e: shortcut reference', () => {
           await page.mouse.move(width, 240, { steps: 10 })
           await page.mouse.up()
           await expect.poll(() => newSession.locator('kbd').allTextContents()).toEqual(keys.split(' '))
-          const centerOffset = () => newSession.evaluate((element) => {
+          // The label starts beside its icon, so the shortcut has the row's other end and never moves it.
+          const labelStart = () => newSession.evaluate((element) => {
             const button = element.getBoundingClientRect()
-            const content = element.querySelector('[class*="newSessionContent"]')!.getBoundingClientRect()
-            return Math.abs(button.x + button.width / 2 - content.x - content.width / 2)
+            return Math.round(element.querySelector('[class*="newSessionLabel"]')!.getBoundingClientRect().x - button.x)
           })
-          expect(await centerOffset()).toBeLessThan(1)
+          const start = await labelStart()
+          expect(start).toBeLessThan(40)
           const hintStyle = () => newSession.locator('[class*="newSessionShortcut"]').evaluate(element => ({
-            opacity: getComputedStyle(element).opacity, mask: getComputedStyle(element.previousElementSibling!).maskImage,
+            opacity: getComputedStyle(element).opacity,
           }))
-          expect(await hintStyle()).toEqual({ opacity: '0', mask: 'none' })
+          expect(await hintStyle()).toEqual({ opacity: '0' })
           await newSession.hover()
-          expect(await centerOffset()).toBeLessThan(1)
-          const mask = await newSession.locator('[class*="newSessionLabelMask"]').boundingBox()
+          expect(await labelStart()).toBe(start)
+          const label = await newSession.locator('[class*="newSessionLabel"]').boundingBox()
           const hint = await newSession.locator('[class*="newSessionShortcut"]').boundingBox()
-          expect(mask!.x + mask!.width).toBeLessThanOrEqual(hint!.x + 1)
+          expect(label!.x + label!.width).toBeLessThanOrEqual(hint!.x + 1)
           expect((await hintStyle()).opacity).toBe('1')
-          expect((await hintStyle()).mask).toContain('linear-gradient')
           await newSession.screenshot({ path: fileURLToPath(new URL(`../../../.artifacts/new-session-${process.pid}-${platform}-${colorScheme}-${width}.png`, import.meta.url)) })
           expect(await page.getByRole('tooltip').count()).toBe(0)
           await page.mouse.move(700, 100)
-          expect(await hintStyle()).toEqual({ opacity: '0', mask: 'none' })
+          expect(await hintStyle()).toEqual({ opacity: '0' })
           await newSession.focus()
           await page.keyboard.press('Shift+Tab')
           await page.keyboard.press('Tab')

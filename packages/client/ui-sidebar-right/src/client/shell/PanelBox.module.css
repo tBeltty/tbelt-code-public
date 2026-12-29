@@ -1,0 +1,46 @@
+/* tBelt panel box: the panel's own frame beside the conversation's (ui-layout FrameBoxes), below the
+   control strip in both presentations. SidebarRight.module.css keeps the slide and the docking rules;
+   the attribute in each selector outranks its base geometry, and rules that repeat its platform
+   selectors replace that platform's inset. */
+
+.panel[data-sidebar-right-panel] {
+  right: var(--dsh-frame-gap);
+  bottom: var(--dsh-frame-gap);
+  width: calc(var(--dsh-sidebar-right-panel-width) - var(--dsh-frame-gap));
+  border-radius: var(--dsw-radius-md);
+}
+
+/* The line rides the docked items' slide, so opening shows the box and its content as one piece. It
+   paints over them, on their layer and after them, and takes no pointer events. */
+.panel[data-sidebar-right-panel]::after {
+  position: absolute;
+  inset: 0;
+  z-index: var(--dsh-dockkit-dock-layer);
+  border: 0.5px solid var(--tbelt-border-panel);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  transform: translateX(var(--dsh-sidebar-width));
+  visibility: hidden;
+  transition:
+    transform var(--ds-transition-duration-slow) var(--ds-ease-in-out),
+    visibility 0s linear var(--ds-transition-duration-slow);
+}
+
+.panel[data-sidebar-right-open]::after {
+  transform: none;
+  visibility: visible;
+  transition: transform var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+}
+
+/* The strip above the panel holds the traffic lights, so the first tab strip needs no room for them. */
+:global([data-platform='darwin']) .panel[data-sidebar-right-panel='fullscreen'] :global([data-dockkit-host='dock'][data-dockkit-column='0']) {
+  --dsh-dockkit-strip-inline-start: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-sidebar-right-panel]::after,
+  .panel[data-sidebar-right-open]::after {
+    transition: none;
+  }
+}

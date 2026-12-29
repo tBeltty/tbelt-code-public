@@ -1,7 +1,7 @@
 /**
  * Sidebar slot contract: the registrant-side props composition for the
  * layout-owned `sidebar` slot, plus the holes this shell declares. The shell
- * owns column geometry, the brand row, New Session, and global panel rows;
+ * owns column geometry, the optional brand row, New Session, and global panel rows;
  * everything between the workspace section header and the list bottom is the
  * `sidebar.workspaces` registrant's (ui-workspace), and the foot is the
  * `sidebar.settings` registrant's (ui-settings), followed by optional footer
@@ -33,18 +33,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     }
   }
   interface SlotMap {
-    /** Non-interactive notification inside the collapsed sidebar expand button. */
+    /**
+     * Non-interactive notification inside the frame strip's sidebar toggle
+     * while the sidebar is closed. Declared by this package's `shell.leading` entry.
+     */
     'sidebar.toggle.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
     /**
-     * Brand mark rendered in the expanded brand row and collapsed rail.
-     * Declared by this package's `sidebar` entry; deployments may replace
-     * the shell's fish fallback without replacing the surrounding controls.
+     * Mark at the start of the optional brand row above New Session. Declared
+     * by this package's `sidebar` entry. tBelt Code leaves both brand seats
+     * empty, and then the row takes no room.
      */
     'sidebar.brand.mark': { kind: 'single'; scope: 'root'; owner: SidebarBrandMarkOwnerProps }
-    /**
-     * Brand name rendered beside the expanded mark. Declared by this
-     * package's `sidebar` entry; the shell supplies a generic text fallback.
-     */
+    /** Name beside the mark in the optional brand row. Declared by this package's `sidebar` entry; it has no fallback. */
     'sidebar.brand.name': { kind: 'single'; scope: 'root'; owner: SidebarBrandNameOwnerProps }
     /**
      * Global panel icons. Each list id addresses the matching main panel;
@@ -240,6 +240,8 @@ export type SidebarRootInjected = {
   startSession: (workspaceId?: WorkspaceId) => void
   /** Toggle the sidebar column through the layout service. */
   toggleSidebar: () => void
+  /** Open the sidebar if it is closed, then its session search field. */
+  requestSearch: () => void
   /** Select the global panel addressed by a sidebar row. */
   selectPanel: (id: MainPanelId) => void
   /**
@@ -271,7 +273,6 @@ export type SidebarRootComponentProps =
   & PropsRenderSlots<
     | 'sidebar.brand.mark'
     | 'sidebar.brand.name'
-    | 'sidebar.toggle.badge'
     | 'sidebar.panellist.actions'
     | 'sidebar.workspaces'
     | 'sidebar.settings'

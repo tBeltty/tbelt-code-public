@@ -23,7 +23,7 @@ it.skipIf(webSnapshotMode() === 'record')('switches open code previews between t
   const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
   const toggle = settings.getByRole('switch', { name: 'Enable new file preview', exact: true })
   const setNewPreview = async (enabled: boolean) => {
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     await expect.poll(() => toggle.isEnabled()).toBe(true)
     expect(await toggle.getAttribute('aria-checked')).toBe(String(!enabled))
     await toggle.click()
@@ -34,7 +34,7 @@ it.skipIf(webSnapshotMode() === 'record')('switches open code previews between t
   }
 
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-  await openSettings(page)
+  await openSettings(page, 'Conversation')
   await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
   await settings.getByRole('button', { name: 'Close', exact: true }).last().click()
   await settings.waitFor({ state: 'detached' })

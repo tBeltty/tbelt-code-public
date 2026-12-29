@@ -1247,6 +1247,8 @@ export function WorkspaceBrowser({
     if (!wide || !searchExpanded || searchOnExpand) return
     const onClick = (event: MouseEvent): void => {
       if (searchRoot.current?.contains(event.target as Node) === true) return
+      // The frame strip's search button opens this field, and that click still reaches document.
+      if ((event.target as Element).closest('[data-session-search]') !== null) return
       searchInput.current?.blur()
       if (normalizedQuery !== '') return
       changeSearchExpanded(false)

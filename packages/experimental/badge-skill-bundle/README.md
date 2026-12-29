@@ -1,5 +1,5 @@
 ---
-description: "Let agents add a “powered by dsh” badge to documents, pull requests, and other outputs."
+description: "Let agents add a “powered by tBelt Code” badge to documents, pull requests, and other outputs."
 kind: "package-bundle"
 ---
 
@@ -7,7 +7,7 @@ kind: "package-bundle"
 
 ## Summary
 
-Let Agents whose presets load skills add a “powered by dsh” badge to documents, pull requests, and other outputs. The shared provider adds no model tool. It ships switched off in Web and Desktop. Select it in Plugins to enable it.
+Let Agents whose presets load skills add a “powered by tBelt Code” badge to documents, pull requests, and other outputs. The shared provider adds no model tool. It ships switched off in Web and Desktop. Select it in Plugins to enable it.
 
 ## Table of Contents
 
@@ -23,7 +23,7 @@ Let Agents whose presets load skills add a “powered by dsh” badge to documen
 <a id="use-this-package"></a>
 ## Use this package
 
-In Web or Desktop, open Plugins and enable **DSH badge skill** in Official. Switch it off to remove its profile layer.
+In Web or Desktop, open Plugins and enable **tBelt Code badge skill** in Official. Switch it off to remove its profile layer.
 
 The switch adds or removes a Host-wide skill provider for existing and new Agents. Presets that expose skill loading can use the badge; minimal keeps its tool catalog unchanged.
 
@@ -62,7 +62,7 @@ The layer adds no request content directly; the capability implementation owns c
 <a id="known-limitations-and-deferred-work"></a>
 
 - A preset must include skill discovery and loading to use the badge. The minimal preset does not gain skill tools from this bundle.
-- The feature preview in [`docs/`](docs/DETAIL.md) has one image per language and no dark-theme variant, so it keeps its light background in dark theme.
+- The feature preview in [`docs/`](docs/DETAIL.md) has one image and no dark-theme variant, so it keeps its light background in dark theme.
 
 -----
 

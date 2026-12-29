@@ -55,6 +55,17 @@ it.each(['pass', 'blocked'] as const)('does not execute a menu command whose own
   registry.invoke('test.toggle' as ShortcutCommandId, context)
   expect(resolve).toHaveBeenCalledWith({ ...context, source: 'menu' })
 })
+
+it.each([['macos', 1], ['windows', 1], ['linux', 0]] as const)('gives a %s menu selection the modal policy of its key binding', (platform, runs) => {
+  const registry = new ShortcutRegistry('desktop', platform)
+  const run = vi.fn(), settings = { ...context, modal: 'settings' }
+  registry.register(command({ resolve: () => ({ status: 'handled', run }) }))
+  registry.invoke('test.toggle' as ShortcutCommandId, settings)
+  expect(run).toHaveBeenCalledTimes(runs)
+  run.mockClear()
+  registry.dispatch({ ...gesture, meta: platform === 'macos', control: platform !== 'macos' }, settings, () => {})
+  expect(run).toHaveBeenCalledTimes(runs)
+})
 const gesture: ShortcutGesture = { code: 'KeyB', control: false, alt: false, shift: false, meta: true,
   repeat: false, composing: false, defaultPrevented: false }
 function command(overrides: Partial<ShortcutCommand> = {}): ShortcutCommand {

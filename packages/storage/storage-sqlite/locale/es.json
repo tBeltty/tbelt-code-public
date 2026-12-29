@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "almacenamiento SQLite",
-    "description": "Almacene los datos clave-valor de Harness en SQLite."
+    "description": "Almacene los datos clave-valor de tBelt Code en SQLite."
   }
 }

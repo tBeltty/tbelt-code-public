@@ -5,6 +5,7 @@ import {
   resolveDesktopAutoUpdateConfig,
   resolveDesktopAutoUpdateEnvironment,
   resolveDesktopAutoUpdateTarget,
+  resolveDesktopUpdateFeed,
   resolveDesktopUploadConfig,
 } from '../scripts/desktop-auto-update-environment.mjs'
 
@@ -41,6 +42,7 @@ describe('desktop auto-update environment', () => {
       DOWNLOAD_TEST_RELEASE_ID: RELEASE_ID,
     }, 'darwin', 'arm64')).toEqual({
       environment: 'test',
+      feed: 'release',
       target: 'mac-arm64',
       origin: 'https://desktop-updates.example.com',
       publicUrl: `https://desktop-updates.example.com/dsh-desk/${RELEASE_ID}/feeds/mac-arm64/`,
@@ -98,6 +100,25 @@ describe('desktop auto-update environment', () => {
       DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
       DOWNLOAD_PROD_ORIGIN: 'https://updates.example.com',
     }, 'win32', 'x64')).toThrow(/DOWNLOAD_PROD_COS_BUCKET/u)
+  })
+
+  it('points a macOS rehearsal build at the production bucket folder apart from the release feeds', () => {
+    const environment = { DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_FEED: 'macos-test',
+      DOWNLOAD_PROD_ORIGIN: 'https://downloads.example.com', DOWNLOAD_PROD_COS_BUCKET: 'prod-bucket' }
+    expect(resolveDesktopUpdateFeed({})).toBe('release')
+    expect(resolveDesktopUploadConfig(environment, 'darwin', 'arm64')).toMatchObject({
+      environment: 'production',
+      feed: 'macos-test',
+      publicUrl: 'https://downloads.example.com/tbelt-code/macos-test/feeds/mac-arm64/',
+      keyPrefix: 'tbelt-code/macos-test/feeds/mac-arm64',
+      binaryKeyPrefix: 'tbelt-code/macos-test/bin/mac-arm64',
+      bucket: 'prod-bucket',
+    })
+    expect(() => resolveDesktopAutoUpdateConfig(environment, 'win32', 'x64')).toThrow(/macOS target/u)
+    expect(() => resolveDesktopAutoUpdateConfig({ ...environment, DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
+      DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com', DOWNLOAD_TEST_RELEASE_ID: RELEASE_ID }, 'darwin', 'arm64'))
+      .toThrow(/DSH_DESKTOP_AUTO_UPDATE_ENV=production/u)
+    expect(() => resolveDesktopUpdateFeed({ DSH_DESKTOP_UPDATE_FEED: 'dsh-desk' })).toThrow(/"release" or "macos-test"/u)
   })
 
   it('rejects a test download URL that is not an HTTPS origin', () => {

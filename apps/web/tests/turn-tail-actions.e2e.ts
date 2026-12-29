@@ -21,7 +21,7 @@ import {
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type LaunchOptions, type WebScaffold,
 } from './scaffold.ts'
 import { createChatScrollFixture } from './chat-scroll-fixture.ts'
-import { openSettings, connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME } from './support.ts'
+import { openSettings, connectFreshWorkspace, expandOwningTurnProcess, newEnglishPage, saveFailureShot, WEB_FIXTURE_TIME, openSessionSearch } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/turn-tail-actions', import.meta.url))
 const FIXTURE = join(SNAPSHOT_DIR, 'session.v3.jsonl')
@@ -289,7 +289,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
     expect(await process.getAttribute('aria-expanded')).toBe('false')
     expect(await tool.isVisible()).toBe(false)
 
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
     await dialog.getByText('Tool call details', { exact: true }).locator('../..')
       .getByRole('button', { name: 'Detailed', exact: true }).click()
@@ -319,7 +319,7 @@ describe('web e2e: assistant IconActions wait for the turn to end', () => {
       await process.click()
     }
 
-    await openSettings(page)
+    await openSettings(page, 'Conversation')
     const restored = page.getByRole('dialog', { name: 'Settings' })
     await restored.getByText('Tool call details', { exact: true }).locator('../..')
       .getByRole('button', { name: label, exact: true }).click()
@@ -384,7 +384,7 @@ it('keeps copy tooltips hidden during a WebKit touch copy', async () => {
   await seedSession(scaffold, fixture.log, 'tooltip-touch-web-e2e')
   await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
   await connectFreshWorkspace(page, scaffold.workspaceCwd, 'tooltip-touch')
-  await page.getByRole('button', { name: 'Search sessions' }).click()
+  await openSessionSearch(page)
   await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(fixture.markers.user(1))
   const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
   await expect.poll(() => result.count(), { timeout: 60_000 }).toBe(1)

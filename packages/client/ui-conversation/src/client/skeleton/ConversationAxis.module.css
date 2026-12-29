@@ -1,0 +1,15 @@
+/* tBelt reading width: 820px of text and an 852px message box, narrowing with the conversation. Imported
+   after ConversationRoot.module.css, whose width axis derives the other lengths from these two.
+   ConversationWidthControls.tsx repeats the width as the start of a drag. */
+
+/* The body fills this element's width, so the text below measures it in CSS. A width published by a script
+   arrives after a returning Session restores its reading position, and the change would move the reader. */
+.root {
+  container-type: inline-size;
+}
+
+.body {
+  --dsh-composer-side-clearance: 12px;
+  /* 56px: the clearance and the text's 16px inset on both sides. */
+  --dsh-chat-content-width-resolved: var(--dsh-chat-user-width, clamp(320px, calc(100cqi - 56px), 820px));
+}

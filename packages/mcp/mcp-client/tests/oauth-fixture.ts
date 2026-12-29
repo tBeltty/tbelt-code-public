@@ -35,7 +35,7 @@ export async function oauthWorld(interactive = true, webHost = '127.0.0.1') {
   const releases: Array<() => void> = []
   const owners: McpOAuthAuthorization[] = []
   const requests: OAuthRequest[] = []
-  let registrationCount = 0
+  const registeredNames: string[] = []
   let tokenCount = 0
   let origin = ''
   const behavior: {
@@ -91,9 +91,10 @@ export async function oauthWorld(interactive = true, webHost = '127.0.0.1') {
         response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['client_secret_post', 'none'], authorization_response_iss_parameter_supported: true })
     } else if (path === '/register') {
-      registrationCount++
       const metadata: unknown = JSON.parse(Buffer.concat(body).toString())
-      json({ ...z.looseObject({ redirect_uris: z.array(z.string()) }).parse(metadata), client_id: 'client-' + String(registrationCount),
+      const registration = z.looseObject({ client_name: z.string(), redirect_uris: z.array(z.string()) }).parse(metadata)
+      registeredNames.push(registration.client_name)
+      json({ ...registration, client_id: 'client-' + String(registeredNames.length),
         client_secret: 'fixture-client-secret', token_endpoint_auth_method: 'client_secret_post' }, 201)
     } else if (path === '/token') {
       tokenCount++
@@ -137,7 +138,7 @@ export async function oauthWorld(interactive = true, webHost = '127.0.0.1') {
     return gate
   }
   return { ctx, config, owner, behavior, requests, origin, barrier,
-    registrations: () => registrationCount, tokens: () => tokenCount }
+    registrations: () => registeredNames.length, registeredNames, tokens: () => tokenCount }
 }
 
 /** Wait for an observed authorization phase, failing promptly on a rejected flow. */

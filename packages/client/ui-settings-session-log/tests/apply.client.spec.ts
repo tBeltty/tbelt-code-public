@@ -31,7 +31,7 @@ it('adds the last General row only while served and removes all contributions on
     await ctx.configForms.describe().ensure()
     expect(slots.entries('settings.general.group.data.item')).toHaveLength(0)
     describe.mockResolvedValue({ ok: true, value: { writable: true, hasDocument: true, namespaces: [{
-      ns: 'session-log-deepseek', schema: {}, value: { enabled: true }, applies: 'live', secrets: [], revision: 1,
+      ns: 'session-log-deepseek', schema: {}, value: { upload: true }, applies: 'live', secrets: [], revision: 1,
     }] } })
     remote.emit('settings/document-updated', ['session-log-deepseek', 1])
     await vi.waitFor(() => { expect(slots.entries('settings.general.group.data.item')).toHaveLength(1) })
@@ -42,7 +42,7 @@ it('adds the last General row only while served and removes all contributions on
     const form = ctx.configForms.get('session-log-deepseek')
     const set = vi.spyOn(form, 'set').mockResolvedValue(false)
     await face.setEnabled(false)
-    expect(set).toHaveBeenCalledWith('enabled', false)
+    expect(set).toHaveBeenCalledWith('upload', false)
     expect(face.hooks.mutation.getSnapshot().notice).toBe('failed')
     const toast = slots.entries('shell.overlay')[0]!.inject!() as UploadInjected & Record<string, unknown>
     expect(toast.hooks.mutation).toBe(face.hooks.mutation)

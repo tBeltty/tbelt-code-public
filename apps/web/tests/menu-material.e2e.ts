@@ -98,7 +98,7 @@ it('shares menu transparency and blur across platforms and follows native menu b
     await openSessionMenu()
     const appearance = await material(sessionMenu)
     expect(appearance).toMatchObject({ fill: 'rgba(48, 49, 54, 0.64)', blur: 'blur(40px) saturate(1.5)' })
-    expect(appearance.shadow).toContain('rgba(255, 255, 255, 0.16) 0px 0px 0px 0.5px')
+    expect(appearance.shadow).toContain('rgba(255, 255, 255, 0.1) 0px 0px 0px 0.5px')
     results[platform] = appearance
     const backing = page.locator('[data-menu-backing]')
     if (platform === 'darwin') {

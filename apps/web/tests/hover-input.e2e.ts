@@ -4,7 +4,7 @@ import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
 import { createChatScrollFixture } from './chat-scroll-fixture.ts'
-import { connectFreshWorkspace, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, saveFailureShot, openSessionSearch } from './support.ts'
 
 it.each([false, true])('shows the new-session shortcut on keyboard focus with touch=%s', async (hasTouch) => {
   const scaffold = await launchWebScaffold()
@@ -19,30 +19,23 @@ it.each([false, true])('shows the new-session shortcut on keyboard focus with to
   const button = page.getByRole('button', { name: 'New session', exact: true }).filter({ has: page.locator('kbd') })
   await button.waitFor()
   const shortcut = button.locator('[class*="newSessionShortcut"]')
-  const mask = button.locator('[class*="newSessionLabelMask"]')
   const opacity = () => shortcut.evaluate(element => getComputedStyle(element).opacity)
-  const maskImage = () => mask.evaluate(element => getComputedStyle(element).maskImage)
   expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(hasTouch)
   expect(await opacity()).toBe('0')
-  expect(await maskImage()).toBe('none')
   await button.focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   expect(await button.evaluate(element => element === document.activeElement && element.matches(':focus-visible'))).toBe(true)
   expect(await opacity()).toBe('1')
-  expect(await maskImage()).not.toBe('none')
   await page.keyboard.press('Tab')
   expect(await opacity()).toBe('0')
-  expect(await maskImage()).toBe('none')
   if (hasTouch) {
     await button.tap()
     expect(await button.evaluate(element => element.matches(':focus-visible'))).toBe(false)
     expect(await opacity()).toBe('0')
-    expect(await maskImage()).toBe('none')
   } else {
     await button.hover()
     expect(await opacity()).toBe('1')
-    expect(await maskImage()).not.toBe('none')
   }
 })
 
@@ -61,7 +54,7 @@ it.each([false, true])('keeps workspace and archived search actions reachable wi
     else await target.click()
   }
   const openFixture = async () => {
-    await activate(page.getByRole('button', { name: 'Search sessions', exact: true }))
+    await activate(page.locator('[data-session-search]'))
     await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(fixture.markers.user(1))
     await activate(page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem'))
     await expect.poll(() => row.getAttribute('aria-selected')).toBe('true')
@@ -131,7 +124,7 @@ it.each([false, true])('keeps workspace and archived search actions reachable wi
   await row.waitFor({ state: 'detached' })
   await activate(page.getByRole('button', { name: 'View options', exact: true }))
   await activate(page.getByRole('menuitem', { name: 'All conversations (show archived)', exact: true }))
-  await activate(page.getByRole('button', { name: 'Search sessions', exact: true }))
+  await activate(page.locator('[data-session-search]'))
   await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(fixture.markers.user(1))
   const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
   await result.waitFor()
@@ -162,7 +155,7 @@ it.each([false, true])('keeps actions and focus usable with touch=%s across layo
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
   expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(!hasTouch)
 
-  await page.getByRole('button', { name: 'Search sessions' }).click()
+  await openSessionSearch(page)
   await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(fixture.markers.user(1))
   const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
   await expect.poll(() => result.count()).toBe(1)

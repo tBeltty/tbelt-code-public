@@ -6,8 +6,9 @@ import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, newEnglishPage, REPO_ROOT } from './support.ts'
 
-/** Focus rings paint the tBelt cyan accent (`--tbelt-accent-cyan`) in every palette. */
+/** Focus rings paint the tBelt cyan accent (`--tbelt-accent-cyan`): the dark palette's value, and the light palette's darker one. */
 const TBELT_CYAN = 'rgb(62, 166, 240)'
+const TBELT_CYAN_LIGHT = 'rgb(11, 111, 176)'
 
 /** Read rendered paint and browser focus, not just the modality publisher's attribute. */
 async function paint(target: Locator) {
@@ -156,7 +157,7 @@ it.each(['light', 'dark'] as const)('assembled app (%s): pointer keys stay silen
   expect(consoleWatch.pageErrors).toEqual([])
 })
 
-it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keeps its whole ring in the expanded and rail layouts', async (theme) => {
+it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keeps its whole ring with the sidebar open and closed', async (theme) => {
   const scaffold = await launchWebScaffold()
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch({ headless: true })
@@ -167,7 +168,12 @@ it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keep
   await connectFreshWorkspace(page, scaffold.workspaceCwd)
 
   const toggle = page.getByRole('button', { name: 'Collapse sidebar' })
-  const rail = page.getByRole('button', { name: 'Open sidebar' })
+  const opener = page.getByRole('button', { name: 'Open sidebar' })
+  /** The strip's button stays focused through its own click, so the keyboard leaves it and comes back. */
+  const returnByKeyboard = async (): Promise<void> => {
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+  }
   /** Sample the ring box once the collapse animation stops moving the control. */
   const settle = async (target: Locator, width: number): Promise<void> => {
     await expect.poll(() => target.evaluate(element => element.getBoundingClientRect().width)).toBe(width)
@@ -179,19 +185,18 @@ it.each(['light', 'dark'] as const)('assembled app (%s): the sidebar toggle keep
   }
 
   await toggle.click()
-  await rail.waitFor()
-  // The rail only replaces the frozen wide layout once the collapse settles.
-  await settle(rail, 36)
-  await expectSilent(rail)
-  await page.keyboard.press('Home')
-  await expectFocusRing(rail, 'outline')
-  expect(await ringCutBy(rail)).toEqual([])
+  await opener.waitFor()
+  await settle(opener, 28)
+  await expectSilent(opener)
+  await returnByKeyboard()
+  await expectFocusRing(opener, 'outline')
+  expect(await ringCutBy(opener)).toEqual([])
 
-  await rail.click()
+  await opener.click()
   await toggle.waitFor()
   await settle(toggle, 28)
   await expectSilent(toggle)
-  await page.keyboard.press('Home')
+  await returnByKeyboard()
   await expectFocusRing(toggle, 'outline')
   expect(await ringCutBy(toggle)).toEqual([])
 })
@@ -212,6 +217,7 @@ async function compileFixture(): Promise<{ script: string; css: string }> {
     import ${source('ui-primitives/src/client/input-modality.ts')}
     import ${source('ui-theme/src/styles/base.css')}
     import ${source('ui-theme/src/styles/design-platform.css')}
+    import ${source('ui-theme/src/styles/tbelt-palette.css')}
     import ${source('ui-theme/src/styles/focus.css')}
     import ${source('ui-theme/src/styles/gradient-shadow-text.css')}
     import triggerCss from ${source('ui-permission-presets/src/client/PermissionSelect.module.css')}
@@ -489,7 +495,7 @@ describe('source-compiled supplementary focus paint', () => {
     const light = await ringReport(button)
     expect(light.style).not.toBe('none')
     expect(light.width).toBe('2px')
-    expect(light.color).toBe(TBELT_CYAN)
+    expect(light.color).toBe(TBELT_CYAN_LIGHT)
     expect(light.contrast).not.toBeNull()
     expect(light.contrast!).toBeGreaterThanOrEqual(3)
 

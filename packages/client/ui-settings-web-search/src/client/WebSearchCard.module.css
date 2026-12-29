@@ -1,42 +1,92 @@
-/* Web-search page: the provider row and the key verdict. */
+/* Web-search page: its title, the provider list and the key verdict. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 720px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.pageHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 30px;
+}
+
+.intro {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.pointer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   min-width: 0;
   margin: 0;
-  padding: 12px 0;
+  padding: 0 0 12px;
   border: 0;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
 }
 
 .options {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
+  flex-direction: column;
+  padding: 0 14px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-settings-card-fill);
 }
 
 .option {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.5;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
   color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 20px;
   cursor: pointer;
 }
 
+.option + .option {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
 .option input {
-  margin: 0;
-  accent-color: var(--dsw-alias-brand-primary);
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--tbelt-accent-cyan);
+}
+
+.optionText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .label {
-  padding: 0;
-  font-size: 13px;
+  padding: 0 0 10px;
+  font-size: 15px;
   font-weight: 500;
-  line-height: 1.5;
+  line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
 

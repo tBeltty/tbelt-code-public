@@ -1,24 +1,38 @@
 /** Product-window preference IPC and native menu interception during physical-key dispatch/recording. */
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent, type Input, type MenuItemConstructorOptions, type WebContents } from 'electron'
 import { bindingKey, effectiveShortcuts, presentBinding, parseShortcutDefinitions, parseShortcutEdit } from '@deepseek-ai/dsh-client-shortcuts/protocol'
-import type { NormalizedBinding, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRevision } from '@deepseek-ai/dsh-client-shortcuts/protocol'
+import type { NormalizedBinding, ShortcutCommandId, ShortcutConfigSnapshot, ShortcutDefinition, ShortcutPlatform, ShortcutRevision } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import type { DesktopBrowserLeaseId } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { desktopKeybindings } from './keybindings.ts'
 import { DESKTOP_IPC, assertDesktopSender } from './ipc.ts'
 
-/** A letter binding matches the typed character; any other binding matches the physical key or an empty character. */
-function matchesMenuKey(input: Input, code: string): boolean {
+/**
+ * A native accelerator fires on the typed character, so single-character accelerators match it as well as the
+ * physical key; letters match only the character, and an empty character matches every other binding.
+ */
+function matchesMenuKey(input: Input, code: string, accelerator: string | undefined): boolean {
   const character = input.key.toUpperCase()
   if (code.startsWith('Key')) return character === code.slice(3)
-  return input.code === code || character === ''
+  return input.code === code || character === '' || (character.length === 1 && accelerator?.split('+').at(-1) === character)
 }
+
+/** Product commands of the macOS View menu, in menu order; a null entry is a separator. */
+const VIEW_MENU = [
+  { id: 'dsh-sidebar-left-toggle', commandId: 'sidebar.left.toggle' as ShortcutCommandId, label: 'toggleLeftSidebarMenu' },
+  { id: 'dsh-sidebar-right-toggle', commandId: 'sidebar.right.toggle' as ShortcutCommandId, label: 'toggleRightSidebarMenu' },
+  null,
+  { id: 'dsh-session-search', commandId: 'session.search' as ShortcutCommandId, label: 'searchSessionsMenu' },
+] as const
+
+/** Localized View menu title and command labels. */
+type ViewMenuLabels = Record<'viewMenu' | NonNullable<typeof VIEW_MENU[number]>['label'], string>
 
 /**
  * Install application-owned configuration handlers and attach each product window's input lifecycle.
  * @param getWindow - current product window.
  * @param userData - Electron-resolved device preference directory.
  * @param platform - local device platform.
- * @param updateMenu - rebuild the application menu when the close accelerator or availability changes.
+ * @param updateMenu - rebuild the application menu when a menu shortcut accelerator or availability changes.
  * @param overlayInput - Current shell-owned input blocking state for the product window.
  * @returns menu construction, editor key delivery, window attachment, and teardown operations.
  */
@@ -27,6 +41,20 @@ export function installDesktopShortcuts(
   overlayInput: (window: BrowserWindow) => { readonly revision: number; readonly blocked: boolean },
 ): {
   fileMenu(labels: { fileMenu: string; closePage: string }): MenuItemConstructorOptions
+  /**
+   * Build the macOS View menu for the sidebars and session search.
+   * @param labels - localized menu title and command labels.
+   * @returns menu whose items stay disabled until the workspace registers their commands.
+   */
+  viewMenu(labels: ViewMenuLabels): MenuItemConstructorOptions
+  /**
+   * Build the application menu command that toggles Settings in the workspace.
+   * @param label - localized command label.
+   * @param available - whether the shell currently allows entering the workspace.
+   * @param focusWindow - reveals the workspace window before the command is delivered; without it, only a focused window receives it.
+   * @returns menu item, disabled until the workspace registers `settings.open`.
+   */
+  settingsMenuItem(label: string, available?: boolean, focusWindow?: () => void): MenuItemConstructorOptions
   /**
    * Send a native Edit action to the editor without matching user shortcuts.
    * @param keyCode - edit key.
@@ -47,30 +75,43 @@ export function installDesktopShortcuts(
   let definitions: readonly ShortcutDefinition[] = []
   let recording = false
   let revision: ShortcutRevision | undefined
-  let closeBinding: NormalizedBinding | null = null
+  const pageClose = 'page.close' as ShortcutCommandId
+  const settingsOpen = 'settings.open' as ShortcutCommandId
+  // Only macOS shows the View menu, so other platforms neither track nor intercept its accelerators.
+  const menuCommandIds: readonly ShortcutCommandId[] = [pageClose, settingsOpen,
+    ...platform === 'macos' ? VIEW_MENU.flatMap(item => item === null ? [] : [item.commandId]) : []]
+  /** Registered menu commands with their accepted, conflict-free bindings. */
+  const menuCommands = new Map<ShortcutCommandId, NormalizedBinding | null>()
   let editingInput: BrowserWindow['webContents'] | undefined
   const scopedDesktop = platform === 'windows' || platform === 'macos'
   const disposers = new Set<() => void>()
   const guestInputs = new Map<WebContents, { window: BrowserWindow; reset(): void }>()
-  const closeAccelerator = (): string | undefined => presentBinding(closeBinding, platform).aria
-    ?.replace('Meta+', 'Command+').replace(/Arrow(Up|Down|Left|Right)$/u, '$1')
-  const sendMenuClose = (): void => {
+  const menuAccelerator = (binding: NormalizedBinding | null): string | undefined => presentBinding(binding, platform).aria
+    ?.replace('Meta+', platform === 'macos' ? 'Command+' : 'Super+').replace(/Arrow(Up|Down|Left|Right)$/u, '$1')
+  const menuItem = (commandId: ShortcutCommandId): Pick<MenuItemConstructorOptions, 'accelerator'> => {
+    const accelerator = menuAccelerator(menuCommands.get(commandId) ?? null)
+    return accelerator === undefined ? {} : { accelerator }
+  }
+  const menuState = (): string => JSON.stringify([revision !== undefined,
+    ...menuCommandIds.map(id => [menuCommands.has(id), menuItem(id).accelerator])])
+  const sendMenuCommand = (commandId: ShortcutCommandId): void => {
     const window = getWindow()
     if (window === undefined || window.isDestroyed() || !window.isFocused() || !window.isEnabled()
       || revision === undefined || recording || overlayInput(window).blocked) return
-    window.webContents.send(DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId: 'page.close', revision })
+    window.webContents.send(DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId, revision })
   }
   let keys = new Set<string>()
   const publish = (snapshot: ShortcutConfigSnapshot): void => {
-    const wasEnabled = revision !== undefined
-    const previousAccelerator = closeAccelerator()
+    const previousMenu = menuState()
     revision = definitions.length === 0 || snapshot.status === 'loading' ? undefined : snapshot.revision
     const rows = snapshot.status === 'loading' ? [] : effectiveShortcuts(definitions, snapshot.document, 'desktop', platform)
     keys = new Set(rows.flatMap(row => row.binding !== null && row.issue === null && row.conflicts.length === 0
       ? [bindingKey(row.binding)] : []))
-    const close = rows.find(row => row.id === 'page.close')
-    closeBinding = close?.issue === null && close.conflicts.length === 0 ? close.binding : null
-    if (wasEnabled !== (revision !== undefined) || previousAccelerator !== closeAccelerator()) updateMenu()
+    menuCommands.clear()
+    for (const row of rows) {
+      if (menuCommandIds.includes(row.id)) menuCommands.set(row.id, row.issue === null && row.conflicts.length === 0 ? row.binding : null)
+    }
+    if (previousMenu !== menuState()) updateMenu()
     const window = getWindow()
     if (window !== undefined && !window.isDestroyed() && window.webContents.mainFrame.url.startsWith('dsh-app://app/')) {
       window.webContents.send(DESKTOP_IPC.shortcutsChanged, snapshot)
@@ -153,8 +194,8 @@ export function installDesktopShortcuts(
       const modifiers = (['control', 'alt', 'shift', 'meta'] as const).filter(modifier => input[modifier])
       const key = bindingKey({ code: input.code, modifiers })
       const match = keys.has(key)
-      const menuMatch = closeBinding !== null && closeBinding.secondCode === undefined && modifiers.join('+') === closeBinding.modifiers.join('+')
-        && matchesMenuKey(input, closeBinding.code)
+      const menuMatch = [...menuCommands.values()].some(binding => binding !== null && binding.secondCode === undefined
+        && modifiers.join('+') === binding.modifiers.join('+') && matchesMenuKey(input, binding.code, menuAccelerator(binding)))
       contents.setIgnoreMenuShortcuts(recording || match || menuMatch)
       const frame = contents.focusedFrame
       const composing = input.isComposing || input.key === 'Dead' || deadKey || input.modifiers.includes('altgr')
@@ -246,13 +287,33 @@ export function installDesktopShortcuts(
         if (!contents.isDestroyed()) contents.setIgnoreMenuShortcuts(recording)
       }
     },
-    fileMenu: (labels) => {
-      const accelerator = closeAccelerator()
-      return { label: labels.fileMenu, submenu: [{
-        id: 'dsh-page-close', label: labels.closePage, enabled: revision !== undefined,
-        ...accelerator === undefined ? {} : { accelerator },
-        click: sendMenuClose,
-      }] }
+    fileMenu: labels => ({ label: labels.fileMenu, submenu: [{
+      id: 'dsh-page-close', label: labels.closePage, enabled: revision !== undefined,
+      ...menuItem(pageClose),
+      click: () => { sendMenuCommand(pageClose) },
+    }] }),
+    viewMenu: labels => ({ label: labels.viewMenu, submenu: VIEW_MENU.map((item): MenuItemConstructorOptions => item === null ? { type: 'separator' } : {
+      id: item.id, label: labels[item.label], enabled: menuCommands.has(item.commandId),
+      ...menuItem(item.commandId),
+      click: () => { if (menuCommands.has(item.commandId)) sendMenuCommand(item.commandId) },
+    }) }),
+    settingsMenuItem(label, available = true, focusWindow) {
+      return {
+        id: 'dsh-settings-open',
+        label,
+        enabled: available && menuCommands.has(settingsOpen),
+        ...menuItem(settingsOpen),
+        click: () => {
+          if (!available || !menuCommands.has(settingsOpen) || revision === undefined || recording) return
+          const current = getWindow()
+          if (current === undefined || current.isDestroyed() || !current.isEnabled() || overlayInput(current).blocked) return
+          focusWindow?.()
+          const window = getWindow()
+          if (window === undefined || window.isDestroyed() || (focusWindow === undefined && !window.isFocused()) || !window.isEnabled()
+            || overlayInput(window).blocked) return
+          window.webContents.send(DESKTOP_IPC.shortcutsInput, { kind: 'menu', commandId: settingsOpen, revision })
+        },
+      }
     },
     attach(window) { attachInput(window, window.webContents) },
     attachGuest: attachInput,

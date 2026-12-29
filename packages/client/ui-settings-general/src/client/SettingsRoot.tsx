@@ -11,8 +11,10 @@ import {
   IconGaugeOutlineMedium, IconRemoteConnectionOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { SettingsRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
-import css from './SettingsRoot.module.css'
+import type { SettingsRootComponentProps } from './shell-contract.ts'
+import css from './settings-window-styles.ts'
+import { SettingsNavList, useSettingsNavigation, type SettingsNavigation } from './SettingsNav.tsx'
+import { settingsPageIcon } from './settings-page-icon.tsx'
 import { DesktopUpdateIndicator } from './DesktopUpdateIndicator.tsx'
 
 const RECOVERY_CONFIRMATION_MS = 2_000
@@ -28,15 +30,14 @@ function navIcon(id: string) {
   if (id === 'agent-presets') return <IconAgentPresetOutlineMedium size={16} />
   if (id === 'archived-sessions') return <IconArchiveOutlineMedium size={16} />
   if (id === 'remote-connection') return <IconRemoteConnectionOutlineMedium size={16} />
-  return <IconSettingsOutlineMedium size={16} />
+  return settingsPageIcon(id) ?? <IconSettingsOutlineMedium size={16} />
 }
 
 type PanelProps = {
-  rows: readonly SettingsSectionRow[]
+  navigation: SettingsNavigation
   renderSlot: SettingsRootComponentProps['renderSlot']
   renderFactorySlot: SettingsRootComponentProps['renderFactorySlot']
   activeId: string | undefined
-  onSelect: (id: string) => void
   onClose: () => void
 }
 
@@ -46,7 +47,8 @@ type PanelProps = {
  * document-level Escape (mounted only while open, so the listener lifetime is
  * the panel's).
  */
-function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect, onClose }: PanelProps) {
+function SettingsPanel({ navigation, renderSlot, renderFactorySlot, activeId, onClose }: PanelProps) {
+  const { rows, select: onSelect } = navigation
   // Opened without a requested section, the panel shows the first row and keeps showing that section when another
   // row registers ahead of it, as the account section does once a sign-in completes.
   const [openedOn] = useState(() => rows[0]?.id)
@@ -72,7 +74,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
         <div className={css.navTitle} id={titleId} tabIndex={-1}
           data-modal-autofocus={active === undefined ? '' : undefined}>{renderSlot('settings.header', {})}</div>
         <nav className={css.nav}>
-          <div className={css.navList}>
+          <SettingsNavList className={css.navList} navigation={navigation} active={active}>
             {rows.map(row => (
               <button
                 key={row.id}
@@ -91,7 +93,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
                 <span className={css.navLabel}>{row.label}</span>
               </button>
             ))}
-          </div>
+          </SettingsNavList>
         </nav>
         <div className={css.header}>
           <div className={css.actions}>{renderSlot('settings.action', {})}</div>
@@ -100,8 +102,8 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
             <span className={css.hiddenLabel}>{renderSlot('settings.close', {})}</span>
           </button>
         </div>
-        <div className={css.options}>
-          {active !== undefined && renderFactorySlot('settings.section.view', { id: active, close: onClose })}
+        <div key={active} className={css.options} data-settings-page="">
+          {active !== undefined && navigation.page(active, id => renderFactorySlot('settings.section.view', { id, close: onClose }))}
         </div>
       </div>
     </div>
@@ -131,7 +133,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
   // The ledger tick keeps the nav rows fresh: registrants re-register with
   // freshly localized text on locale change, and the trigger/header/close
   // seats re-render through their own outlets' subscriptions.
-  const rows = useSections(s => s)
+  const navigation = useSettingsNavigation(useSections(s => s), props)
   const desktopUpdate = useDesktopUpdate(state => state)
   const connectionState = useConnectionState(state => state)
   const previousConnectionState = useRef(connectionState)
@@ -257,11 +259,10 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
       {open && (
         <Portal>
           <SettingsPanel
-            rows={rows}
+            navigation={navigation}
             renderSlot={renderSlot}
             renderFactorySlot={renderFactorySlot}
             activeId={activeId}
-            onSelect={actions.select}
             onClose={close}
           />
         </Portal>

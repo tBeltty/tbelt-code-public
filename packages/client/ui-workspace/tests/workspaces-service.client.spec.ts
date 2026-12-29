@@ -310,6 +310,7 @@ function bench(options: BenchOptions = {}) {
   const view = createWorkspaceViewStore().create()
   const notify = vi.fn<(toast: RowToast) => void>()
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
+  const requestSearch = vi.fn()
   ctx.provide('uiSession', { sessionStatus: status } as never)
   const uiWorkspace = new UiWorkspaceService(
     ctx,
@@ -319,8 +320,12 @@ function bench(options: BenchOptions = {}) {
     view.actions,
     notify,
     createSnapshotStore<number | undefined>(10),
+    requestSearch,
   )
-  return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
+  return {
+    ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify,
+    requestDraftInitialization, status, requestSearch,
+  }
 }
 
 function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): Promise<void> {
@@ -496,7 +501,7 @@ describe('UiWorkspaceService', () => {
     owner.provide('uiSession', { sessionStatus: b.status } as never)
     const uiWorkspace = new UiWorkspaceService(
       owner, b.directoryPicker.remote, b.workspaces, sessions, b.view.actions, b.notify,
-      createSnapshotStore<number | undefined>(10),
+      createSnapshotStore<number | undefined>(10), b.requestSearch,
     )
     uiWorkspace.openSession(sid('a'))
     const binding = sessions.binding('a')

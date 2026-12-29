@@ -34,7 +34,7 @@
 - id: session-log-deepseek
   name: '@deepseek-ai/dsh-session-log-deepseek'
   config:
-    enabled: true
+    upload: true
 
 - insert:
     - id: serial-created-fixture

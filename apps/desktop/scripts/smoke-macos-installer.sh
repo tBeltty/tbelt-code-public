@@ -1,26 +1,73 @@
 #!/usr/bin/env bash
 # Install the macOS disk image the way a person does, and check that the app opens.
 #
-# Mounts the image read-only, copies the application to an empty folder, detaches the image, checks the copy's
-# code signature, and starts the copied application with an empty data directory. It passes when the application
-# records that its local server answered and its window loaded the workspace, and is still running afterwards.
-# The application gets no account and no API key, and its proxy settings point at a closed port, so opening it
+# Mounts the image read-only, checks that it carries its window layout, picture, volume icon and Applications link,
+# copies the application to an empty folder, detaches the image, checks the copy's code signature, and starts the
+# copied application with an empty data directory. It passes when the application records that its local server
+# answered and its window loaded the workspace, and is still running afterwards. The application gets no account and
+# no API key, and its proxy settings point at a closed port, so opening it
 # cannot depend on an outside service. It does not cover Gatekeeper: a build machine's file has no download
 # quarantine, so the approval a user gives an unsigned build in System Settings is not exercised.
 #
 # Usage: smoke-macos-installer.sh <image.dmg> | --self-test
 # --self-test runs the same check on small stand-in applications: it must accept one that opens and one whose
-# helper process outlives it, and reject one that reports a failure, one that exits, one that closes after
-# opening, and one that never reports.
+# helper process outlives it, and reject an image without a volume icon, an application that reports a failure, one that
+# exits, one that closes after opening, and one that never reports.
 # Environment: SMOKE_TIMEOUT  seconds to wait for the workspace (default 180)
-#              SMOKE_SCREENSHOT  file for a picture of the screen with the application open (default none)
+#              SMOKE_SCREENSHOT  file for a picture of the screen with the application open (default none);
+#              the window of the disk image goes to the same name with "-disk" before the extension, and the View
+#              menu with the effect of its commands to names with "-view" and the step
 set -euo pipefail
 
 fail() { echo "smoke-macos-installer: $*" >&2; exit 1; }
 
+# Open the image as a double click does and picture its Finder window. The picture is evidence for a person, so a
+# failure only warns.
+picture_window() {
+  local image=$1 picture=$2 volume
+  volume=$(hdiutil attach -readonly -noautoopen "$image" | sed -n 's#^.*\(/Volumes/.*\)$#\1#p' | tail -n 1) || true
+  if [[ -z "$volume" ]]; then echo '::warning::smoke-macos-installer: the disk image did not mount for its picture'; return; fi
+  { open "$volume" && sleep 5 && screencapture -x "$picture"; } || echo '::warning::smoke-macos-installer: the window of the disk image could not be captured'
+  hdiutil detach -quiet "$volume" || hdiutil detach -quiet -force "$volume" || echo '::warning::smoke-macos-installer: the disk image is still mounted'
+}
+
+# Picture the View menu and what each of its commands does in a wide window, behind Settings, and in a narrow window.
+# Like the other pictures these are evidence for a person, so a missing Accessibility permission only warns.
+picture_view_menu() {
+  local target=$1 base=${2%.png} settings='click menu item "Settings…" of menu 1 of menu bar item 2 of menu bar 1'
+  # The alarm ends a request that waits for a permission prompt nobody answers.
+  ui() { perl -e 'alarm 8; exec @ARGV' osascript -e "tell application \"System Events\" to tell (first process whose unix id is $target) to $1"; }
+  view() { ui "click menu item \"$1\" of menu 1 of menu bar item \"View\" of menu bar 1" > /dev/null || true; }
+  shot() { sleep 2; screencapture -x "$base-view-$1.png" || true; }
+  if ! ui 'set frontmost to true'; then echo '::warning::smoke-macos-installer: the View menu could not be pictured'; return; fi
+  # "Configure later" in the first-run dialog, on the 1024 by 768 screen of the build machine. The page does not answer
+  # an Accessibility click, so this one is a mouse event.
+  perl -e 'alarm 8; exec @ARGV' osascript -l JavaScript -e 'ObjC.import("CoreGraphics")
+    for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+      $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), type, { x: 721, y: 515 }, $.kCGMouseButtonLeft))
+      delay(0.1)
+    }' > /dev/null || true
+  shot 0-start
+  ui 'get {name, enabled, value of attribute "AXMenuItemCmdChar", value of attribute "AXMenuItemCmdModifiers"} of menu items of menu 1 of menu bar item "View" of menu bar 1' || true
+  ui 'click menu bar item "View" of menu bar 1' > /dev/null || true
+  shot 1-menu
+  ui 'key code 53' || true
+  view 'Toggle Left Sidebar'; shot 2-left; view 'Toggle Left Sidebar'
+  view 'Toggle Right Sidebar'; shot 3-right; view 'Toggle Right Sidebar'
+  view 'Search Sessions'; shot 4-search
+  ui "$settings" > /dev/null || true
+  view 'Toggle Left Sidebar'; shot 5-settings-left
+  view 'Search Sessions'; shot 6-settings-search
+  ui "$settings" > /dev/null || true
+  ui 'set size of window 1 to {700, 640}' || true
+  shot 7-narrow
+  view 'Toggle Left Sidebar'; shot 8-narrow-left; view 'Toggle Left Sidebar'
+  view 'Search Sessions'; shot 9-narrow-search
+}
+
 # Sets "work" and "pid" outside its own scope: the exit trap reads them after the function has returned.
 check_image() {
-  local image=$1 app status deadline journal
+  local image=$1 app part status deadline journal
   work=$(mktemp -d "${TMPDIR:-/tmp}/installer-check.XXXXXX")
   mkdir "$work/mount" "$work/Applications" "$work/home" "$work/journal"
   pid=
@@ -40,8 +87,13 @@ check_image() {
   hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/mount" "$image" || fail "cannot mount $image"
   app=$(find "$work/mount" -maxdepth 1 -name '*.app' -print)
   [[ -d "$app" ]] || fail "expected exactly one application in $image, found: ${app:-none}"
+  for part in .DS_Store .background.tiff .VolumeIcon.icns; do
+    [[ -f "$work/mount/$part" ]] || fail "the image has no $part, so its window opens without the designed layout"
+  done
+  [[ "$(readlink "$work/mount/Applications")" == /Applications ]] || fail 'the image has no link to the Applications folder'
   ditto "$app" "$work/Applications/$(basename "$app")"
   hdiutil detach -quiet "$work/mount" || hdiutil detach -quiet -force "$work/mount"
+  [[ -z "${SMOKE_SCREENSHOT:-}" ]] || picture_window "$image" "${SMOKE_SCREENSHOT%.png}-disk.png"
   app="$work/Applications/$(basename "$app")"
   codesign --verify --deep --strict "$app" || fail 'the copied application has a broken code signature'
 
@@ -70,6 +122,7 @@ check_image() {
   # The picture is for people to look at; the journal above decides whether the application opened.
   if [[ -n "${SMOKE_SCREENSHOT:-}" ]]; then
     screencapture -x "$SMOKE_SCREENSHOT" || echo '::warning::smoke-macos-installer: the screen could not be captured'
+    picture_view_menu "$pid" "$SMOKE_SCREENSHOT"
   fi
   echo "smoke-macos-installer: $(basename "$image") mounts, installs and opens; version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"), workspace ready."
 }
@@ -85,6 +138,9 @@ stand_in() {
     '<key>CFBundleExecutable</key><string>stand-in</string><key>CFBundleIdentifier</key><string>test.stand-in</string>' \
     '<key>CFBundleShortVersionString</key><string>1.0.0</string></dict></plist>' > "$app/Contents/Info.plist"
   codesign --force --sign - "$app"
+  touch "$folder/$name/.DS_Store" "$folder/$name/.background.tiff"
+  [[ "$name" == plain-window ]] || touch "$folder/$name/.VolumeIcon.icns"
+  ln -s /Applications "$folder/$name/Applications"
   hdiutil create -quiet -srcfolder "$folder/$name" -volname "$name" "$folder/$name.dmg"
 }
 
@@ -99,6 +155,7 @@ self_test() {
   local helper='(while ((SECONDS < 60)); do : > "$DSH_HOME/$RANDOM"; done)'
   stand_in "$folder" opens "$(record workspace-ready); sleep 60"
   stand_in "$folder" opens-with-helper "$helper & $(record workspace-ready); sleep 60"
+  stand_in "$folder" plain-window "$(record workspace-ready); sleep 60"
   stand_in "$folder" reports-failure "$(record workspace-failed); sleep 60"
   stand_in "$folder" exits 'exit 0'
   stand_in "$folder" closes "$(record workspace-ready); sleep 3"
@@ -113,6 +170,7 @@ self_test() {
       echo "smoke-macos-installer: rejected the $name stand-in for another reason: $output" >&2; failed=1
     fi
   done <<'REASONS'
+plain-window|has no .VolumeIcon.icns
 reports-failure|the workspace failed to open
 exits|exited before its workspace opened
 closes|closed right after opening

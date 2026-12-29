@@ -15,12 +15,6 @@
       "path": "../ui-renderer"
     },
     {
-      "path": "../ui-primitives"
-    },
-    {
-      "path": "../ui-sidebar"
-    },
-    {
       "path": "../ui-slots"
     },
     {

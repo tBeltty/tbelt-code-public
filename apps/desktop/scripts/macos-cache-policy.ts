@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir, release } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { MacOSSigningEnvironment } from './desktop-release-environment.mjs'
+import type { MacOSReleaseSigning } from './desktop-release-environment.mjs'
 import { assertMacOSRuntimeSignatureDetails, signMacOSRuntimeCode } from './verify-macos-signature.mjs'
 import type { MacOSCachedSigner } from './macos-signature-cache.ts'
 
@@ -34,7 +34,7 @@ function inspect(path: string): { certificate: string; details: string; entitlem
  * @returns Factory for per-file signing and verification policies.
  */
 export function macOSCachePolicy(probe: string):
-(identifier: string, expected: MacOSSigningEnvironment, entitlements?: string) => MacOSCachedSigner {
+(identifier: string, expected: MacOSReleaseSigning, entitlements?: string) => MacOSCachedSigner {
   const certificate = inspect(probe).certificate
   const tools = ['/usr/bin/codesign', join(import.meta.dirname, 'verify-macos-signature.mjs'),
     join(import.meta.dirname, 'macos-cache-policy.ts'), join(import.meta.dirname, 'macos-signature-cache.ts')].map(path => digest(readFileSync(path)))

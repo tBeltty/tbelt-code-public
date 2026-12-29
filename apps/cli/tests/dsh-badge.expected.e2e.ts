@@ -7,10 +7,10 @@ const defaultConfigPath = fileURLToPath(new URL('./fixtures/dsh-badge/default.co
 const tsconfigPath = fileURLToPath(new URL('../../../tsconfig.json', import.meta.url))
 const badgeAssetsPath = fileURLToPath(new URL('../../../packages/experimental/skill-badge/assets/', import.meta.url))
 
-describe('dsh badge assembled snapshot', () => {
+describe('tBelt Code badge assembled snapshot', () => {
   it('advertises and loads the opt-in bundled skill through the shipped app', async () => {
     const disabled = await runLoaderSmoke({
-      label: 'disabled dsh badge skill snapshot',
+      label: 'disabled tBelt Code badge skill snapshot',
       tempDirPrefix: 'headless-snapshot-dsh-badge-disabled-',
       binScript,
       libBinScript: binScript,
@@ -18,7 +18,7 @@ describe('dsh badge assembled snapshot', () => {
       tsconfigPath,
     })
     const enabled = await runLoaderSmoke({
-      label: 'dsh badge skill snapshot',
+      label: 'tBelt Code badge skill snapshot',
       tempDirPrefix: 'headless-snapshot-dsh-badge-',
       binScript,
       libBinScript: binScript,
@@ -62,7 +62,7 @@ describe('dsh badge assembled snapshot', () => {
       A skill is a reusable set of task-specific instructions. The following skills are available in this session:
 
       <available_skills>
-      - \`dsh-badge\`: Add the official “powered by dsh” badge to documents, pull requests, merge requests, and other content produced with tBelt Code. Use whenever creating a pull request or merge request. Also use when the user asks for a dsh badge, powered-by-dsh attribution, or a reusable dsh badge asset or snippet.
+      - \`dsh-badge\`: Add the official “powered by tBelt Code” badge to documents, pull requests, merge requests, and other content produced with tBelt Code. Use whenever creating a pull request or merge request. Also use when the user asks for a tBelt Code badge, powered-by attribution, or a reusable badge asset or snippet.
       </available_skills>
 
       Compare every new request with this catalog. If the user names a skill, or the request falls within a skill's description, call the \`skill\` tool with the exact skill name before any other task action, including reading files, running commands, or delegating. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.
@@ -82,35 +82,46 @@ describe('dsh badge assembled snapshot', () => {
       </skill_resources>
 
       <skill_instructions>
-      # dsh Badge
+      # tBelt Code badge
 
-      Add the official “powered by dsh” badge without recreating or restyling it.
+      Add the official “powered by tBelt Code” badge without recreating or restyling it.
 
       ## Assets
 
-      - Local PNG: [\`dsh-badge.png\`](dsh-badge.png), 726×120 source image; render at 121×20
-      - Shields.io image URL: \`https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white\`
-      - Project URL: \`https://github.com/deepseek-ai/deepseek-harness\`
+      - Light image URL: \`https://code.tbelt.online/assets/powered-by-tbelt-code.svg\`
+      - Dark image URL: \`https://code.tbelt.online/assets/powered-by-tbelt-code-dark.svg\`
+      - Local light PNG: [\`powered-by-tbelt-code.png\`](powered-by-tbelt-code.png), 954×120 source image; render at 159×20
+      - Local dark PNG: [\`powered-by-tbelt-code-dark.png\`](powered-by-tbelt-code-dark.png), 954×120 source image; render at 159×20
+      - Project URL: \`https://code.tbelt.online\`
+
+      ## GitHub
+
+      Use this linked badge on GitHub, which shows the dark image to readers with a dark theme:
+
+      \`\`\`html
+      <a href="https://code.tbelt.online"><picture><source media="(prefers-color-scheme: dark)" srcset="https://code.tbelt.online/assets/powered-by-tbelt-code-dark.svg"><img src="https://code.tbelt.online/assets/powered-by-tbelt-code.svg" alt="powered by tBelt Code" width="159" height="20"></picture></a>
+      \`\`\`
 
       ## Markdown
 
-      Use this linked badge in Markdown:
+      Use this linked badge in other Markdown:
 
       \`\`\`markdown
-      [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+      [![powered by tBelt Code](https://code.tbelt.online/assets/powered-by-tbelt-code.svg)](https://code.tbelt.online)
       \`\`\`
 
       If attribution should not be linked, use:
 
       \`\`\`markdown
-      ![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)
+      ![powered by tBelt Code](https://code.tbelt.online/assets/powered-by-tbelt-code.svg)
       \`\`\`
 
       ## Usage rules
 
-      - For GitHub or GitLab Markdown, use the Shields.io URL and link it to the project URL unless the user asks for an unlinked image.
-      - For Feishu and other systems that import remote images unreliably, upload \`dsh-badge.png\` from this skill directory instead of generating another badge.
-      - Preserve the badge's 121×20 dimensions and aspect ratio.
+      - Link the badge to the project URL unless the user asks for an unlinked image.
+      - On a page that is always dark, use the dark image. When the page can be light or dark and cannot switch images, use the light image.
+      - For systems that import remote images unreliably, upload the local PNG from this skill directory instead of generating another badge.
+      - Preserve the badge's 159×20 dimensions and aspect ratio.
       - Place the badge at the end of the attributed document or section unless the user specifies another position.
       - Do not substitute another color, logo, label, or project URL.
 
@@ -121,35 +132,46 @@ describe('dsh badge assembled snapshot', () => {
           ],
           "isError": false,
           "value": {
-            "content": "# dsh Badge
+            "content": "# tBelt Code badge
 
-      Add the official “powered by dsh” badge without recreating or restyling it.
+      Add the official “powered by tBelt Code” badge without recreating or restyling it.
 
       ## Assets
 
-      - Local PNG: [\`dsh-badge.png\`](dsh-badge.png), 726×120 source image; render at 121×20
-      - Shields.io image URL: \`https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white\`
-      - Project URL: \`https://github.com/deepseek-ai/deepseek-harness\`
+      - Light image URL: \`https://code.tbelt.online/assets/powered-by-tbelt-code.svg\`
+      - Dark image URL: \`https://code.tbelt.online/assets/powered-by-tbelt-code-dark.svg\`
+      - Local light PNG: [\`powered-by-tbelt-code.png\`](powered-by-tbelt-code.png), 954×120 source image; render at 159×20
+      - Local dark PNG: [\`powered-by-tbelt-code-dark.png\`](powered-by-tbelt-code-dark.png), 954×120 source image; render at 159×20
+      - Project URL: \`https://code.tbelt.online\`
+
+      ## GitHub
+
+      Use this linked badge on GitHub, which shows the dark image to readers with a dark theme:
+
+      \`\`\`html
+      <a href="https://code.tbelt.online"><picture><source media="(prefers-color-scheme: dark)" srcset="https://code.tbelt.online/assets/powered-by-tbelt-code-dark.svg"><img src="https://code.tbelt.online/assets/powered-by-tbelt-code.svg" alt="powered by tBelt Code" width="159" height="20"></picture></a>
+      \`\`\`
 
       ## Markdown
 
-      Use this linked badge in Markdown:
+      Use this linked badge in other Markdown:
 
       \`\`\`markdown
-      [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+      [![powered by tBelt Code](https://code.tbelt.online/assets/powered-by-tbelt-code.svg)](https://code.tbelt.online)
       \`\`\`
 
       If attribution should not be linked, use:
 
       \`\`\`markdown
-      ![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)
+      ![powered by tBelt Code](https://code.tbelt.online/assets/powered-by-tbelt-code.svg)
       \`\`\`
 
       ## Usage rules
 
-      - For GitHub or GitLab Markdown, use the Shields.io URL and link it to the project URL unless the user asks for an unlinked image.
-      - For Feishu and other systems that import remote images unreliably, upload \`dsh-badge.png\` from this skill directory instead of generating another badge.
-      - Preserve the badge's 121×20 dimensions and aspect ratio.
+      - Link the badge to the project URL unless the user asks for an unlinked image.
+      - On a page that is always dark, use the dark image. When the page can be light or dark and cannot switch images, use the light image.
+      - For systems that import remote images unreliably, upload the local PNG from this skill directory instead of generating another badge.
+      - Preserve the badge's 159×20 dimensions and aspect ratio.
       - Place the badge at the end of the attributed document or section unless the user specifies another position.
       - Do not substitute another color, logo, label, or project URL.
       ",
@@ -162,7 +184,7 @@ describe('dsh badge assembled snapshot', () => {
           },
         },
         "summary": {
-          "description": "Add the official “powered by dsh” badge to documents, pull requests, merge requests, and other content produced with tBelt Code. Use whenever creating a pull request or merge request. Also use when the user asks for a dsh badge, powered-by-dsh attribution, or a reusable dsh badge asset or snippet.",
+          "description": "Add the official “powered by tBelt Code” badge to documents, pull requests, merge requests, and other content produced with tBelt Code. Use whenever creating a pull request or merge request. Also use when the user asks for a tBelt Code badge, powered-by attribution, or a reusable badge asset or snippet.",
           "invocation": {
             "modelInvocable": true,
             "userInvocable": true,

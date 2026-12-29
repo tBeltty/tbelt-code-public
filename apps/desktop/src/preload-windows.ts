@@ -11,6 +11,8 @@ export function syncWindowsAppearance(): void {
     const root = document.documentElement
     root.dataset.windowsTitlebar = ''
     root.style.setProperty('--dsh-windows-titlebar-height', `${WINDOWS_TITLEBAR_HEIGHT}px`)
+    // CSS Modules rename these environment variables, so a component sheet reads them through this property.
+    root.style.setProperty('--dsh-windows-caption-width', 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))')
   }
   // The root can be absent before the HTML parser creates it.
   if ((document.documentElement as HTMLElement | null) !== null) mark()

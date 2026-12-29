@@ -8,9 +8,9 @@ import { openSettings, saveFailureShot } from './support.ts'
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/plugins/', import.meta.url))
 const CASES = [
-  { fixture: 'legacy', slot: 'settings.general.item' },
-  { fixture: 'grouped', slot: 'settings.general.group.notifications.item' },
-  { fixture: 'custom', slot: 'settings.general.group.repro.item' },
+  { fixture: 'legacy', slot: 'settings.general.item', settingsPage: 'General' },
+  { fixture: 'grouped', slot: 'settings.general.group.notifications.item', settingsPage: 'Notifications' },
+  { fixture: 'custom', slot: 'settings.general.group.repro.item', settingsPage: 'General' },
 ] as const
 
 async function setTheme(page: Page, colorScheme: 'dark' | 'light') {
@@ -38,7 +38,7 @@ async function borders(row: Locator) {
   })
 }
 
-for (const { fixture, slot } of CASES) {
+for (const { fixture, slot, settingsPage } of CASES) {
   it(`keeps registration-end dividers in ${slot} across themes, null output and Loader removal`, async () => {
     const scaffold = await launchWebScaffold({
       extraInstallAnchors: [join(FIXTURES, `fixture-settings-slots-${fixture}`, 'package.json')],
@@ -55,7 +55,8 @@ for (const { fixture, slot } of CASES) {
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(page)
     const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-    await settings.getByRole('button', { name: 'General', exact: true }).click()
+    const entry = settings.getByRole('navigation').getByRole('button', { name: settingsPage, exact: true })
+    await entry.click()
     const outlet = settings.locator(`[data-slot="${slot}"]`)
     const row = (id: string) => outlet.locator(`[data-slot-repro-row="${id}"]`)
     await row('bordered').waitFor()
@@ -75,7 +76,7 @@ for (const { fixture, slot } of CASES) {
       expect(await borders(row('pairA'))).toEqual({ top: '0px', bottom: '0px' })
       expect(await borders(row('pairB'))).toEqual({ top: hairline, bottom: hairline })
       expect(await borders(row('bordered'))).toEqual({ top: '0px', bottom: '0px' })
-      await assertBuiltInCardEdges(settings, hairline)
+      if (settingsPage === 'General') await assertBuiltInCardEdges(settings, hairline)
     }
 
     await row('bordered').getByRole('checkbox').click()
@@ -95,6 +96,10 @@ for (const { fixture, slot } of CASES) {
     if (fixture === 'custom') {
       await expect.poll(() => settings.getByRole('heading', { name: 'Plugin divider experiment', exact: true }).count()).toBe(0)
       await expect.poll(() => outlet.count()).toBe(0)
+    } else if (fixture === 'grouped') {
+      // A page without rows leaves the navigation, and Settings shows the first page.
+      await expect.poll(() => entry.count()).toBe(0)
+      await settings.getByRole('heading', { name: 'General', level: 2, exact: true }).waitFor()
     } else {
       expect(await outlet.count()).toBe(1)
       expect(await outlet.locator(':scope > [data-slot-item]:empty').count()).toBe(0)

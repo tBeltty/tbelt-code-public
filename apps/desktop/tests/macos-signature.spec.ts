@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import type { NotarizeOptions } from '@electron/notarize'
 import {
@@ -110,6 +111,22 @@ describe('desktop macOS release signature', () => {
     }
     await expect(validateConfiguration({ dmg: { format: 'invalid' } }, { isEnabled: false }))
       .rejects.toThrow('configuration.dmg.format')
+  })
+
+  it('opens the disk image in a window as large as its picture, with the app beside the Applications link', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const { dmg } = createElectronBuilderConfig(RELEASE_ENVIRONMENT, 'darwin', 'arm64')
+    const pngSize = async (path: string): Promise<readonly number[]> => {
+      const header = await readFile(path)
+      return [header.readUInt32BE(16), header.readUInt32BE(20)]
+    }
+    expect(await pngSize(dmg.background)).toEqual([660, 420])
+    expect(await pngSize(dmg.background.replace('.png', '@2x.png'))).toEqual([1320, 840])
+    expect((await readFile(dmg.icon)).toString('latin1', 0, 4)).toBe('icns')
+    expect(dmg.contents).toEqual([
+      { x: 170, y: 206, type: 'file', name: 'tBelt Code.app' },
+      { x: 490, y: 206, type: 'link', path: '/Applications' },
+    ])
   })
 
   it('seals PAK resources with their enclosing bundle while signing executable code', async () => {

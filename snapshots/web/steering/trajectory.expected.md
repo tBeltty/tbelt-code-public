@@ -3,7 +3,6 @@
   - text: Standard mode
   - button "Session panel" [disabled]
   - button "More actions"
-  - button "Open right sidebar"
   - tablist:
     - tab "Chat"
     - tab "Trajectory" [selected]
@@ -50,8 +49,8 @@
       - cell "Great, let's move forward. BANANA!"
 - textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
-- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Send message" [disabled]
 - button "1 turns 2 steps · {{throughput}} tok/s": 1 turns 2 steps{{throughput}} tok/s
 - button "30 tok · Cache hit 0%": 30 tokCache hit 0%

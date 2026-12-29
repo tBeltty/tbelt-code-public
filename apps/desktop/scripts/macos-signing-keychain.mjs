@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { macOSSigningQualifier, resolveMacOSLocalSigningEnvironment, resolveMacOSSigningMode } from './desktop-release-environment.mjs'
 
 /**
  * Execute a credential-bearing Apple command without exposing arguments or tool output on failure.
@@ -39,6 +40,8 @@ function readUserKeychains(run) {
  * Children receive only its path, never the p12 password. Existing login keychains are not unlocked.
  * codesign resolves an identity only from a keychain on the user search list, so the owned keychain
  * is prepended during the run and the previous list is restored before deletion.
+ * A local release identity must be the certificate the designated requirement pins and a valid code-signing identity,
+ * because electron-builder selects only valid identities; a self-signed certificate is valid once trusted for code signing.
  * Abrupt process termination requires the CI runner to clean its temporary directory.
  * @param {NodeJS.ProcessEnv} environment Validated platform configuration with local CSC_LINK and CSC_KEY_PASSWORD.
  * @param {(environment: NodeJS.ProcessEnv) => Promise<void>} action All signing work, settled before cleanup.
@@ -49,6 +52,8 @@ export async function withMacOSSigningKeychain(environment, action, run = execut
   const certificate = environment.CSC_LINK
   const exportPassword = environment.CSC_KEY_PASSWORD
   if (!certificate || exportPassword === undefined) throw new Error('desktop macOS signing: CSC_LINK and CSC_KEY_PASSWORD are required')
+  const local = resolveMacOSSigningMode(environment) === 'local' ? resolveMacOSLocalSigningEnvironment(environment) : undefined
+  const qualifier = local === undefined ? `Developer ID Application: ${environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY}` : macOSSigningQualifier(local)
   const directory = mkdtempSync(join(tmpdir(), 'dsh-macos-signing-'))
   const keychain = join(directory, 'signing.keychain-db')
   const password = randomBytes(32).toString('base64')
@@ -67,9 +72,17 @@ export async function withMacOSSigningKeychain(environment, action, run = execut
     // (https://github.com/electron-userland/electron-builder/issues/1457).
     previousKeychains = readUserKeychains(run)
     security(['list-keychains', '-d', 'user', '-s', keychain, ...previousKeychains])
+    if (local !== undefined) {
+      if (!security(['find-certificate', '-a', '-Z', keychain]).split('\n').some(line => line.trim() === `SHA-1 hash: ${qualifier}`)) {
+        throw new Error('desktop macOS signing: the CSC_LINK certificate is not the one the designated requirement pins')
+      }
+      if (!security(['find-identity', '-v', '-p', 'codesigning', keychain]).includes(qualifier)) {
+        throw new Error('desktop macOS signing: the local certificate is not a valid code-signing identity; trust it for code signing before packaging')
+      }
+    }
     const probe = join(directory, 'probe')
     run('/bin/cp', ['/usr/bin/true', probe])
-    run('/usr/bin/codesign', ['--force', '--sign', `Developer ID Application: ${environment.DSH_DESKTOP_MACOS_SIGNING_IDENTITY}`, '--keychain', keychain, '--timestamp', '--options', 'runtime', probe])
+    run('/usr/bin/codesign', ['--force', '--sign', qualifier, '--keychain', keychain, '--timestamp', '--options', 'runtime', probe])
     run('/usr/bin/codesign', ['--verify', '--strict', probe])
     const childEnvironment = { ...environment, CSC_KEYCHAIN: keychain, DSH_DESKTOP_MACOS_SIGNING_PROBE: probe }
     delete childEnvironment.CSC_LINK

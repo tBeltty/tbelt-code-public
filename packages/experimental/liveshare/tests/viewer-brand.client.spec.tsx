@@ -48,9 +48,9 @@ describe('viewer brand row', () => {
     expect(link.getAttribute('href')).toBe('/team/liveshare/')
     expect(link.textContent).toContain('Shared by 许翰翔')
     expect(link.textContent).toContain('LiveShare')
-    expect(link.textContent).toContain('DSH 0.1.5-rc.2')
+    expect(link.textContent).toContain('tBelt Code 0.1.5-rc.2')
     // The Relay's own release stays a detail of the same link instead of widening the row.
-    expect(link.getAttribute('title')).toBe('Shared by 许翰翔 · DSH 0.1.5-rc.2 · relay 20260911-143800-6a72b8')
+    expect(link.getAttribute('title')).toBe('Shared by 许翰翔 · tBelt Code 0.1.5-rc.2 · relay 20260911-143800-6a72b8')
     expect(link.textContent).not.toContain('20260911-143800-6a72b8')
   })
 
@@ -61,7 +61,7 @@ describe('viewer brand row', () => {
     const link = screen.getByRole('link', { name: 'Back to LiveShare home' })
     expect(link.getAttribute('href')).toBe('/')
     expect(link.textContent).toContain('Shared by Unknown owner')
-    expect(link.textContent).not.toContain('DSH')
+    expect(link.textContent).not.toContain('tBelt Code')
     expect(link.getAttribute('title')).toBe('Shared by Unknown owner')
   })
 
@@ -83,7 +83,7 @@ describe('viewer brand row', () => {
     publish({ owner: '许翰翔', dshVersion: '0.1.5-rc.2' })
     const link = screen.getByRole('link', { name: 'Back to LiveShare home' })
     expect(link.textContent).toContain('Shared by 许翰翔')
-    expect(link.textContent).toContain('DSH 0.1.5-rc.2')
+    expect(link.textContent).toContain('tBelt Code 0.1.5-rc.2')
   })
 
   it('keeps the owner release inline and its build metadata on the tooltip', () => {
@@ -92,10 +92,10 @@ describe('viewer brand row', () => {
     render(<ViewerBrandName t={t} />)
     const link = screen.getByRole('link', { name: 'Back to LiveShare home' })
 
-    expect(link.textContent).toContain('DSH 0.1.5-rc.2')
+    expect(link.textContent).toContain('tBelt Code 0.1.5-rc.2')
     expect(link.textContent).not.toContain('9f2c4d1')
     // The whole identifier one click away, so a build never widens the row.
-    expect(link.getAttribute('title')).toContain('DSH 0.1.5-rc.2+9f2c4d1')
+    expect(link.getAttribute('title')).toContain('tBelt Code 0.1.5-rc.2+9f2c4d1')
   })
 
   it('renders the shipped Harness mark at the size the shell asks for', () => {

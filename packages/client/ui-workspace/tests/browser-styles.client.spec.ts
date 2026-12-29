@@ -133,7 +133,7 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(rowDeclarations('.searchResultRow')?.get('min-height')).toBe('48px')
     expect(rowDeclarations('.searchResultTitle')?.get('margin')).toBe('0 var(--dsh-sidebar-label-gap)')
     expect(rowDeclarations('.sessionRow.selected')?.get('background-color'))
-      .toBe('var(--dsw-alias-interactive-bg-hover)')
+      .toBe('var(--dsw-specific-sidebar-nav-item-active)')
   })
 
   it('shares action spacing and inset backgrounds without moving the title column', () => {
@@ -215,7 +215,10 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(label?.get('flex')).toBe('0 1 auto')
     expect(label?.get('max-width')).toBe('100%')
     expect(label?.get('text-overflow')).toBe('ellipsis')
-    expect(declarations('.searchSlot')?.get('min-width')).toBe('28px')
+    // The frame strip holds the search button, so the closed field takes no room and no Tab stop.
+    expect(declarations('.searchSlot')?.get('max-width')).toBe('0')
+    expect(declarations('.searchSlot')?.get('visibility')).toBe('hidden')
+    expect(declarations('.searchSlotExpanded')?.get('visibility')).toBe('visible')
   })
 
   it('gives a button of the action list the form of the header\'s own buttons', () => {

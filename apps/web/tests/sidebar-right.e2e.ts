@@ -496,7 +496,7 @@ describe('web e2e: shipped right Sidebar', () => {
       await expect.poll(async () => (await composer.innerText()).trim()).toBe('')
     })
 
-    it('starts collapsed behind a header button and squeezes the conversation when opened', async () => {
+    it('starts collapsed behind a strip button and squeezes the conversation when opened', async () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right'))
       const frame = page.locator('[class*="frame"]').first()
       const column = page.locator('[data-rightbar-col]')
@@ -504,16 +504,18 @@ describe('web e2e: shipped right Sidebar', () => {
       const expand = expandOf(page)
 
       // Collapsed default: no track, the panel sits off the frame's edge, and
-      // the only way in is the header button — on the same row as the other
-      // header utilities, at its far right.
+      // the only way in is the button at the control strip's far right.
       await expand.waitFor({ timeout: 15_000 })
       expect(await frame.getAttribute('data-rightbar-collapsed')).toBe('true')
       expect(await column.locator('[data-sidebar-right-open]').count()).toBe(0)
       const utilities = page.locator('[class*="headerUtilities"]')
       const expandBox = await expand.boundingBox()
       const rowBox = await utilities.boundingBox()
-      if (expandBox === null || rowBox === null) throw new Error('header utilities are not rendered')
-      expect(Math.round(expandBox.y + expandBox.height / 2)).toBe(Math.round(rowBox.y + rowBox.height / 2))
+      if (expandBox === null || rowBox === null) throw new Error('the panel button or the header utilities are not rendered')
+      expect({
+        middle: Math.round(expandBox.y + expandBox.height / 2),
+        end: Math.round((page.viewportSize()?.width ?? 0) - expandBox.x - expandBox.width),
+      }).toEqual({ middle: 22, end: 10 })
       const more = utilities.getByRole('button', { name: 'More actions', exact: true })
       let hoverFill: string | undefined
       for (const action of [more, expand]) {
@@ -528,8 +530,8 @@ describe('web e2e: shipped right Sidebar', () => {
         if (hoverFill === undefined) hoverFill = appearance.fill
         else expect(appearance.fill).toBe(hoverFill)
       }
-      // Its own corner seat, past the utilities' right edge — not a utility.
-      expect(expandBox.x).toBeGreaterThan(rowBox.x + rowBox.width)
+      // The strip sits above the conversation header that holds the utilities.
+      expect(expandBox.y + expandBox.height).toBeLessThan(rowBox.y)
       const conversationBoxBefore = await conversation.boundingBox()
       if (conversationBoxBefore === null) throw new Error('conversation is not rendered')
       // How far the utilities' right edge sits from the conversation's own.
@@ -547,33 +549,33 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(panelWidth).toBeGreaterThan(0)
       expect(await width(conversation)).toBe(centerBefore - panelWidth)
       await expect.poll(async () => await expand.count()).toBe(0)
-      // The corner seat collapses with its button, so the utilities' right edge
-      // moves out toward the conversation's own.
+      // The toggle lives in the strip, so the utilities keep their distance from the conversation's right edge.
       const utilitiesAfter = await utilities.boundingBox()
       const conversationAfter = await conversation.boundingBox()
       if (utilitiesAfter === null || conversationAfter === null) throw new Error('header is not rendered')
       const gapAfter = (conversationAfter.x + conversationAfter.width) - (utilitiesAfter.x + utilitiesAfter.width)
-      expect(gapAfter).toBeLessThan(gapBefore)
+      expect(gapAfter).toBeCloseTo(gapBefore, 0)
 
       // The panel is in the column, not over it, and carries the seeded tab —
       // whose body arrives through the Files type's keyed registration, not from
-      // any dispatch inside the seat. Its two controls sit at the end of the
-      // top-right pane's strip: the panel has no header row of its own.
+      // any dispatch inside the seat. Its fullscreen control sits at the end of the
+      // top-right pane's strip; the toggle belongs to the frame's own strip.
       expect(await column.locator('[data-sidebar-right-panel="push"]').count()).toBe(1)
       const chrome = column.locator('[data-dockkit-strip-chrome]')
       expect(await chrome.count()).toBe(1)
       expect(await chrome.locator('[data-sidebar-right-mode]').count()).toBe(1)
-      expect(await chrome.locator('[data-sidebar-right-toggle]').count()).toBe(1)
+      expect(await chrome.locator('[data-sidebar-right-toggle]').count()).toBe(0)
+      expect(await page.locator('[data-sidebar-right-toggle]').count()).toBe(1)
 
-      // One centre line across the strip: chip text, split, and the two panel
-      // controls all sit at the same height. The add control joins the check below.
+      // One centre line across the strip: chip text, split, and the fullscreen
+      // control all sit at the same height. The add control joins the check below.
       const centreY = async (selector: string): Promise<number> => {
         const box = await column.locator(selector).first().boundingBox()
         if (box === null) throw new Error(`${selector} is not rendered`)
         return Math.round(box.y + box.height / 2)
       }
       const textLine = await centreY('[data-dockkit-tab-title]')
-      for (const selector of ['[data-dockkit-split-button]', '[data-sidebar-right-mode]', '[data-sidebar-right-toggle]']) {
+      for (const selector of ['[data-dockkit-split-button]', '[data-sidebar-right-mode]']) {
         expect(await centreY(selector), selector).toBe(textLine)
       }
 
@@ -609,7 +611,7 @@ describe('web e2e: shipped right Sidebar', () => {
       const viewport = page.viewportSize()
       if (viewport === null) throw new Error('expected a fixed viewport')
       const guide = column.locator('[data-sidebar-right-guide]')
-      await page.setViewportSize({ width: viewport.width, height: 240 })
+      await page.setViewportSize({ width: viewport.width, height: 300 })
       try {
         await expect.poll(async () => await guide.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true)
         expect(await guide.evaluate(node => node.scrollTop)).toBe(0)
@@ -635,7 +637,7 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(tripwire.warnings).toEqual([])
     })
 
-    it('covers the viewport in fullscreen without changing the underlying columns', async () => {
+    it('covers the conversation in fullscreen without changing the underlying columns', async () => {
       onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-right-mode'))
       const frame = page.locator('[class*="frame"]').first()
       const column = page.locator('[data-rightbar-col]')
@@ -652,7 +654,7 @@ describe('web e2e: shipped right Sidebar', () => {
       expect(await width(column)).toBe(trackWidth)
       const viewport = page.viewportSize()
       if (viewport === null) throw new Error('expected a fixed viewport')
-      await expect.poll(async () => await panel.boundingBox()).toEqual(fullscreenBox(viewport))
+      await expect.poll(async () => await panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
       expect(await expandOf(page).count()).toBe(0)
       expect(await frame.locator('[data-side="rightbar"]').count()).toBe(0)
       await shot(page, '03-fullscreen-panel')
@@ -686,8 +688,8 @@ describe('web e2e: shipped right Sidebar', () => {
       await frame.evaluate(async (node) => { await Promise.allSettled(node.getAnimations().map(animation => animation.finished)) })
       const normalColumns = (await geometry()).columns
       await column.locator('[data-sidebar-right-mode="fullscreen"]').click()
-      await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport))
-      await column.locator('[data-sidebar-right-toggle]').click()
+      await expect.poll(() => panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
+      await page.locator('[data-sidebar-right-toggle]').click()
       await Promise.all([
         panel.evaluate(async (node) => {
           await Promise.allSettled(node.getAnimations({ subtree: true })
@@ -716,12 +718,12 @@ describe('web e2e: shipped right Sidebar', () => {
 
         await held.evaluate((state) => { (state.animation as Animation).finish() })
         await expect.poll(() => frame.getAttribute('data-rightbar-fullscreen')).toBe('true')
-        expect(await panel.boundingBox()).toEqual(fullscreenBox(viewport))
+        expect(await panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
         expect(await geometry()).toEqual({ columns: normalColumns, transition: 'none', handles: ['none'], animatingGrid: false })
 
         const exit = await holdPanelSlide(panel)
         try {
-          await column.locator('[data-sidebar-right-toggle]').click()
+          await page.locator('[data-sidebar-right-toggle]').click()
           await expect.poll(() => exit.evaluate(state => state.animation?.playState)).toBe('paused')
           expect(await exit.evaluate(state => state.columnsAtStart)).toBe(closedColumns)
           const leaving = await paneAt(column, 0).boundingBox()
@@ -747,11 +749,11 @@ describe('web e2e: shipped right Sidebar', () => {
 
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await column.locator('[data-sidebar-right-mode="fullscreen"]').click()
-        await column.locator('[data-sidebar-right-toggle]').click()
+        await page.locator('[data-sidebar-right-toggle]').click()
         await expect.poll(() => frame.getAttribute('data-rightbar-fullscreen')).toBeNull()
         await expandOf(page).click()
         await expect.poll(() => frame.getAttribute('data-rightbar-fullscreen')).toBe('true')
-        expect(await panel.boundingBox()).toEqual(fullscreenBox(viewport))
+        expect(await panel.boundingBox()).toEqual(fullscreenBox(viewport, 280))
         expect((await geometry()).columns).toBe(normalColumns)
         expect((await geometry()).animatingGrid).toBe(false)
       } finally {
@@ -790,7 +792,7 @@ describe('web e2e: shipped right Sidebar', () => {
         const title = mobilePage.locator('[class*="titleCluster"]').first()
         const utilities = mobilePage.locator('[class*="headerUtilities"]').first()
         await expect.poll(() => panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
-        await column.locator('[data-sidebar-right-toggle]').tap()
+        await mobilePage.locator('[data-sidebar-right-toggle]').tap()
         await panel.evaluate(async (node) => {
           await Promise.allSettled(node.getAnimations({ subtree: true })
             .filter(animation => animation.timeline instanceof DocumentTimeline)
@@ -808,7 +810,7 @@ describe('web e2e: shipped right Sidebar', () => {
           for (const opening of [true, false]) {
             const held = await holdPanelSlide(panel)
             try {
-              await (opening ? expandOf(mobilePage) : column.locator('[data-sidebar-right-toggle]')).tap()
+              await (opening ? expandOf(mobilePage) : mobilePage.locator('[data-sidebar-right-toggle]')).tap()
               await expect.poll(() => held.evaluate(state => state.animation?.playState)).toBe('paused')
               const progress = await held.evaluate(state => state.animation?.effect?.getComputedTiming().progress)
               expect(progress).toBeGreaterThan(0)
@@ -816,7 +818,6 @@ describe('web e2e: shipped right Sidebar', () => {
               expect(await title.boundingBox()).toEqual(titleBefore)
               expect(await utilities.boundingBox()).toEqual(utilitiesBefore)
               expect(await titleNode.evaluate(node => node.isConnected)).toBe(true)
-              expect(await expandOf(mobilePage).isDisabled()).toBe(opening)
               expect(await mobilePage.getByRole('button', { name: 'Open right sidebar', exact: true }).count()).toBe(opening ? 0 : 1)
               await shot(mobilePage, `${caseName}-${opening ? 'opening' : 'closing'}`)
               await held.evaluate((state) => { (state.animation as Animation).finish() })
@@ -865,7 +866,7 @@ describe('web e2e: shipped right Sidebar', () => {
 
         await page.setViewportSize({ width: 767, height: viewport.height })
         await expect.poll(async () => await panel.getAttribute('data-sidebar-right-panel')).toBe('fullscreen')
-        await expect.poll(async () => await width(panel)).toBe(768)
+        await expect.poll(async () => await width(panel)).toBe(749)
         await expect.poll(() => frame.getAttribute('data-rightbar-fullscreen')).toBe('true')
         expect(await expandOf(page).count()).toBe(0)
         expect(await frame.locator('[data-side="rightbar"]').count()).toBe(0)
@@ -925,9 +926,9 @@ describe('web e2e: shipped right Sidebar', () => {
         await page.mouse.down()
         await page.mouse.move(980, from.y, { steps: 30 })
         await page.mouse.up()
-        // The panel holds its floor, still open, with its grip still rendered.
-        await expect.poll(async () => await width(panel)).toBeLessThanOrEqual(302)
-        expect(await width(panel)).toBeGreaterThanOrEqual(300)
+        // The panel holds its floor, a 300px column less its 9px edge gap, still open, with its grip still rendered.
+        await expect.poll(async () => await width(panel)).toBeLessThanOrEqual(293)
+        expect(await width(panel)).toBeGreaterThanOrEqual(291)
         expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
         expect(await grip.count()).toBe(1)
         // Widen with overshoot to the far left: clamped by the frame's range.
@@ -937,7 +938,7 @@ describe('web e2e: shipped right Sidebar', () => {
         await page.mouse.move(20, back.y, { steps: 30 })
         await page.mouse.up()
         const widened = await width(panel)
-        expect(widened).toBeGreaterThan(302)
+        expect(widened).toBeGreaterThan(293)
         expect(widened).toBeLessThan(1000)
         expect(await column.locator('[data-sidebar-right-open]').count()).toBe(1)
         expect(await grip.count()).toBe(1)
@@ -1080,7 +1081,7 @@ describe('web e2e: shipped right Sidebar', () => {
       await expect.poll(async () => await panes.count()).toBe(1)
       await shot(page, '04-split-and-float')
 
-      await column.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(async () => await column.locator('[data-sidebar-right-open]').count()).toBe(0)
       expect(await floats.count()).toBe(1)
 
@@ -1141,7 +1142,7 @@ describe('web e2e: shipped right Sidebar', () => {
         acknowledgeReloadConnectionLoss(fxTripwire, warningStart)
         await expect.poll(records, { timeout: 15_000 }).toEqual(before)
         await expect.poll(async () => await column.locator('pre').first().innerText()).toContain('produced by the seeded turn')
-        await column.locator('[data-sidebar-right-toggle]').click()
+        await fx.locator('[data-sidebar-right-toggle]').click()
         warningStart = fxTripwire.warnings.length
         await fx.reload({ waitUntil: 'load' })
         acknowledgeReloadConnectionLoss(fxTripwire, warningStart)
@@ -1310,7 +1311,7 @@ describe('web e2e: shipped right Sidebar', () => {
       await expect.poll(async () => await floats.count()).toBe(1)
 
       // The docked column still holds Files while collapsed.
-      await column.locator('[data-sidebar-right-toggle]').click()
+      await page.locator('[data-sidebar-right-toggle]').click()
       await expect.poll(async () => await open.count()).toBe(0)
       await floats.first().locator('[data-dockkit-float-dock]').click()
       await expect.poll(async () => await open.count()).toBe(1)
@@ -1640,7 +1641,7 @@ describe('web e2e: shipped right Sidebar', () => {
         await pointIn(rightPane, 0.5, 0.94))
       await expect.poll(async () => await tabTitles(rightPane)).toEqual(['Start', moved])
 
-      await setPanelWidth(page, 460)
+      await setPanelWidth(page, 400)
       await dockAtRest(column)
       const narrow = await readStrip(rightPane)
       // Precondition: an overflowing chip box narrower than a 100px chip plus one 24px band, the

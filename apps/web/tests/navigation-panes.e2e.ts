@@ -23,7 +23,7 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { expandOwningTurnProcess, newEnglishPage, saveFailureShot } from './support.ts'
+import { expandOwningTurnProcess, newEnglishPage, saveFailureShot, openSessionSearch } from './support.ts'
 import { expectWrappedTerminalCommand } from './terminal-command-browser.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/navigation-panes', import.meta.url))
@@ -73,9 +73,7 @@ async function ensureSeedOpen(page: Page): Promise<void> {
   }
   const chat = page.getByRole('tab', { name: 'Chat', exact: true })
   // Search is a collapsed header action; expand it so the input is actionable.
-  const searchButton = page.getByRole('button', { name: 'Search sessions' })
-  if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-  const search = page.getByPlaceholder('Search session names', { exact: false })
+  const search = await openSessionSearch(page)
   if (await chat.count() === 0) {
     await search.fill('WATERFALL')
     const result = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
@@ -85,10 +83,9 @@ async function ensureSeedOpen(page: Page): Promise<void> {
   }
   await chat.click()
   await page.getByText('FIRST_DONE', { exact: true }).waitFor({ timeout: 15_000 })
-  if (await search.inputValue() !== '') {
-    await search.fill('')
-    await expect.poll(() => search.inputValue(), { timeout: 5_000 }).toBe('')
-  }
+  // Opening a result closes the search; a session that was already open leaves it to close here.
+  if (await search.count() > 0) await search.press('Escape')
+  await expect.poll(() => search.count(), { timeout: 5_000 }).toBe(0)
 }
 
 describe('web e2e: navigation & panes over a rich seeded session', () => {
@@ -199,9 +196,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     // editing search (the compact layout dropped group session counts).
     await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
     // Search is a collapsed header action; expand it so the input is actionable.
-    const searchButton = page.getByRole('button', { name: 'Search sessions' })
-    if (await searchButton.getAttribute('aria-expanded') !== 'true') await searchButton.click()
-    const search = page.getByPlaceholder('Search session names', { exact: false })
+    const search = await openSessionSearch(page)
     // The cold row has not been opened, so only the persisted log can satisfy
     // this query. First search lazily reconciles the SQLite content index.
     await search.fill('zzzqx-no-such-session')
@@ -235,7 +230,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
 
     await result.click()
     // Search navigation returns to the browser with the opened Session row exposed.
-    await expect.poll(() => search.inputValue(), { timeout: 5_000 }).toBe('')
+    await expect.poll(() => search.count(), { timeout: 5_000 }).toBe(0)
     const selectedRow = page.locator('[role="tree"][aria-label="Sessions"] [role="treeitem"][aria-selected="true"]')
     await expect.poll(() => selectedRow.count(), { timeout: 10_000 }).toBe(1)
     await expect.poll(() => page.getByText('FIRST_DONE', { exact: true }).count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(1)
@@ -256,7 +251,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     }
 
     await setFrame(800)
-    await expect.poll(() => width(transcript)).toBe(680)
+    await expect.poll(() => width(transcript)).toBe(744)
     await rail.waitFor({ state: 'hidden' })
 
     await setFrame(920)
@@ -267,7 +262,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     const y = box.y + 40
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(x - 20, y)
+    await page.mouse.move(x - 90, y)
     await page.mouse.up()
     await expect.poll(() => width(transcript)).toBe(640)
 
@@ -627,7 +622,7 @@ describe('web e2e: navigation & panes over a rich seeded session', () => {
     const column = page.locator('[data-rightbar-col]')
     await expect.poll(() => column.locator('[data-dockkit-tab-title]').allTextContents(), { timeout: 5_000 }).toEqual(['nav-a.md'])
     // Put the column back so later cases start from the default frame.
-    await column.locator('[data-sidebar-right-toggle]').click()
+    await page.locator('[data-sidebar-right-toggle]').click()
     await expect.poll(() => frame.getAttribute('data-rightbar-collapsed'), { timeout: 5_000 }).toBe('true')
   }, 60_000)
 

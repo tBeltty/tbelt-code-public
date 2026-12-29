@@ -62,3 +62,34 @@ describe('AppFrame.module.css', () => {
     expect(rule('.frame[data-sidebar-drawer] .sidebarCol', 'transform:')).toContain('transform: none;')
   })
 })
+
+/** The tBelt frame sheet: the strip along the window's top edge and the boxes below it. */
+describe('FrameBoxes.module.css', () => {
+  const boxes = readFileSync(fileURLToPath(new URL('../src/client/FrameBoxes.module.css', import.meta.url)), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const body = (selector: string): string => [...boxes.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, selectors = '']) => selectors.split(/,(?![^(]*\))/).some(value => value.trim() === selector))
+    .map(([, , declarations = '']) => declarations.trim().replace(/\s+/g, ' ')).join(' ')
+
+  it('starts the columns below a strip whose height the Windows caption sets', () => {
+    expect(body('.frame')).toContain('--dsh-frame-strip-height: 44px;')
+    expect(body('.frame')).toContain('padding-top: var(--dsh-frame-strip-height);')
+    expect(body('.strip')).toContain('height: var(--dsh-frame-strip-height);')
+    expect(body(':global([data-windows-titlebar]) .frame')).toContain('--dsh-frame-strip-height: var(--dsh-windows-titlebar-height);')
+  })
+
+  it('leaves the Windows caption buttons free without an environment variable the CSS compiler would rename', () => {
+    expect(body(':global([data-windows-titlebar]) .strip')).toBe('padding-right: calc(var(--dsh-windows-caption-width, 0px) + 10px);')
+    expect(boxes).not.toContain('env(')
+  })
+
+  it('leaves room for the macOS window buttons only outside fullscreen', () => {
+    expect(body(":global([data-platform='darwin']:not([data-fullscreen])) .strip")).toBe('padding-left: 88px;')
+  })
+
+  it('reserves no window control clearance inside the boxes', () => {
+    for (const box of ['.centerCol', '.rightbar']) {
+      expect(body(box)).toContain('--dsh-frame-leading-clearance: 0px; --dsh-frame-top-clearance: 0px;')
+    }
+  })
+})

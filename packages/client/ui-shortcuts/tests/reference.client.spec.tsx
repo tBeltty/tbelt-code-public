@@ -259,7 +259,7 @@ it.each((['web', 'desktop'] as const).flatMap(runtime => (['invalid', 'future'] 
   const desktopDocument = dictionary === en ? 'userData/keybindings.json' : 'datos de usuario/bindings.json'
   expect(text).toContain(runtime === 'web' ? 'dsh.keybindings.v1' : desktopDocument)
   expect(text).toContain(error === 'future'
-    ? dictionary === en ? 'Upgrade tBelt Code' : 'Actualice el arnés'
+    ? dictionary === en ? 'Upgrade tBelt Code' : 'Actualice tBelt Code'
     : dictionary === en ? 'Back up and repair' : 'Haga una copia de seguridad')
   expect(text).toContain(dictionary['using-accepted'])
   const reset = screen.getByRole('button', { name: dictionary['reset-all'] })

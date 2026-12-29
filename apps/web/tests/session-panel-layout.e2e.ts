@@ -24,7 +24,9 @@ const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/s
 const MODE = webSnapshotMode()
 const SEED_ID = brandString<SessionId>('session-panel-layout-web-e2e')
 /** The default transcript width in a frame wide enough to dock. */
-const TRANSCRIPT = 880
+const TRANSCRIPT = 820
+/** The room the transcript keeps before it beside a docked panel: the composer's 12px clearance and its own 16px. */
+const START_INSET = 28
 /** The gutter that holds the docked panel: 40px clear of the transcript, its 300px minimum width, and the 8px edge inset. */
 const DOCK_GUTTER = 348
 
@@ -249,7 +251,7 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     }), { timeout: 10_000 }).toBe(width)
   }
 
-  /** Resize the window so the gutter on each side of the centered 880px transcript is exactly `gutter`. */
+  /** Resize the window so the gutter on each side of the centered 820px transcript is exactly `gutter`. */
   function setGutter(gutter: number): Promise<void> {
     return setFrame(TRANSCRIPT + 2 * gutter)
   }
@@ -350,33 +352,33 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-session-panel-overlay'))
     await openSession()
     const toggle = page.locator('[data-session-panel-toggle]')
-    // A stored width holds the column at 880px in these frames, so the boundary is 880 + 32 + 348.
-    await page.evaluate(() => { localStorage.setItem('dsh.conversation.contentWidth', '880') })
+    // A stored width holds the column at 820px in these frames, so the boundary is 820 + 28 + 348.
+    await page.evaluate(() => { localStorage.setItem('dsh.conversation.contentWidth', '820') })
     onTestFinished(forgetWidth)
 
-    // The narrowest frame that makes room leaves the column its 32px side inset at the start edge.
-    await setFrame(TRANSCRIPT + 32 + DOCK_GUTTER)
+    // The narrowest frame that makes room leaves the column its 28px side inset at the start edge.
+    await setFrame(TRANSCRIPT + START_INSET + DOCK_GUTTER)
     await shows(page, 'docked')
     const last = await layout(page)
     expect(last).toMatchObject({
-      column: TRANSCRIPT, before: 32, after: DOCK_GUTTER, inset: '316px', composerOffset: 0, probe: 1, expanded: 'true',
+      column: TRANSCRIPT, before: START_INSET, after: DOCK_GUTTER, inset: '320px', composerOffset: 0, probe: 1, expanded: 'true',
       panel: { width: 300, clear: 40, edge: 8 },
     })
     // The start handle has no gutter left to sit in; the end handle keeps its place before the panel.
     expect([last.handles.left.width, last.handles.right.width]).toEqual([0, 10])
 
     // One pixel less makes none: the column stays centered at its width and the panel hides.
-    await setFrame(TRANSCRIPT + 32 + DOCK_GUTTER - 1)
+    await setFrame(TRANSCRIPT + START_INSET + DOCK_GUTTER - 1)
     await shows(page, null)
     expect(await layout(page)).toMatchObject({
-      column: TRANSCRIPT, before: 189.5, after: 189.5, inset: '0px', probe: 0, expanded: 'false', panel: null,
+      column: TRANSCRIPT, before: 187.5, after: 187.5, inset: '0px', probe: 0, expanded: 'false', panel: null,
     })
 
     // The toggle then opens it over the transcript, narrower than docked and at the same edge inset.
     await toggle.click()
     await shows(page, 'overlay')
     const overlay = await layout(page)
-    expect(overlay).toMatchObject({ before: 189.5, inset: '0px', probe: 0, presentation: 'overlay', expanded: 'true', panel: { width: 280, edge: 8 } })
+    expect(overlay).toMatchObject({ before: 187.5, inset: '0px', probe: 0, presentation: 'overlay', expanded: 'true', panel: { width: 280, edge: 8 } })
     expect(overlay.panel?.clear).toBeLessThan(0)
     await page.keyboard.press('Escape')
     await shows(page, null)
@@ -385,9 +387,9 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     // An open overlay gives way to the docked panel once the frame can make the room.
     await toggle.click()
     await shows(page, 'overlay')
-    await setFrame(TRANSCRIPT + 32 + DOCK_GUTTER)
+    await setFrame(TRANSCRIPT + START_INSET + DOCK_GUTTER)
     await shows(page, 'docked')
-    expect(await layout(page)).toMatchObject({ before: 32, after: DOCK_GUTTER, expanded: 'true', panel: { width: 300, clear: 40, edge: 8 } })
+    expect(await layout(page)).toMatchObject({ before: START_INSET, after: DOCK_GUTTER, expanded: 'true', panel: { width: 300, clear: 40, edge: 8 } })
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -411,29 +413,29 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     const beside = { presentation: 'docked', panel: { width: 300, clear: 40, edge: 8 } }
 
     // The panel holds the column's end edge: 40px of travel on the start handle moves the start edge 40px.
-    await drag('left', -40, '920')
-    expect(await layout(page)).toMatchObject({ column: 920, before: 132, after: DOCK_GUTTER, ...beside })
+    await drag('left', -40, '860')
+    expect(await layout(page)).toMatchObject({ column: 860, before: 132, after: DOCK_GUTTER, ...beside })
     // The end handle sits between the column and the panel; travel toward the panel widens the column the same way.
-    await drag('right', 20, '940')
-    expect(await layout(page)).toMatchObject({ column: 940, before: 112, after: DOCK_GUTTER, ...beside })
-    await drag('left', 60, '880')
+    await drag('right', 20, '880')
+    expect(await layout(page)).toMatchObject({ column: 880, before: 112, after: DOCK_GUTTER, ...beside })
+    await drag('left', 60, '820')
     expect(await layout(page)).toMatchObject({ column: TRANSCRIPT, before: 172, after: DOCK_GUTTER, ...beside })
 
     // In a gutter that holds the panel the column is centered, and both edges move with the pointer.
     await setGutter(DOCK_GUTTER + 100)
-    await drag('right', 20, '920')
-    expect(await layout(page)).toMatchObject({ column: 920, before: 428, after: 428, inset: '0px', presentation: 'docked' })
+    await drag('right', 20, '860')
+    expect(await layout(page)).toMatchObject({ column: 860, before: 428, after: 428, inset: '0px', presentation: 'docked' })
 
     // Dragged wider than the start gutter can give, the column takes its room back: the panel hides and the column centers.
     await setGutter(260)
-    expect(await layout(page)).toMatchObject({ column: 920, before: 132, after: DOCK_GUTTER, ...beside })
-    await drag('left', -110, '1030')
+    expect(await layout(page)).toMatchObject({ column: 860, before: 132, after: DOCK_GUTTER, ...beside })
+    await drag('left', -110, '970')
     await shows(page, null)
-    expect(await layout(page)).toMatchObject({ column: 1030, before: 185, after: 185, inset: '0px', probe: 0, expanded: 'false' })
+    expect(await layout(page)).toMatchObject({ column: 970, before: 185, after: 185, inset: '0px', probe: 0, expanded: 'false' })
     // Narrowed again, the panel docks without the toggle.
-    await drag('left', 20, '990')
+    await drag('left', 20, '930')
     await shows(page, 'docked')
-    expect(await layout(page)).toMatchObject({ column: 990, before: 62, after: DOCK_GUTTER, ...beside })
+    expect(await layout(page)).toMatchObject({ column: 930, before: 62, after: DOCK_GUTTER, ...beside })
     expect(tripwire.pageErrors).toEqual([])
   })
 
@@ -949,20 +951,20 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     const fractional = await newPanelPage(browser)
     onTestFinished(() => fractional.close())
     await fractional.setViewportSize({ width: 2560, height: 1000 })
-    await fractional.addInitScript(() => { localStorage.setItem('dsh.conversation.contentWidth', '880') })
+    await fractional.addInitScript(() => { localStorage.setItem('dsh.conversation.contentWidth', '820') })
     await fractional.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSeed(fractional)
     /*
-     * Test-only page style: an explicit Conversation body width leaves the scrollport a 1264.5px border box after its 2px
-     * end margin, and Chromium's 5px scrollbar leaves a clientWidth of 1259.5px before DOM rounding; the clientWidth
-     * attribute reports 1260. Padding stays inside that border box, as in the docked product layout. The 880px column
+     * Test-only page style: an explicit Conversation body width leaves the scrollport a 1200.5px border box after its 2px
+     * end margin, and Chromium's 5px scrollbar leaves a clientWidth of 1195.5px before DOM rounding; the clientWidth
+     * attribute reports 1196. Padding stays inside that border box, as in the docked product layout. The 820px column
      * leaves 348px of reserve.
      */
-    await fractional.addStyleTag({ content: '[data-conversation-content]{flex:none !important;width:1266.5px !important}' })
+    await fractional.addStyleTag({ content: '[data-conversation-content]{flex:none !important;width:1202.5px !important}' })
     await expect.poll(() => fractional.evaluate(() => {
       const body = document.querySelector<HTMLElement>('[data-conversation-content]')
       const scroll = document.querySelector<HTMLElement>('[data-conversation-scroll]')
-      return scroll !== null && scroll.clientWidth === 1260 && body?.style.getPropertyValue('--dsh-conversation-viewport-width') === '1260px'
+      return scroll !== null && scroll.clientWidth === 1196 && body?.style.getPropertyValue('--dsh-conversation-viewport-width') === '1196px'
     }), { timeout: 10_000 }).toBe(true)
     await shows(fractional, 'docked')
     const readSpace = () => fractional.evaluate(() => {
@@ -992,12 +994,12 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
       }
     })
     const docked = await readSpace()
-    expect(docked.published).toBe('1260px')
-    expect(docked.clientWidth).toBe(1260)
-    expect(docked.unroundedClientWidth).toBeCloseTo(1259.5, 6)
-    expect(docked.layerWidth).toBeCloseTo(1259.5, 6)
+    expect(docked.published).toBe('1196px')
+    expect(docked.clientWidth).toBe(1196)
+    expect(docked.unroundedClientWidth).toBeCloseTo(1195.5, 6)
+    expect(docked.layerWidth).toBeCloseTo(1195.5, 6)
     expect(docked).toMatchObject({
-      reserveMax: '348px', inset: '316px', padding: '316px', room: '1px', presentation: 'docked', panelWidth: 300, opacity: 1, expanded: 'true',
+      reserveMax: '348px', inset: '320px', padding: '320px', room: '1px', presentation: 'docked', panelWidth: 300, opacity: 1, expanded: 'true',
     })
     expect(docked.probe).toBeGreaterThanOrEqual(1)
     // Hiding the panel gives that room back: no column stays reserved for a panel the reader hid.

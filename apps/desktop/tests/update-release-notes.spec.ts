@@ -18,8 +18,8 @@ describe('update release notes', () => {
   })
 
   it('turns changelog Markdown into plain dialog text', () => {
-    expect(releaseNotesDialogText('### Added\n\n- One\n* Two\n\n\n\n### Fixed\n- Three'))
-      .toBe('Added\n\n• One\n• Two\n\nFixed\n• Three')
+    expect(releaseNotesDialogText('### Added\n\n- One in `~/.dsh`\n* Two\n\n\n\n### Fixed\n- Three'))
+      .toBe('Added\n\n• One in ~/.dsh\n• Two\n\nFixed\n• Three')
   })
 
   it('cuts long notes with an ellipsis', () => {

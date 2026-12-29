@@ -1,0 +1,58 @@
+/* tBelt home greeting: the mark above the title, centered in the space the composer leaves. Imported
+   after HeroShell.module.css; a rule here that repeats one of its selectors replaces that value. */
+
+.greeting {
+  flex: 1 0 auto;
+  height: auto;
+  /* More room below than above lifts the greeting off the exact center. */
+  padding-block: 24px 90px;
+}
+
+.greeting .headline {
+  bottom: 0;
+  flex-direction: column;
+  row-gap: 26px;
+}
+
+.mark {
+  width: 140px;
+  height: 140px;
+  filter: grayscale(1) brightness(0.9);
+  opacity: 0.55;
+}
+
+/* The button hangs below the title without taking room, so choosing a workspace moves nothing. */
+.greeting .openFolder {
+  top: 8px;
+  bottom: auto;
+}
+
+@media (max-height: 600px) {
+  .greeting {
+    padding-block: 12px 64px;
+  }
+
+  .greeting .headline {
+    row-gap: 12px;
+  }
+
+  .mark {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+/* A phone on its side: the title, its button and the composer fit without scrolling once the mark goes. */
+@media (max-height: 460px) {
+  .greeting {
+    padding-block: 0 48px;
+  }
+
+  .greeting .headline {
+    row-gap: 0;
+  }
+
+  .greeting .headline > :first-child {
+    display: none;
+  }
+}

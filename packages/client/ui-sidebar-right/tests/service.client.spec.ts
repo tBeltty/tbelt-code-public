@@ -8,7 +8,7 @@
  * them and nothing else, and against the Tab domain, because an open is not
  * complete until the tab knows how it was navigated to.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { dockPaneIds, findTabPane, getPane } from '@deepseek-ai/dsh-client-ui-dockkit/client'
@@ -96,6 +96,26 @@ describe('SidebarRightController — opening', () => {
       expect(h.controller.mounted.getSnapshot()).toBeUndefined()
       expect(seen).toEqual([SESSION, undefined])
     } finally { unsubscribe() }
+  })
+
+  it('reports and switches the panel of the Session on screen, and nothing without one', () => {
+    const h = harness()
+    const seen: (boolean | undefined)[] = []
+    onTestFinished(h.expansion.subscribe(() => { seen.push(h.expansion.getSnapshot()) }))
+    h.togglePanel()
+    expect(h.expansion.getSnapshot()).toBeUndefined()
+    h.show(SESSION)
+    h.togglePanel()
+    expect(h.layout().expanded).toBe(true)
+    // Commits that leave the expansion alone are silent.
+    h.instance.actions.splitPane(SESSION)
+    h.togglePanel()
+    h.show(undefined)
+    expect(seen).toEqual([false, true, false, undefined])
+    // A Session whose seat has not mounted yet has nothing to switch.
+    h.show('s-other' as SessionId)
+    h.togglePanel()
+    expect(h.expansion.getSnapshot()).toBe(false)
   })
 
   it('refuses an address no registered type claims, before touching the surface', () => {

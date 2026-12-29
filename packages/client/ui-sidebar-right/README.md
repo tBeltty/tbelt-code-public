@@ -7,13 +7,13 @@ kind: "package-reference"
 
 ## Summary
 
-The right Sidebar: where the docking kit meets this product. It holds one docking surface per session, draws it as one edge-anchored panel in the frame's right column in either of two presentations, puts the expand button in the conversation header, and owns the navigation controller (`ctx.sidebarRight`), the tab-type registry (`ctx.sidebarRightTabs`), and the Tab domain that tells each open tab how it was navigated to and how long it lives.
+The right Sidebar: where the docking kit meets this product. It holds one docking surface per session, draws it as one edge-anchored panel in the frame's right column in either of two presentations, puts its toggle at the end of the frame's control strip, and owns the navigation controller (`ctx.sidebarRight`), the tab-type registry (`ctx.sidebarRightTabs`), and the Tab domain that tells each open tab how it was navigated to and how long it lives.
 
 ## Table of Contents
 
 - [What lives here, and what does not](#what-lives-here-and-what-does-not)
 - [Presentations](#presentations)
-- [The expand button](#the-expand-button)
+- [The panel toggle](#the-panel-toggle)
 - [State](#state)
 - [Extension seats](#extension-seats)
 - [`ctx.sidebarRight`](#ctxsidebarright)
@@ -41,22 +41,24 @@ With a coarse pointer, a disabled split button is hidden, whether blocked by ins
 | Mode | The track | The panel |
 |---|---|---|
 | `push` (default) | Panel width: the conversation makes room | In the track; its left edge and the conversation's right edge travel together, on the frame's own curve |
-| `fullscreen` | Retains the wide-screen normal track; automatic narrow-screen fullscreen takes no track | Covers the entire viewport |
+| `fullscreen` | Retains the wide-screen normal track; automatic narrow-screen fullscreen takes no track | Covers the conversation's place, below the control strip and beside an open sidebar |
 
-In Windows Electron, `html[data-windows-titlebar]` keeps fullscreen panels below the caption and to the right of the expanded sidebar. The frame's `--dsh-windows-sidebar-width` supplies that inset and maximum width; `--dsh-windows-content-radius` supplies the top-left radius. Only fullscreen panels clip overflow for that corner.
+The panel is a box of its own beside the conversation's: a medium corner radius, a 0.5px line that slides with the docked items, and the frame's `--dsh-frame-gap` to the window's right and bottom edges, which its painted width leaves out of the track. Its top edge is the control strip's bottom edge in both presentations and on every platform, and a fullscreen panel starts at the frame's `--dsh-frame-main-start`.
 
 The seat reports presentation through `ctx.layout.openRightbar(track, fullscreen)` / `closeRightbar()`; the frame does not inject this package. When the Session on screen changes, the registration reports the arriving Session's recorded presentation, or none, with `instant` before React renders the change. The frame therefore holds that Session's columns in the commit that shows it, where the Conversation restores its reading position, and does not ease its tracks. Only the on-screen Session's seat reports reach the frame, so a seat that leaves with its Session changes nothing. A seat that unmounts while its Session stays on screen, as after a crash, reports no panel, and the registration reports none for later Sessions while its seat registration is retired. Switching fullscreen on a wide viewport leaves the center width unchanged, and the width handle appears only in expanded normal mode. After the panel opens, dragging changes its width without sending an inherited slide distance to tab contents. Closing moves each docked item by the full panel width, even in a split layout. Independent floating panels and `float`/`dock` operations remain available.
 
-The panel has no header row. Its two controls — the presentation switch and the collapse button — ride the kit's chrome seat at the far end of the top-right pane's tab strip, so the strip is the panel's whole top edge. Each strip reads, left to right: the tab capsules with close controls where allowed, the add control (drawn only while that pane holds no guide tab; it opens the guide there through `ctx.sidebarRight.openTab`), the pane's split control, and in the top-right pane the two panel controls. Only the chips give way in a narrow pane; the controls after them never shrink or clip.
+The panel has no header row. Its presentation switch rides the kit's chrome seat at the far end of the top-right pane's tab strip, so the strip is the panel's whole top edge. Each strip reads, left to right: the tab capsules with close controls where allowed, the add control (drawn only while that pane holds no guide tab; it opens the guide there through `ctx.sidebarRight.openTab`), the pane's split control, and in the top-right pane the presentation switch. Only the chips give way in a narrow pane; the controls after them never shrink or clip.
 
-<a id="the-expand-button"></a>
-## The expand button
+<a id="the-panel-toggle"></a>
+## The panel toggle
 
 The shortcut reference includes right-sidebar toggle, split and panel fullscreen commands. The same effective binding appears on the corresponding controls. Split and fullscreen require focus within a visible dock pane; conversation focus leaves them unavailable. Split remains visible when unavailable; its focusable tooltip shows the current binding and explains the pane limit or width requirement. Files, browser, and terminal providers contribute their own commands. Guide buttons display effective shortcuts as unboxed text inline without duplicate tooltips.
 
-While the panel is hidden, one button in the conversation header's corner seat (`conversation.session.header.corner`, past the utilities' right edge and level with the Session log control) is the way back in. Its glyph is the left sidebar's collapse icon mirrored. It uses the shared compact Button, matching the adjacent More action’s radius and hover fill. It shares the panel's store (the slot runtime allows one handle across two same-scope seats). On mobile devices, as the [`useMobile`](../ui-responsive/README.md) standard prop reports them, the expanded panel leaves this button mounted, hidden, and disabled, retaining its header space so the title and utilities do not shift during the overlay slide. On desktop devices, the button renders nothing while the panel is shown and the corner seat collapses, regardless of window width or manual fullscreen mode. A collapsed Sidebar therefore costs the conversation nothing: no rail, no width, and the transcript's scrollbar stays at the column's edge. Without a session there is no button and no panel.
+One button at the end of the frame's control strip (`shell.trailing`) opens and closes the panel of the Session on screen. It stays in place through both, so neither a click nor a key press moves focus or the conversation's header. It carries `data-sidebar-right-toggle` while the panel is open and `data-sidebar-right-expand` while it is closed. Its glyph is the left sidebar's icon mirrored. The seat is root-scoped, so the button has no Session store of its own: the controller's `expansion` observable reports whether the on-screen Session's panel is expanded, and it renders nothing while a global panel or no Session fills the main column. A closed panel costs the conversation no width.
 
-The panel takes the conversation's ground colour and content font sizes rather than a raised layer of its own: it is a column of the page, not a card over it.
+The conversation header's corner seat (`conversation.session.header.corner`) has no shipped occupant.
+
+The panel takes the conversation's ground color and content font sizes rather than a raised layer of its own.
 
 The root-scoped `rightbar` entry renders the selected Session and background Sessions with initialized `keepMounted` bodies through separate `rightbar.session` subtrees. Each View owns its Session reference. Only the foreground subtree reports a frame track; other subtrees stay hidden without deleting tab state.
 

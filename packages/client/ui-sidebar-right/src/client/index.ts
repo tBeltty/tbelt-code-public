@@ -3,15 +3,12 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { TabMenuContent } from './shell/TabMenuContent.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
- * Browser half: fill the frame's right column with the panel, put the expand
- * button in the conversation header, and own the seats a tab type registers
- * into.
+ * Browser half: fill the frame's right column with the panel, put its toggle in
+ * the frame's control strip, and own the seats a tab type registers into.
  *
- * Two seats share one session-scoped store, which the slot runtime allows
- * because both are session-scoped (a handle may not span scopes). The panel seat
- * in the frame draws the surface normally or fullscreen, retaining the track
- * on wide viewports; the header's corner seat draws the way back in
- * while the panel is hidden. The store is the layout's only source of truth; the docking
+ * The panel seat in the frame draws the surface normally or fullscreen, retaining
+ * the track on wide viewports. The root-scoped toggle reads the on-screen
+ * Session's expansion from the plugin-private controller state. The store is the layout's only source of truth; the docking
  * kit's pure planners compute every change and the store records them, one
  * history entry per intent.
  *
@@ -39,7 +36,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from './contract/slots.ts'
 import { GuideBody, type GuideInjected } from './tabs/guide/GuideBody.tsx'
 import { GuideTitle } from './tabs/guide/GuideTitle.tsx'
-import { ExpandButton } from './shell/ExpandButton.tsx'
+import { PanelToggle, type PanelToggleInjected } from './shell/PanelToggle.tsx'
 import { RightbarSeat, type SidebarRightInjected } from './shell/SidebarRight.tsx'
 import { closeWithPaneFocus, openWithPaneFocus } from './shell/close-focus.ts'
 import { RightbarRoot, type RightbarRootInjected } from './shell/RightbarRoot.tsx'
@@ -57,7 +54,7 @@ import { defaultSeed } from './contract/seed.ts'
 export type { SidebarRightTarget } from './focus.ts'
 export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
 export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
-export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
+export type { PanelToggleInjected, PanelToggleProps } from './shell/PanelToggle.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
   ISidebarRight, SidebarRightOpenContentOptions, SidebarRightOpenResourceOptions, SidebarRightOpenTabOptions,
@@ -86,11 +83,8 @@ export type { SidebarRightOpenTab } from './tab-inventory.ts'
 /** This package's copy namespace. */
 const NS = 'sidebarRight'
 
-/**
- * Required browser services: the slot registry, the frame's panel actions, copy, the resource model, and the
- * `uiResponsive` owner of the expand button's `useMobile` prop.
- */
-export const inject = ['contextMenus', 'slots', 'layout', 'locale', 'resources', 'sessions', 'uiSession', 'shortcuts', 'uiResponsive']
+/** Required browser services: the slot registry, the frame's panel actions, copy, and the resource model. */
+export const inject = ['contextMenus', 'slots', 'layout', 'locale', 'resources', 'sessions', 'uiSession', 'shortcuts']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -103,7 +97,7 @@ declare module '@deepseek-ai/cordis' {
 
 /**
  * Client plugin body: provide the registry and the navigation face, register the
- * panel seat and the rail seat over one store with their extension children, and
+ * panel seat with its extension children and the strip's toggle, and
  * register the guide type through the same public two-stage path any other type
  * uses.
  * @param ctx - client root context carrying the slot registry, the frame's face, and copy.
@@ -131,7 +125,7 @@ export function apply(ctx: ClientContext): void {
   // frame hands the column its width as an owner prop at every width, with or
   // without a Session. It reads false until the column's first render.
   let autoFullscreen = false
-  const { controller, adopt, forget, show, measure, recorded } = createSidebarRightController(
+  const { controller, adopt, forget, show, measure, recorded, expansion, togglePanel } = createSidebarRightController(
     tabs,
     (address, signal) => { ctx.resources.pin(address, signal) },
     {
@@ -284,16 +278,11 @@ export function apply(ctx: ClientContext): void {
         }),
       }, RightbarSeat)
     })
-    // The expand button shares the panel's store: it only needs to know whether
-    // the panel is expanded, and to ask for it to be. The header's corner seat
-    // is its own place, past the utilities, so showing and hiding it moves
-    // nothing else in the row.
-    const disposeExpand = ctx.slots.inject('conversation.session.header.corner', () => ctx.slots.register({
-      name: 'conversation.session.header.corner',
+    const disposeToggle = ctx.slots.inject('shell.trailing', () => ctx.slots.register({
+      name: 'shell.trailing',
       locale: NS,
-      store,
-      inject: () => ({ hooks: { shortcuts: ctx.shortcuts.catalog } }),
-    }, ExpandButton))
+      inject: (): PanelToggleInjected => ({ hooks: { expansion, shortcuts: ctx.shortcuts.catalog }, togglePanel }),
+    }, PanelToggle))
     // Stage two for the guide: it declares the chain child it hosts and reads
     // the registry's entry boxes, which an ordinary type has no reason to do.
     const guidePins = createGuidePins()
@@ -331,7 +320,7 @@ export function apply(ctx: ClientContext): void {
     return () => {
       disposeGuideTitle()
       disposeGuide()
-      disposeExpand()
+      disposeToggle()
       disposeSeat()
       for (const dispose of disposeTypes.reverse()) dispose()
       for (const release of adoptions.values()) release()

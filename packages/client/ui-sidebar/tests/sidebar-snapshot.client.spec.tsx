@@ -105,6 +105,22 @@ describe('sidebar shell snapshots', () => {
     await runtime.dispose()
   })
 
+  it('marks the shell for the Windows titlebar in expanded and collapsed states', async () => {
+    document.documentElement.setAttribute('data-windows-titlebar', '')
+    const { runtime } = await bench({ locale: 'en' })
+    try {
+      const slot = runtime.renderSlot('sidebar', { collapsed: false, width: 300, drawer: false, animating: false })
+      const shell = slot.container.querySelector('[class*="windowsTitlebar"]')
+      expect(shell?.className).not.toMatch(/collapsed/u)
+      slot.update({ collapsed: true, width: 0, drawer: false, animating: false })
+      await waitFor(() => { expect(shell?.className).toMatch(/collapsed/u) })
+      expect(slot.container.querySelector('[class*="windowsTitlebar"]')).toBe(shell)
+    } finally {
+      await runtime.dispose()
+      document.documentElement.removeAttribute('data-windows-titlebar')
+    }
+  })
+
   it('repeats the frame strip above New Session in the open drawer', async () => {
     const { runtime } = await bench({ locale: 'en' })
     const slot = runtime.renderSlot('sidebar', { collapsed: false, width: 300, drawer: true, animating: false })

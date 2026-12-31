@@ -40,8 +40,12 @@
   content: '';
 }
 
-/* The native menu bar follows the toggle and search; SidebarRoot.module.css moves it past New
-   Session while the sidebar is closed. */
-:global(html[data-windows-titlebar]) {
+/* The native menu bar follows the toggle and search, and New Session while the sidebar is closed.
+   Only the menu host receives the position, so moving it restyles nothing else. */
+:global(html[data-windows-titlebar] [data-windows-menu]) {
   --dsh-windows-menu-start: 84px;
+}
+
+:global(html[data-windows-titlebar][data-windows-sidebar-collapsed] [data-windows-menu]) {
+  --dsh-windows-menu-start: 120px;
 }

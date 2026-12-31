@@ -1,6 +1,4 @@
 - button "slow-package"
-- status
-- switch "Enable slow-package" [checked]
 
 [
   {

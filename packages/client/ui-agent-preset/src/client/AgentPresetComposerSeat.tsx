@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
 import { presetDisplayText } from './locales.ts'
 import { PresetPicker } from './PresetPicker.tsx'
+import { isOffered } from './settings-store.ts'
 import css from './AgentPresetComposerSeat.module.css'
 
 /** Registration-side business face of the composer chip: the chip face plus the notice's dismissal. */
@@ -44,9 +45,10 @@ export type AgentPresetComposerSeatProps =
  */
 export function AgentPresetComposerSeat({
   sessionId, useSessions, useSessionRetainInfo, load, select, dismissRefusal, dismissComposerNotice, yieldComposerNotice,
-  useAgentPresetSeat, useDeveloperTools, useComposerNoticeDismissed, useComposerNoticeYielded, t,
+  useAgentPresetSeat, useDeveloperTools, useChatEnabled, useComposerNoticeDismissed, useComposerNoticeYielded, t,
 }: AgentPresetComposerSeatProps) {
   const developerTools = useDeveloperTools(value => value)
+  const chatEnabled = useChatEnabled(value => value)
   const noticeDismissed = useComposerNoticeDismissed(value => value)
   const noticeYielded = useComposerNoticeYielded(sessions => sessions.includes(sessionId))
   const state = useAgentPresetSeat(snapshot => snapshot)
@@ -76,11 +78,12 @@ export function AgentPresetComposerSeat({
   const name = chosen === undefined ? state.current : presetDisplayText(chosen, t).name
   // The notice names Standard mode and Chat mode, so it shows only where the menu offers both.
   const namesOfferedPresets = state.options.some(option => option.id === 'standard')
-    && state.options.some(option => option.id === 'chat')
+    && state.options.some(option => option.id === 'chat' && isOffered(option, { developerTools, chatEnabled }))
   return (
     <PresetPicker
       state={state}
       developerTools={developerTools}
+      chatEnabled={chatEnabled}
       select={pick}
       dismissRefusal={dismissRefusal}
       hint={t('composerSeatHint')}

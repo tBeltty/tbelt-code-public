@@ -38,7 +38,7 @@ export function spendLimits(ctx: Context): (sessionId: SessionId) => SpendLimitI
   let ledger: Context['remote']['spendBudget'] | undefined
   const refreshAll = (): void => { for (const session of sessions.values()) session.refresh() }
 
-  ctx.inject(['remote.spendBudget'], (scope) => {
+  ctx.inject(['remote:spendBudget'], (scope) => {
     scope.effect(function* () {
       ledger = scope.remote.spendBudget
       yield () => { ledger = undefined; refreshAll() }

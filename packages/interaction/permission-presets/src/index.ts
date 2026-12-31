@@ -408,6 +408,18 @@ export class PermissionPresetService extends TypertRemoteService {
     return this.defaultSettings().defaultPreset
   }
 
+  /**
+   * The configured preset for a Session that has to ask for permission: the default for future Sessions when that one
+   * asks, otherwise the first preset in declaration order that does.
+   * @returns the preset name.
+   * @throws when no configured preset has the `ask` approval policy.
+   */
+  get askingPreset(): string {
+    const name = [this.defaultPreset, ...Object.keys(this.presets)].find(preset => this.resolve(preset).approval === 'ask')
+    if (name === undefined) throw /* plain-error: a configuration fault its caller contains and logs */ new Error('permission: no configured preset asks for approval')
+    return name
+  }
+
   private permissionState(session: Session): PermissionProjectionState {
     if (this.permissionProjectionHandle === undefined) {
       throw new Error('permission: presets are not ready; await plugin activation before creating or restoring a session')

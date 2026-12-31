@@ -3,7 +3,7 @@
 - paragraph: Registry description for the fixture bundle.
 - status
 - switch "Activar @fixture/bundle": Habilitar
-- button "Desinstalar @fixture/bundle": Desinstalar
+- button "Más"
 - tablist "@fixture/bundle":
   - tab "Ajustes" [selected]
   - tab "Resumen"

@@ -17,6 +17,7 @@ import { AgentPresetComposerSeat } from '../src/client/AgentPresetComposerSeat.t
 import type { AgentPresetComposerSeatProps } from '../src/client/AgentPresetComposerSeat.tsx'
 import { AgentPresetLabel } from '../src/client/AgentPresetLabel.tsx'
 import type { AgentPresetLabelProps } from '../src/client/AgentPresetLabel.tsx'
+import type { PresetDisplaySource } from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { AgentPresetSeat } from '../src/client/AgentPresetSeat.tsx'
 import type { AgentPresetSeatProps } from '../src/client/AgentPresetSeat.tsx'
 import type { AgentPresetSettingsState } from '../src/client/settings-store.ts'
@@ -59,9 +60,11 @@ function renderSeat(
   session?: { id: string; retainInfo: SessionRetainInfo | undefined },
   enabled = true,
   responsive: ResponsiveHookOptions = {},
+  chatOffered = true,
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const developerTools = createSnapshotStore(enabled)
+  const chatEnabled = createSnapshotStore(chatOffered)
   const actions = {
     load: vi.fn(() => Promise.resolve()), select: vi.fn(select), introduced: vi.fn(),
     dismissRefusal: vi.fn((error: AgentPresetSeatState['error']) => {
@@ -75,6 +78,7 @@ function renderSeat(
     ...responsiveHooks(responsive),
     sessionId: session === undefined ? undefined : brandString<SessionId>(session.id),
     useDeveloperTools: bindSnapshotSelector(developerTools),
+    useChatEnabled: bindSnapshotSelector(chatEnabled),
     useAgentPresetSeat: bindSnapshotSelector(store),
     useSessionRetainInfo: session === undefined
       ? useSessionRetainInfo
@@ -82,7 +86,7 @@ function renderSeat(
     t: translate,
   } as AgentPresetSeatProps
   render(<AgentPresetSeat {...props} />)
-  return { ...actions, developerTools, store }
+  return { ...actions, chatEnabled, developerTools, store }
 }
 
 /** One Session summary as the composer chip and the header label read it. */
@@ -114,6 +118,7 @@ function renderComposerSeat(
   mainView = 1,
   noticeDismissed = false,
   around: ComposerAround = 'none',
+  chatOffered = true,
 ) {
   const store = createSnapshotStore<AgentPresetSeatState>({ ...SEAT_READY, ...state })
   const sessions = createSnapshotStore<{ byId: Record<string, SummaryView> }>({
@@ -135,6 +140,7 @@ function renderComposerSeat(
         sessionId: brandString<SessionId>(sessionId),
         useSessions: bindSnapshotSelector(sessions),
         useDeveloperTools: bindSnapshotSelector(createSnapshotStore(true)),
+        useChatEnabled: bindSnapshotSelector(createSnapshotStore(chatOffered)),
         useAgentPresetSeat: bindSnapshotSelector(store),
         useComposerNoticeDismissed: bindSnapshotSelector(dismissed),
         useSessionRetainInfo: <Selected,>(selector: (value: SessionRetainInfo | undefined) => Selected) => selector(retainInfo),
@@ -157,6 +163,7 @@ function renderComposerSeat(
 function renderLabel(
   summary: SummaryView | undefined,
   roster: Partial<AgentPresetSettingsState> = {},
+  readLabel: (sessionId: string) => Promise<PresetDisplaySource | null> = async () => null,
 ) {
   // The chip and the label read the same roster, metadata included.
   const store = createSnapshotStore<AgentPresetSettingsState>({
@@ -170,8 +177,8 @@ function renderLabel(
     useSessions: bindSnapshotSelector(sessions),
     useAgentPresets: bindSnapshotSelector(store),
     t: (key: keyof typeof en) => en[key],
-  } as unknown as AgentPresetLabelProps)} />)
-  return { load, view }
+  } as unknown as AgentPresetLabelProps)} readLabel={readLabel} />)
+  return { load, readLabel, view }
 }
 
 describe('the new-session chip', () => {
@@ -189,6 +196,25 @@ describe('the new-session chip', () => {
     expect(screen.queryByRole('menuitem', { name: /^Minimal mode/ }) !== null).toBe(enabled)
     fireEvent.click(screen.getByRole('menuitem', { name: /^Creator mode/ }))
     expect(actions.select).toHaveBeenCalledWith('cordis')
+  })
+
+  it('hides Chat until it is offered, and keeps naming a task that already uses it', () => {
+    const actions = renderSeat({ current: 'chat', options: [{ id: 'standard' }, { id: 'chat' }] }, undefined, undefined, true, {}, false)
+    const trigger = screen.getByRole('button', { name: en.presetChatName })
+    fireEvent.click(trigger)
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+    expect(screen.queryByRole('menuitem', { name: /^Chat mode/ })).toBeNull()
+
+    act(() => { actions.chatEnabled.set(true) })
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menuitem', { name: /^Chat mode/ })).toBeTruthy()
+  })
+
+  it('keeps a named custom preset that overrides Chat while Chat is hidden', () => {
+    renderSeat({ options: [{ id: 'standard' }, { id: 'chat', name: 'My chat' }] }, undefined, undefined, true, {}, false)
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('menuitem', { name: /^My chat/ })).toBeTruthy()
   })
 
   it('keeps a named custom preset that overrides a development preset id', () => {
@@ -642,6 +668,15 @@ describe('the composer chip notice', () => {
   })
 })
 
+describe('the composer chip notice while Chat is hidden', () => {
+  it('stays out, because its copy names Chat mode', () => {
+    renderComposerSeat(IMPORTED, { options: [{ id: 'standard' }, { id: 'chat' }] }, 1, false, 'none', false)
+
+    expect(screen.getByRole('button', { name: 'Agent preset: Standard mode' })).toBeTruthy()
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})
+
 describe('the session-header label', () => {
   it('stays out while the composer chip names a started Session\'s preset', async () => {
     const pending = renderLabel({ blank: false, projectionValues: { agentPreset: 'standard', agentPresetSelectable: true, sessionListMetadata: STARTED } })
@@ -690,6 +725,67 @@ describe('the session-header label', () => {
     // The session's own summary is the authority on which preset it runs; the
     // roster only supplies the display name, and its arrival is a later frame.
     expect(screen.getByTitle(en.headerHint).textContent).toBe('standard')
+  })
+
+  it('reads the session-scoped preset label when the roster cannot be read', async () => {
+    const readLabel = vi.fn(async (): Promise<PresetDisplaySource | null> => ({ id: 'ptc' }))
+    renderLabel({
+      blank: true,
+      projectionValues: { agentPreset: 'ptc' },
+    }, { status: 'error', error: 'remote-access/denied', options: [] }, readLabel)
+
+    expect(readLabel).toHaveBeenCalledWith('s1')
+    await waitFor(() => {
+      expect(screen.getByTitle(en.presetPtcDescription).textContent).toBe(en.presetPtcName)
+    })
+    cleanup()
+
+    readLabel.mockResolvedValueOnce({ id: 'ptc', name: 'My workflow', description: 'My description' })
+    renderLabel({
+      blank: true,
+      projectionValues: { agentPreset: 'ptc' },
+    }, { status: 'error', error: 'remote-access/denied', options: [] }, readLabel)
+    await waitFor(() => {
+      expect(screen.getByTitle('My description').textContent).toBe('My workflow')
+    })
+    cleanup()
+
+    readLabel.mockResolvedValueOnce(null)
+    renderLabel({
+      blank: true,
+      projectionValues: { agentPreset: 'mine' },
+    }, { status: 'error', error: 'remote-access/denied', options: [] }, readLabel)
+
+    await waitFor(() => {
+      expect(screen.getByTitle(en.headerHint).textContent).toBe('mine')
+    })
+  })
+
+  it('keeps the recorded id when the session-scoped label read fails', async () => {
+    const readLabel = vi.fn(async (): Promise<PresetDisplaySource | null> => {
+      throw new Error('label unavailable')
+    })
+    renderLabel({
+      blank: true,
+      projectionValues: { agentPreset: 'ptc' },
+    }, { status: 'error', error: 'remote-access/denied', options: [] }, readLabel)
+
+    await waitFor(() => { expect(readLabel).toHaveBeenCalledWith('s1') })
+    expect(screen.getByTitle(en.headerHint).textContent).toBe('ptc')
+  })
+
+  it('ignores a session-scoped label read that settles after unmount', async () => {
+    const pending = Promise.withResolvers<PresetDisplaySource | null>()
+    const readLabel = vi.fn(() => pending.promise)
+    const { view } = renderLabel({
+      blank: true,
+      projectionValues: { agentPreset: 'ptc' },
+    }, { status: 'error', error: 'remote-access/denied', options: [] }, readLabel)
+
+    await waitFor(() => { expect(readLabel).toHaveBeenCalledWith('s1') })
+    view.unmount()
+    pending.resolve({ id: 'ptc' })
+    await act(async () => { await Promise.resolve() })
   })
 
   it('renders nothing, and reads no roster, when the session records no preset', async () => {

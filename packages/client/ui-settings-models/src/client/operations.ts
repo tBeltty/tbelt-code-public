@@ -20,7 +20,9 @@ export type SettingsWriteOutcome =
    * The message stays for callers that report the Host diagnostic as it is.
    */
   | { readonly kind: 'conflict'; readonly message: string }
-  /** Any other refusal, with the Host's own diagnostic. */
+  /** The gateway did not confirm whether the Host committed the change. */
+  | { readonly kind: 'unconfirmed'; readonly message: string }
+  /** The Host refused the mutation. */
   | { readonly kind: 'refused'; readonly message: string }
 
 /** What one endpoint interrogation answered. */
@@ -127,8 +129,8 @@ export interface ModelsOperations {
 
 /**
  * Bind the page's Host operations to the plugin's own Remote namespaces.
- * @param ctx - the page plugin's context, which declares `remote.authorization`,
- * `remote.credentials`, `remote.llm`, and `remote.settings` in its own `inject`.
+ * @param ctx - the page plugin's context, which declares `remote:authorization`,
+ * `remote:credentials`, `remote:llm`, and `remote:settings` in its own `inject`.
  * @returns the callbacks the section and its cards are injected with.
  */
 export function createModelsOperations(ctx: ClientContext): ModelsOperations {
@@ -149,7 +151,9 @@ export function createModelsOperations(ctx: ClientContext): ModelsOperations {
       const response = await ctx.remote.settings.mutate(ns, ops, expectedRevision)
       if (response.ok) return { kind: 'written', view: response.value }
       const { code, message } = response.error
-      return code === 'settings/conflict' ? { kind: 'conflict', message } : { kind: 'refused', message }
+      if (code === 'settings/conflict') return { kind: 'conflict', message }
+      if (code === 'settings/rejected') return { kind: 'refused', message }
+      return { kind: 'unconfirmed', message }
     },
     discoverModels: async (settingsNs, request) => {
       const response = await ctx.remote.llm.discoverModels(settingsNs, request)

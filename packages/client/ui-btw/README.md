@@ -62,7 +62,7 @@ Per Session, one `BtwDialogController` mirrors the Host's thread and runs ask, s
 Read these pages when the dialog is not enough. They cover the Host side and the command contract.
 
 - [dsh-command-btw](../../interaction/command-btw/README.md) — the `/btw` command, the `btw` Remote, and what the delivery contains.
-- [ui-commands](../ui-commands/README.md) — the command decoration contract the `/btw` row goes through.
+- [client commands](../commands/README.md) — the command decoration contract the `/btw` row goes through.
 - [ui-conversation](../ui-conversation/README.md) — declares the composer overlay.
 - [Client package map](../README.md) — adjacent browser UI packages.
 

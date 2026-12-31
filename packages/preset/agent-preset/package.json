@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-agent-preset",
   "description": "Declare an Agent capability composition in Cordis YAML",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "workspace:~",
-    "js-yaml": "^4.2.0"
+    "js-yaml": "^4.3.3"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -63,6 +63,6 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "@types/js-yaml": "^4.0.9",
     "@deepseek-ai/dsh-permission-rules": "workspace:*",
-    "js-yaml": "^4.3.2"
+    "js-yaml": "^4.3.3"
   }
 }

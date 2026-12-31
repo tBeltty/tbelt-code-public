@@ -72,8 +72,10 @@ jobs:
         include:
           - lane: static
             command: pnpm run check:ci:static
+          # Both tools are Go programs that peaked at 13 to 15 GB on a 16 GB runner. GOMEMLIMIT makes them collect earlier; it is
+          # a soft limit, so it fails no check. Typecheck runs two of them at once.
           - lane: typecheck and lint
-            command: pnpm run typecheck && pnpm run check:ci:lint:contracts-ready
+            command: GOMEMLIMIT=5GiB pnpm run typecheck && GOMEMLIMIT=9GiB pnpm run check:ci:lint:contracts-ready
           - lane: coverage 1/4
             shard: 1/4
             command: pnpm run check:ci:coverage-shard
@@ -146,6 +148,13 @@ jobs:
           packages/client/ui-trajectory/tests/client-bundle.client.spec.ts
           packages/experimental/webworker-packer/tests/image-loadable.spec.ts
           packages/experimental/webworker-runtime/tests/compile/transform-corpus.spec.ts
+
+      # Boots the built Web composition with a profile of the previous release. The variable makes a missing build fail.
+      - name: Profile of the previous release
+        if: matrix.lane == 'build'
+        env:
+          DSH_REQUIRE_BUILT_CLI_SMOKE: '1'
+        run: pnpm exec vitest run --config vitest.e2e.config.ts apps/cli/tests/previous-release-profile.e2e.ts
 
   packaged:
     # The gate above reads the source tree and built workspaces, where a preset can

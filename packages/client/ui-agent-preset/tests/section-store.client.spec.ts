@@ -117,6 +117,46 @@ describe('the preset roster', () => {
   })
 })
 
+describe('the Chat preference', () => {
+  function chatFixture(chatEnabled?: boolean) {
+    const remote = { agentPresets: {
+      list: vi.fn(async () => ({ ok: true as const, value: { presets: [{ id: 'standard', isDefault: true }, { id: 'chat', isDefault: false }] } })),
+      listFiles: vi.fn(async () => ({ ok: true as const, value: { files: [] } })),
+    } }
+    const set = vi.fn(async (_field: string, _value: unknown) => true)
+    const form = { set, getSnapshot: () => ({ value: chatEnabled === undefined ? {} : { chatEnabled } }) }
+    const get = vi.fn((_entry: string) => form)
+    const controller = new AgentPresetSectionController({ remote, configForms: { get },
+      locale: { bind: () => (key: keyof typeof en) => en[key] },
+    } as never)
+    return { controller, get, set, state: () => controller.store.getSnapshot() }
+  }
+
+  it('saves the choice in this package and brings the blank task along', async () => {
+    const { controller, get, set, state } = chatFixture()
+    const sync = vi.fn(async () => undefined)
+    await controller.setChat(false, sync)
+    expect(get).toHaveBeenCalledWith('ui-agent-preset')
+    expect(set).toHaveBeenCalledExactlyOnceWith('chatEnabled', false)
+    expect(sync).toHaveBeenCalledWith('standard')
+    expect(state()).toMatchObject({ saving: false, error: null })
+  })
+
+  it('reports a refused write', async () => {
+    const { controller, set, state } = chatFixture()
+    set.mockResolvedValueOnce(false)
+    await controller.setChat(true)
+    expect(state()).toMatchObject({ saving: false, error: en.chatSaveError })
+  })
+
+  it('accepts a refused write when the first use of Chat already saved the same choice', async () => {
+    const { controller, set, state } = chatFixture(true)
+    set.mockResolvedValueOnce(false)
+    await controller.setChat(true)
+    expect(state().error).toBeNull()
+  })
+})
+
 describe('Coding Tools default reconciliation', () => {
   function setup(defaultId = 'minimal', name?: string) {
     const f = fixture()

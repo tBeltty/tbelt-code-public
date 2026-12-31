@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-terminal-views",
   "description": "Pure terminal views: transcript, tool lines, composer, approval prompt and session choice for the terminal client",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

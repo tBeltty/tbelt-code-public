@@ -55,17 +55,17 @@ On the **Computer use** plugin page, **Preferences** lets you adjust three switc
 <a id="building-from-source-permissions-and-security"></a>
 ## Building from source: permissions and security
 
-If you build DSH from source, read this section to avoid macOS permission issues and Windows Smart App Control blocks. The DSH Desktop app already ships a signed helper.
+If you run DSH from source, build the helper before startup. `pnpm run build` includes it on macOS and Windows. To rebuild just the helper, run `pnpm run build:native-cua` at the repository root, then restart DSH. The tBelt Code app already ships a signed helper.
 
 ### macOS
 
-Source builds use an ad hoc signature for `tBelt Code Dev.app` by default, so you can run the helper without a developer certificate. Follow the [permission steps above](#enable-computer-use) and select **tBelt Code Dev**.
+Development builds use an ad hoc signature for `tBelt Code Dev.app` by default, so you can run the helper without a developer certificate. Follow the [permission steps above](#enable-computer-use) and select **tBelt Code Dev**.
 
 If a rebuild changes the helper's code hash, macOS may ask for permission again. If access fails even though the switches are on, remove `tBelt Code Dev.app` from the affected permission lists, return to the plugin page, and follow the prompts to add and enable the rebuilt helper.
 
-To avoid repeated permission prompts when switching Git branches and rebuilding, reuse a local signing identity. Open the DSH repository in your coding assistant and ask it to configure signing:
+To reduce repeated permission prompts when switching Git branches and rebuilding, reuse a local signing identity. Open the DSH repository in your coding assistant and ask it to configure signing:
 
-> Use the `dsh-cua-macos-signing` skill to create or reuse a local signing identity for the Computer Use helper. Configure my current DSH home to use it for future source builds. Preserve my existing settings.
+> Use the `dsh-cua-macos-signing` skill to create or reuse a local signing identity for the Computer Use helper. Rebuild the development helper with it and show me how to use the same identity for future builds.
 
 You still grant both permissions manually the first time. The skill stores the keychain and its password under `~/.cua-macos-keys/`, and other processes running under your account can use this identity. If the keychain locks after a restart, ask your coding assistant to use the same skill to unlock it.
 
@@ -79,7 +79,7 @@ If Smart App Control blocks the locally compiled helper, you have three options:
 
 #### Use the signed Desktop helper
 
-1. Install the Windows x64 DSH Desktop app and locate `dsh-cua-windows.exe` under `resources\app.asar.unpacked` in the installation directory. Leave it in place alongside its runtime files.
+1. Install the Windows x64 tBelt Code app and locate `dsh-cua-windows.exe` under `resources\app.asar.unpacked` in the installation directory. Leave it in place alongside its runtime files.
 2. Open `$DSH_HOME/profiles/<profile>/cordis.patch.yml` (`DSH_HOME` defaults to `~/.dsh`). Replace `<profile>` with the profile where you enabled computer use, such as `desktop` or `web`.
 3. Set `helperPath` to the executable's absolute path. If you already have a `cua-windows` entry, add only `helperPath` to its `config` and keep the other settings. Otherwise, add this entry with your actual path:
 
@@ -89,12 +89,12 @@ If Smart App Control blocks the locally compiled helper, you have three options:
        helperPath: 'C:\DSH\resources\app.asar.unpacked\dsh\node_modules\@deepseek-ai\dsh-cua-windows\native\bin\win-x64\dsh-cua-windows.exe'
    ```
 
-4. Restart DSH. It uses the helper at `helperPath` and skips local compilation.
+4. Restart DSH. It uses the helper at `helperPath` instead of the local build.
 
 <a id="limitations"></a>
 ## Limitations
 
-- Computer use supports macOS 14 or later and Windows 11 x64. Packaged Desktop and npm installations ship the Windows x64 helper; Windows ARM64 requires building the helper and setting `helperPath` (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
+- Computer use supports macOS 14 or later and Windows 11 x64. The Windows npm package ships the x64 helper. To use that package on Windows ARM64, set `helperPath` to an ARM64 build (see the [Windows provider guide](../../../packages/computer-use/cua-windows/README.md#setup)). WSL is not supported.
 - Some system apps on macOS and Windows do not support computer use. On Windows, apps running with elevated privileges (such as administrator) cannot be controlled from a standard user session.
 - A locked screen on macOS or Windows, or a User Account Control (UAC) prompt on Windows, blocks the agent. Unlock your computer or respond to the prompt to continue.
 

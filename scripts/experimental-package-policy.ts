@@ -30,6 +30,7 @@ export const EXPERIMENTAL_PACKAGE_NAME_EXCEPTIONS: Readonly<Record<string, strin
   'packages/experimental/sandbox-policy-git': '@deepseek-ai/dsh-sandbox-policy-git',
   'packages/experimental/client-ui-connectors': '@deepseek-ai/dsh-client-ui-connectors',
   'packages/experimental/client-ui-exec-host': '@deepseek-ai/dsh-client-ui-exec-host',
+  'packages/experimental/client-ui-worktree': '@deepseek-ai/dsh-client-ui-worktree',
   'packages/experimental/client-ui-sidechat': '@deepseek-ai/dsh-client-ui-sidechat',
   'packages/experimental/client-ui-slot-inspector': '@deepseek-ai/dsh-client-ui-slot-inspector',
   'packages/experimental/llm-mock': '@deepseek-ai/dsh-llm-mock',

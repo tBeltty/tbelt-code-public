@@ -376,6 +376,8 @@ export class PluginManager extends TypertRemoteService {
    */
   private readonly metas = new Map<string, PluginLocalizedMeta | undefined>()
   private metasResolution: RuntimeResolution | undefined
+  /** Changes of the profile that have not settled, waits for the profile lock included. */
+  private unsettledChanges = 0
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'pluginManager')
@@ -405,6 +407,7 @@ export class PluginManager extends TypertRemoteService {
       this.abort.abort()
       await Promise.allSettled([...this.packageOperations])
     }, 'plugin-manager: package cancellation')
+    ctx.on('connection/unfinished-write', next => this.unsettledChanges > 0 || next())
     ctx.effect(() => installPluginReference(
       ctx,
       {
@@ -1451,6 +1454,7 @@ export class PluginManager extends TypertRemoteService {
       ...request.enabled === undefined ? {} : { enabled: request.enabled } }
     this.reportOperation({ ...facts, time: new Date().toISOString(), phase: 'started' })
     let settled: ChangeResult
+    this.unsettledChanges++
     try {
       settled = await withFileLock(join(this.profile.dir, 'package.json'), async () => {
         if (this.abort.signal.aborted) {
@@ -1481,6 +1485,8 @@ export class PluginManager extends TypertRemoteService {
     } catch (error) {
       this.reportOperation({ ...facts, time: new Date().toISOString(), phase: 'unknown' })
       throw error
+    } finally {
+      this.unsettledChanges--
     }
     const refusedVersion = reason === 'install'
       ? settled.error?.incompatible?.find(plugin => plugin.name === facts.target)?.version

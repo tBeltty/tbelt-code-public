@@ -2,7 +2,7 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
-import { readFile, writeFile } from 'node:fs/promises'
+import { access, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,7 +36,7 @@ import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
-import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, type DesktopMessages } from './locale.ts'
+import { desktopUpdateReadyConfirmation, desktopUpdateWarning, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, type DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { legacyAppDirectoryMoves, relocateLegacyAppDirectories } from './legacy-app-directories.ts'
 import { DesktopUpdateCoordinator } from './update-coordinator.ts'
@@ -54,6 +54,7 @@ import { DOWNLOAD_PAGE_URL, releaseNotesDialogText, releasePageUrl } from './upd
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { DesktopShellError } from './shell-error.ts'
 import { desktopErrorState } from './startup-error.ts'
+import { protectCredentialsDocument, resetCredentialsDocument } from '@deepseek-ai/dsh-credentials-local/document-recovery'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
 import { desktopClientMetadata, desktopClientVersion } from './client-metadata.ts'
@@ -121,6 +122,12 @@ const recovery = new DesktopFatalRecovery({
   restart: () => { app.relaunch(); quitWithoutConfirmation() },
   writeReport: (error, source) => persistCrashReport(error, source),
   copyReport: async (path) => { await clipboard.writeText(await readFile(path, 'utf8')) },
+  revealCredentialsDocument: async (path) => { await access(path); shell.showItemInFolder(path) },
+  resetCredentials: async (path) => {
+    const backup = await resetCredentialsDocument(path)
+    console.info('Desktop credentials recovery completed:', { credentialsBackup: backup ?? null })
+  },
+  protectCredentials: protectCredentialsDocument,
 })
 
 let operationJournal: OperationJournal | undefined
@@ -665,16 +672,17 @@ async function main(): Promise<void> {
       const host = backend.host
       if (host === undefined) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
       const active = await host.updateTasks('inspect')
+      const warning = desktopUpdateWarning(locale.messages, active)
       const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
       const confirmation: Electron.MessageBoxOptions = {
-        type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
-        message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+        type: warning ? 'warning' : 'info', title: locale.messages.updateTitle,
+        message: warning?.message ?? ready.message,
+        detail: warning?.detail ?? ready.detail,
+        buttons: warning ? [warning.primary, locale.messages.updateLater] : [locale.messages.installAndRestart],
         defaultId: 1, cancelId: 1,
       }
       if (isMandatory()) {
-        if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
+        if (!await mandatoryUI?.confirm(updates.state.version ?? '', warning)) return false
       } else {
         const parent = currentDialogWindow()
         if (parent === undefined) return false
@@ -686,8 +694,11 @@ async function main(): Promise<void> {
       if (backend.host !== host) throw new DesktopUpdatePreparationError('tasks-unavailable', locale.messages.updateTasksUnavailable)
       try {
         const stillActive = await host.updateTasks('lock')
-        if (stillActive && !active) throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
-        mandatoryUI?.preparingRestart(stillActive)
+        // Work that began after the person answered, and that their answer did not cover, needs a new answer.
+        if (stillActive !== null && stillActive !== active && active !== 'session') {
+          throw new DesktopUpdatePreparationError('tasks-changed', locale.messages.updateTasksChanged)
+        }
+        mandatoryUI?.preparingRestart(stillActive !== null)
         await disposeFileDrag().catch((error: unknown) => { console.error(error) })
         requireCleanStop = true
         updateStopFailure = undefined

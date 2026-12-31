@@ -103,7 +103,7 @@ describe('tool group prompt section', () => {
 
   it('renders nothing when no group has a registered tool', async () => {
     const ctx = await harness(new MockAdapter([]), { groups: [groups[1]!] })
-    const agent = await ctx.agentLoop.create(SessionId('groups-none'), { provider: 'mock', model: 'mock' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('groups-none'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     const assembly = await ctx.systemPrompt.assemble({ scope: agent })
     expect(JSON.stringify(assembly.sections)).not.toContain('More tools are off')
   })
@@ -117,7 +117,7 @@ describe('tool groups through the agent loop', () => {
       textResponse('Done.'),
     ])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('groups-enable'), { provider: 'mock', model: 'mock' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('groups-enable'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     await run(ctx, agent, 'look something up')
 
     expect(toolNames(adapter.requests[0]!)).toEqual(expect.arrayContaining([ENABLE_TOOLS, 'always_on']))
@@ -138,7 +138,7 @@ describe('tool groups through the agent loop', () => {
       textResponse('Done.'),
     ])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('groups-prompt'), { provider: 'mock', model: 'mock' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('groups-prompt'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     await run(ctx, agent, 'go')
 
     const prompts = agent.session.snapshotEvents().filter(event => event.type === 'system/message')
@@ -156,7 +156,7 @@ describe('tool groups through the agent loop', () => {
       textResponse('Done.'),
     ])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('groups-twice'), { provider: 'mock', model: 'mock' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('groups-twice'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     await run(ctx, agent, 'go')
 
     expect(resultTexts(agent)).toEqual([
@@ -171,7 +171,7 @@ describe('tool groups through the agent loop', () => {
       textResponse('Done.'),
     ])
     const ctx = await harness(adapter)
-    const agent = await ctx.agentLoop.create(SessionId('groups-absent'), { provider: 'mock', model: 'mock' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('groups-absent'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     await run(ctx, agent, 'go')
 
     expect(resultTexts(agent).join('\n')).toContain('group "absent" has no tools in this mode')
@@ -197,14 +197,11 @@ describe('tool groups through the agent loop', () => {
       textResponse('Again.'),
     ])
     const ctx = await harness(adapter)
-    const first = await ctx.agentLoop.create(SessionId('groups-origin'), { provider: 'mock', model: 'mock' })
+    const first = (await ctx.agents.create({ sessionId: SessionId('groups-origin'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     await run(ctx, first, 'enable')
 
-    const handle = await ctx.agents.create({
-      sessionId: SessionId('groups-replay'),
-      seed: first.session.snapshotEvents(),
-      agentOptions: { provider: 'mock', model: 'mock' },
-    })
+    const data = await ctx.sessionData.create(SessionId('groups-replay'), undefined, { seed: [...first.session.snapshotEvents()] })
+    const handle = await ctx.agents.createFromData(data, { agentOptions: { provider: 'mock', model: 'mock' } })
     await run(ctx, handle.agent, 'continue')
 
     expect(toolNames(adapter.requests.at(-1)!)).toEqual(expect.arrayContaining(['lookup', 'lookup_more']))

@@ -56,6 +56,8 @@ The Host plugin provides `ctx.fileUploads`. It owns the authenticated streaming 
 
 </details>
 
+While an upload runs, the Host answers [`connection/unfinished-write`](../connection/README.md), so Desktop asks before an update or a quit interrupts it.
+
 Each upload receipt belongs to one exact Session, and each request uses one selected carrier. Unsupported stream carriers fail before the body is sent.
 
 -----

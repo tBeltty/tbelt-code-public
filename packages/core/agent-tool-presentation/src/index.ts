@@ -50,5 +50,9 @@ export const Config: z<Config> = z.object({
  */
 // oxlint-disable-next-line typescript/no-deprecated -- The compatibility plugin still accepts this configuration.
 export function apply(ctx: Context, config: Config): void {
+  ctx.logger.warn(
+    '@deepseek-ai/dsh-agent-tool-presentation is deprecated and still applies; '
+    + `replace the row with @deepseek-ai/dsh-tool-registry-${config.mode}`,
+  )
   ctx.plugin(config.mode === 'native' ? NativeToolRegistry : PtcToolRegistry)
 }

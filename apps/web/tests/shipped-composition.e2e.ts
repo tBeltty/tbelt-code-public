@@ -676,9 +676,9 @@ it('ships PTC with run_code and the shell SDK binding', async () => {
     const assembly = await ctx.systemPrompt.assemble({ scope: handle.agent, toolStep: ToolStep.capture(ctx.tools, handle.agent) })
     expect(assembly.tools.map(tool => tool.name)).toEqual([RUN_CODE_NAME])
     const sdk = assembly.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
-    expect(sdk).toContain('  bash: {')
-    expect(sdk).not.toContain('  workflow: {')
-    expect(sdk).not.toContain('  ralph: {')
+    expect(sdk).toContain('tools.bash: (args: {')
+    expect(sdk).not.toContain('tools.ralph: (')
+    expect(sdk).not.toContain('tools.workflow: (')
   } finally {
     await handle.dispose()
   }
@@ -1078,7 +1078,7 @@ it('rolls back a failed shipped Auto initialization before publishing or interce
   expect(ctx.permissionPresets.names).toContain('auto')
 }, 120_000)
 
-it('withdraws Auto on shipped Loader unload and does not restore migrated live sessions', async () => {
+it('withdraws Auto on shipped Loader unload, leaves live Sessions asking without terminals, and does not restore them', async () => {
   scaffold = await launchWebScaffold(AUTO_REVIEW_FIXTURE)
   const ctx = scaffold.ctx
   const autoEntry = [...ctx.loader.entries()].find(entry => entry.options.id === 'auto-review')
@@ -1093,28 +1093,23 @@ it('withdraws Auto on shipped Loader unload and does not restore migrated live s
     if (terminals === undefined) throw new Error('shipped minimal preset has no terminal registry')
     ctx.permissionPresets.set(handle.agent.session, 'danger-full-access')
     const terminal = await terminals.spawn(handle.agent, { type: 'shell', cwd: scaffold.workspaceCwd })
+    expect(terminals.list(handle.agent)).toMatchObject([{ sessionId: terminal.sessionId, status: { kind: 'running' } }])
     ctx.permissionPresets.set(handle.agent.session, 'auto')
     expect(ctx.permissionPresets.current(handle.agent.session)).toBe('auto')
 
     await autoEntry.update({ disabled: true })
     await ctx.loader.await()
     expect(ctx.permissionPresets.names).not.toContain('auto')
-    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('danger-full-access')
-    expect(ctx.sandboxPolicy.overrideOf(handle.agent.session)).toBe('danger-full-access')
-    expect(ctx.approval.overrideOf(handle.agent.session)).toBe('never')
-    expect(terminals.list(handle.agent)).toMatchObject([
-      { sessionId: terminal.sessionId, pid: terminal.pid, status: { kind: 'running' } },
-    ])
-    const sent = await terminals.startSend(handle.agent, terminal.sessionId, {
-      text: 'echo AUTO_TERMINAL_SURVIVED', submit: true,
-    }).done
-    expect(sent.sessionStatus).toEqual({ kind: 'running' })
-    expect(sent.viewport).toContain('AUTO_TERMINAL_SURVIVED')
+    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('workspace-write')
+    expect(ctx.sandboxPolicy.overrideOf(handle.agent.session)).toBe('workspace-write')
+    expect(ctx.approval.overrideOf(handle.agent.session)).toBe('ask')
+    // The terminal started without a sandbox, so it does not outlive the full access that Auto had.
+    expect(terminals.list(handle.agent)).toEqual([])
 
     await autoEntry.update({ disabled: false })
     await ctx.loader.await()
     expect(ctx.permissionPresets.names).toContain('auto')
-    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(handle.agent.session)).toBe('workspace-write')
   } finally {
     await handle.dispose()
   }

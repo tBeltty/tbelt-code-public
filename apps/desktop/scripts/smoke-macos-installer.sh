@@ -2,8 +2,9 @@
 # Install the macOS disk image the way a person does, and check that the app opens.
 #
 # Mounts the image read-only, checks that it carries its window layout, picture, volume icon and Applications link,
-# copies the application to an empty folder, detaches the image, checks the copy's code signature, and starts the
-# copied application with an empty data directory. It passes when the application records that its local server
+# copies the application to an empty folder, detaches the image, checks the code signatures of the copy and of the
+# Computer Use helper inside it, which must come from the same signer, and starts the copied application with an empty
+# data directory. It passes when the application records that its local server
 # answered and its window loaded the workspace, and is still running afterwards. The application gets no account and
 # no API key, and its proxy settings point at a closed port, so opening it
 # cannot depend on an outside service. It does not cover Gatekeeper: a build machine's file has no download
@@ -11,12 +12,15 @@
 #
 # Usage: smoke-macos-installer.sh <image.dmg> | --self-test
 # --self-test runs the same check on small stand-in applications: it must accept one that opens and one whose
-# helper process outlives it, and reject an image without a volume icon, an application that reports a failure, one that
-# exits, one that closes after opening, and one that never reports.
+# helper process outlives it, and reject an image without a volume icon, an application without the Computer Use helper,
+# one whose helper was altered, one that reports a failure, one that exits, one that closes after opening, and one that
+# never reports.
 # Environment: SMOKE_TIMEOUT  seconds to wait for the workspace (default 180)
 #              SMOKE_SCREENSHOT  file for a picture of the screen with the application open (default none);
 #              the window of the disk image goes to the same name with "-disk" before the extension, and the View
 #              menu with the effect of its commands to names with "-view" and the step
+#              SMOKE_HELPER  set to 1 to also start the installed Computer Use helper, which copies itself to
+#              ~/Library/Application Support; for build machines only (default off)
 set -euo pipefail
 
 fail() { echo "smoke-macos-installer: $*" >&2; exit 1; }
@@ -65,6 +69,24 @@ picture_view_menu() {
   view 'Search Sessions'; shot 9-narrow-search
 }
 
+# Require the Computer Use helper in the installed application, with an intact signature by the application's signer.
+check_helper() {
+  local app=$1 receipt helper signers
+  receipt=$(find "$app/Contents/Resources" -path '*/dsh-cua-macos/native/bin/darwin-*/current.json' -print || true)
+  [[ -f "$receipt" ]] || fail "expected exactly one Computer Use helper in the application, found: ${receipt:-none}"
+  helper="$(dirname "$receipt")/$(plutil -extract bundle raw -o - "$receipt")/tBelt Code.app"
+  [[ -x "$helper/Contents/MacOS/dsh-cua-native" ]] || fail "the Computer Use helper has no executable in $helper"
+  codesign --verify --deep --strict "$helper" || fail 'the Computer Use helper has a broken code signature'
+  signers() { codesign --display --verbose=2 "$1" 2>&1 | grep -E '^(Authority|TeamIdentifier|Signature=adhoc)' || true; }
+  signers=$(signers "$helper")
+  [[ "$signers" == "$(signers "$app")" ]] || fail "the Computer Use helper has another signer than the application: $signers"
+  echo "smoke-macos-installer: Computer Use helper installed, signature valid and by the application's signer: ${signers//$'\n'/, }"
+  [[ "${SMOKE_HELPER:-}" == 1 ]] || return 0
+  # Starting it needs the desktop session of the build machine, so a failure is reported without rejecting the image.
+  python3 "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/cua-helper/smoke.py" "$helper/Contents/MacOS/dsh-cua-native" \
+    || echo '::warning::smoke-macos-installer: the installed Computer Use helper did not pass its start check'
+}
+
 # Sets "work" and "pid" outside its own scope: the exit trap reads them after the function has returned.
 check_image() {
   local image=$1 app part status deadline journal
@@ -96,6 +118,7 @@ check_image() {
   [[ -z "${SMOKE_SCREENSHOT:-}" ]] || picture_window "$image" "${SMOKE_SCREENSHOT%.png}-disk.png"
   app="$work/Applications/$(basename "$app")"
   codesign --verify --deep --strict "$app" || fail 'the copied application has a broken code signature'
+  check_helper "$app"
 
   local executable
   executable="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
@@ -127,16 +150,31 @@ check_image() {
   echo "smoke-macos-installer: $(basename "$image") mounts, installs and opens; version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist"), workspace ready."
 }
 
+# Write the property list of a stand-in bundle.
+stand_in_info() {
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>' \
+    "<key>CFBundleExecutable</key><string>$2</string><key>CFBundleIdentifier</key><string>test.$2</string>" \
+    '<key>CFBundleShortVersionString</key><string>1.0.0</string></dict></plist>' > "$1/Contents/Info.plist"
+}
+
 # Build a disk image holding a stand-in application whose executable is the given shell body.
 stand_in() {
-  local folder=$1 name=$2 body=$3 app
+  local folder=$1 name=$2 body=$3 app bin helper
   app="$folder/$name/Stand In.app"
   mkdir -p "$app/Contents/MacOS"
   printf '#!/bin/bash\n%s\n' "$body" > "$app/Contents/MacOS/stand-in"
   chmod +x "$app/Contents/MacOS/stand-in"
-  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>' \
-    '<key>CFBundleExecutable</key><string>stand-in</string><key>CFBundleIdentifier</key><string>test.stand-in</string>' \
-    '<key>CFBundleShortVersionString</key><string>1.0.0</string></dict></plist>' > "$app/Contents/Info.plist"
+  stand_in_info "$app" stand-in
+  if [[ "$name" != no-helper ]]; then
+    bin="$app/Contents/Resources/app.asar.unpacked/dsh/node_modules/@deepseek-ai/dsh-cua-macos/native/bin/darwin-arm64"
+    helper="$bin/generation/tBelt Code.app"
+    mkdir -p "$helper/Contents/MacOS"
+    cp /usr/bin/true "$helper/Contents/MacOS/dsh-cua-native"
+    stand_in_info "$helper" dsh-cua-native
+    codesign --force --sign - "$helper"
+    [[ "$name" != altered-helper ]] || echo >> "$helper/Contents/Info.plist"
+    echo '{"bundle":"generation"}' > "$bin/current.json"
+  fi
   codesign --force --sign - "$app"
   touch "$folder/$name/.DS_Store" "$folder/$name/.background.tiff"
   [[ "$name" == plain-window ]] || touch "$folder/$name/.VolumeIcon.icns"
@@ -156,6 +194,8 @@ self_test() {
   stand_in "$folder" opens "$(record workspace-ready); sleep 60"
   stand_in "$folder" opens-with-helper "$helper & $(record workspace-ready); sleep 60"
   stand_in "$folder" plain-window "$(record workspace-ready); sleep 60"
+  stand_in "$folder" no-helper "$(record workspace-ready); sleep 60"
+  stand_in "$folder" altered-helper "$(record workspace-ready); sleep 60"
   stand_in "$folder" reports-failure "$(record workspace-failed); sleep 60"
   stand_in "$folder" exits 'exit 0'
   stand_in "$folder" closes "$(record workspace-ready); sleep 3"
@@ -171,6 +211,8 @@ self_test() {
     fi
   done <<'REASONS'
 plain-window|has no .VolumeIcon.icns
+no-helper|expected exactly one Computer Use helper
+altered-helper|the Computer Use helper has a broken code signature
 reports-failure|the workspace failed to open
 exits|exited before its workspace opened
 closes|closed right after opening

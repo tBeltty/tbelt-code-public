@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowAllAccess, bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AgentPresetSection, type AgentPresetSectionProps } from '../src/client/AgentPresetSection.tsx'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { AgentPresetSectionState } from '../src/client/section-store.ts'
 import { en } from '../src/client/locales.ts'
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
@@ -13,13 +14,18 @@ const translations: ReadonlyMap<string, string> = new Map(Object.entries(en))
 function unusedHook(): never {
   throw new Error('This section does not read global slot sources')
 }
-function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?: () => void, outerClose?: () => void, enabled = true) {
+function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?: () => void, outerClose?: () => void, enabled = true,
+  chat: Partial<ConfigFormSnapshot<{ chatEnabled?: boolean }>> = {}) {
+  const chatSettings = createSnapshotStore<ConfigFormSnapshot<{ chatEnabled?: boolean }>>({
+    status: 'ready', writable: true, revision: 0, value: { chatEnabled: true }, base: {}, user: {}, ...chat,
+  })
   const developerTools = createSnapshotStore(enabled)
   const store = createSnapshotStore<AgentPresetSectionState>({ status: 'ready', error: null,
     saving: false, rows: [{ id: 'standard', isDefault: true }, { id: 'mine', name: 'Mine', isDefault: false }],
     view: null, files: [], editor: null, ...partial })
   const actions = { load: vi.fn(async () => {}), view: vi.fn(async () => {}), closeView: vi.fn(), makeDefault: vi.fn(async () => {}),
-    close: vi.fn(), newAgent: vi.fn(), editAgent: vi.fn(async () => {}), updateAgent: vi.fn(), saveAgent: vi.fn(async () => {}),
+    setChat: vi.fn(async () => {}), close: vi.fn(), newAgent: vi.fn(), editAgent: vi.fn(async () => {}), updateAgent: vi.fn(),
+    saveAgent: vi.fn(async () => {}),
     deleteAgent: vi.fn(async () => {}), closeAgent: vi.fn() }
   const props: AgentPresetSectionProps = { ...actions,
     ...(startCreatorDraft === undefined ? {} : { startCreatorDraft }),
@@ -30,10 +36,11 @@ function view(partial: Partial<AgentPresetSectionState> = {}, startCreatorDraft?
     ...responsiveHooks(), ...themeHooks(),
     useAgentPresetSection: bindSnapshotSelector(store),
     useDeveloperTools: bindSnapshotSelector(developerTools),
+    useChatSettings: bindSnapshotSelector(chatSettings),
     t: key => translations.get(key) ?? key }
   render(outerClose === undefined ? <AgentPresetSection {...props} />
     : <Modal open onClose={outerClose} title="Settings" closeLabel="Close"><AgentPresetSection {...props} /></Modal>)
-  return { ...actions, store, developerTools }
+  return { ...actions, store, developerTools, chatSettings }
 }
 function rowFor(id: string): HTMLElement {
   const row = document.querySelector<HTMLElement>(`[data-agent-preset-id="${id}"]`)
@@ -77,6 +84,48 @@ it.each(['ptc', 'minimal'])('keeps a named custom %s override selectable with Co
   const actions = view({ rows: [{ id, name: 'My mode', isDefault: false }] }, undefined, undefined, false)
   fireEvent.click(screen.getByRole('button', { name: `${en.setDefault}: My mode` }))
   expect(actions.makeDefault).toHaveBeenCalledWith(id)
+})
+describe('the Chat switch', () => {
+  const rows = [{ id: 'standard', isDefault: true }, { id: 'chat', isDefault: false }]
+  const chatSwitch = () => screen.getByRole<HTMLButtonElement>('switch', { name: en.chatSwitch })
+
+  it('keeps the Chat card hidden until Chat is offered, and stays reachable meanwhile', () => {
+    const actions = view({ rows }, undefined, undefined, true, { value: {} })
+    expect(document.querySelector('[data-agent-preset-id="chat"]')).toBeNull()
+    expect(chatSwitch().getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(en.chatSwitchHint)).toBeTruthy()
+
+    fireEvent.click(chatSwitch())
+    expect(actions.setChat).toHaveBeenCalledExactlyOnceWith(true)
+
+    act(() => { actions.chatSettings.set({ ...actions.chatSettings.getSnapshot(), value: { chatEnabled: true } }) })
+    expect(rowFor('chat')).toBeTruthy()
+    fireEvent.click(chatSwitch())
+    expect(actions.setChat).toHaveBeenLastCalledWith(false)
+  })
+
+  it('shows Chat and locks the switch while Chat is the default', () => {
+    view({ rows: [{ id: 'standard', isDefault: false }, { id: 'chat', isDefault: true }] }, undefined, undefined, true, { value: { chatEnabled: false } })
+    expect(rowFor('chat')).toBeTruthy()
+    expect(chatSwitch().getAttribute('aria-checked')).toBe('true')
+    expect(chatSwitch().disabled).toBe(true)
+    expect(screen.getByText(en.chatSwitchDefaultHint)).toBeTruthy()
+  })
+
+  it.each([
+    { name: 'the settings are not read yet', chat: { status: 'loading' as const }, saving: false },
+    { name: 'the settings accept no writes', chat: { writable: false }, saving: false },
+    { name: 'another choice is being saved', chat: {}, saving: true },
+  ])('is disabled while $name', ({ chat, saving }) => {
+    view({ rows, saving }, undefined, undefined, true, chat)
+    expect(chatSwitch().disabled).toBe(true)
+  })
+
+  it('leaves a named override of Chat on the roster without a switch', () => {
+    view({ rows: [{ id: 'chat', name: 'My chat', isDefault: false }] }, undefined, undefined, true, { value: {} })
+    expect(rowFor('chat')).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+  })
 })
 it('reads the roster once and sets a default from the card body', async () => {
   const actions = view()

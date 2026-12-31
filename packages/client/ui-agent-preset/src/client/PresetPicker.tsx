@@ -13,7 +13,7 @@ import {
 import { ComposerPresetNotice, type ComposerPresetNoticeProps } from './ComposerPresetNotice.tsx'
 import type { AgentPresetSeatState } from './seat-store.ts'
 import { presetDisplayText } from './locales.ts'
-import { requiresCodingTools } from './settings-store.ts'
+import { isOffered } from './settings-store.ts'
 import css from './PresetPicker.module.css'
 
 /** Duration of a selection-refusal banner, including a revision becoming unavailable during a pick. */
@@ -39,6 +39,8 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
   readonly state: AgentPresetSeatState
   /** Shared Developer tools preference; off hides the PTC and Minimal menu choices. */
   readonly developerTools: boolean
+  /** Chat preference; off hides the built-in Chat menu choice. */
+  readonly chatEnabled: boolean
   /** Select one preset; resolves to a refusal, or undefined. */
   readonly select: (id: string) => Promise<string | undefined>
   /** Acknowledge the refusal whose Toast finished. */
@@ -66,7 +68,7 @@ export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
  * @returns the trigger with its menu once the roster and the shown preset are known, and any pending refusal Toast.
  */
 export function PresetPicker({
-  state, developerTools, select, dismissRefusal, hint, triggerLabel, side, classes, label, notice, t,
+  state, developerTools, chatEnabled, select, dismissRefusal, hint, triggerLabel, side, classes, label, notice, t,
 }: PresetPickerProps) {
   const [open, setOpen] = useState(false)
   // The seq keys the banner, so picking the same broken preset twice replays
@@ -82,13 +84,13 @@ export function PresetPicker({
   }, [state.error])
 
   const options = useMemo(
-    () => state.options.filter(option => developerTools || !requiresCodingTools(option)),
-    [state.options, developerTools],
+    () => state.options.filter(option => isOffered(option, { developerTools, chatEnabled })),
+    [state.options, developerTools, chatEnabled],
   )
 
   useEffect(() => {
     setOpen(false)
-  }, [developerTools, options.length])
+  }, [developerTools, chatEnabled, options.length])
 
   const closeMenu = useCallback((): void => { setOpen(false) }, [])
   const selectPreset = useCallback((id: string): void => {

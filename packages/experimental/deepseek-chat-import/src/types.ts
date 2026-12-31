@@ -20,6 +20,8 @@ export type DeepseekChatImportFailureReason =
   | 'workspace-not-found'
   | 'busy'
   | 'connection-required'
+  /** The Host could not store the archive in its staging directory. */
+  | 'staging-failed'
 
 /** One conversation that was not imported. */
 export interface DeepseekChatImportSkip {

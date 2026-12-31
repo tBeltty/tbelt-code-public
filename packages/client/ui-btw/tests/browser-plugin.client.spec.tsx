@@ -13,7 +13,7 @@ import { cleanup } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { CommandDecoration } from '@deepseek-ai/dsh-client-ui-commands/client'
+import type { CommandDecoration } from '@deepseek-ai/dsh-client-commands/client'
 import type { BtwDialogInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
@@ -51,7 +51,7 @@ async function bench() {
     }
   }
   new RemoteService(ctx)
-  ctx.provide('remote.btw', btw)
+  ctx.provide('remote:btw', btw)
   await ctx.plugin(SlotRegistry).await()
   ctx.slots.register({
     name: 'root',

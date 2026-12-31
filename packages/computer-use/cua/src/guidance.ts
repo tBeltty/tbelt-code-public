@@ -1,13 +1,18 @@
-/** Shared model instructions for native application and window operations. */
-const hoverSignature = 'mouseMove(target: string | [number, number], options?: { relative?: boolean })'
+/** Shared model instructions and prompt identities for native application and window operations. */
+import { MOTION_DESCRIPTION } from './protocol.ts'
+
+const hoverSignature = 'mouseMove(target: string | [number, number], options?: { normalized?: boolean, moveBy?: true })'
 
 /** System-prompt section that carries the CUA operation guidance for one Agent. */
 export const CUA_PROMPT_SECTION_NAME = 'computer-use:dsh-cua'
 
+/** Question id of every system-input approval. Answerers that act without a person must leave it unanswered. */
+export const SYSTEM_INPUT_QUESTION_ID = 'cua-system-input'
+
 /** Dedicated slot for platform-specific simulated-input notes; providers replace it with their own text or an empty string. */
 export const PLATFORM_INPUT_NOTES = '{platform-input-notes}'
 
-const systemInputApproval = 'System keyboard or mouse input is the most disruptive option (level 1). Pass useSystemInput: true only when less disruptive actions cannot complete the task. Omitting the option or passing false uses the provider default. When approval is enabled, each explicit system input asks the user, which interrupts them, and an approval covers that action only; otherwise it executes immediately. Releasing a key or a mouse button that an approved action pressed does not ask. A refusal lasts until this session closes or tBelt Code restarts. Pass true on each system operation. If the user dismisses the request, ask again only if they request it. Wait for an outstanding request to finish. Subagents cannot request system input.'
+const systemInputApproval = 'System keyboard or mouse input is the most disruptive option (level 1). Pass useSystemInput: true only when less disruptive actions cannot complete the task. Omitting the option or passing false uses the provider default. Each explicit system input asks the user, which interrupts them, and an approval covers that action only. Releasing a key or a mouse button that an approved action pressed does not ask. A refusal lasts until this session closes or tBelt Code restarts. Pass true on each system operation. If the user dismisses the request, ask again only if they request it. Wait for an outstanding request to finish. Subagents cannot request system input.'
 
 function disruptionGuidance(systemInput: boolean): string {
   return `Computer Use actions have four levels of disruption:
@@ -65,14 +70,14 @@ Use an explicit window for screenshots.
 - getScreenshot() -> Image — capture the selected window as a stored image with readonly attachmentId, path, width, and height. Pass selected screenshots to inspect(...values) to display them; read the window ID from window.windowId.
 
 ## Simulated mouse
-Use an explicit window for pointer input. Before coordinate input, including relative coordinates, obtain a successful getAccessibilityTree observation covering that window or take its screenshot. Absolute pixel coordinates require a returned screenshot.
-- ${hoverSignature} -> { dispatched: boolean, foregroundChanged?: boolean | null, hoverRoute: 'accessibility' | 'system-pointer' | 'window-message', systemPointerMoved: boolean } — request a mouse move to the target without pressing a button; inspect hoverRoute and systemPointerMoved, and expect no automatic pointer restoration.
+Use an explicit window for pointer input. Pixel positions require a screenshot. Normalized positions require getAccessibilityTree or a screenshot of that window.
+- ${hoverSignature} -> { dispatched: boolean, foregroundChanged?: boolean | null, hoverRoute: 'accessibility' | 'system-pointer' | 'window-message', systemPointerMoved: boolean } — With moveBy: true, no screenshot or accessibility tree is required. ${MOTION_DESCRIPTION} hoverRoute identifies delivery. systemPointerMoved reports requested pointer movement, not the final position. Later calls do not restore it.
 - toggleMouse(mouseButton: 'left' | 'right' | 'middle', direction: 'down' | 'up') -> ActionResult — press or release the specified mouse button at the current pointer position without moving it. No coordinates are accepted. Send 'up' to release a held button immediately.
-- click(target: string | [number, number], options?: { mouseButton?: 'left' | 'right' | 'middle', clickCount?: 1 | 2, modifiers?: Modifier[], holdMs?: number, relative?: boolean }) -> ActionResult — click an element id or point, or perform a left-button double-click; holdMs controls the press duration of each press.
-- scroll(options: { x: number, y: number, deltaLinesX: number, deltaLinesY: number, relative?: boolean }) -> ActionResult — scroll at a point; deltas are integers from -10 to 10 with at least one nonzero, and positive values reveal content above or left.
-- drag(from: [number, number], to: [number, number], options?: { mouseButton?: 'left' | 'right' | 'middle', modifiers?: Modifier[], relative?: boolean }) -> ActionResult — drag between two points of one window.
+- click(target: string | [number, number], options?: { mouseButton?: 'left' | 'right' | 'middle', clickCount?: 1 | 2, modifiers?: Modifier[], holdMs?: number, normalized?: boolean }) -> ActionResult — click an element id or point, or perform a left-button double-click; holdMs controls the press duration of each press.
+- scroll(options: { x: number, y: number, deltaLinesX: number, deltaLinesY: number, normalized?: boolean }) -> ActionResult — scroll at a point; deltas are integers from -10 to 10 with at least one nonzero, and positive values reveal content above or left.
+- drag(from: [number, number], to: [number, number], options?: { mouseButton?: 'left' | 'right' | 'middle', modifiers?: Modifier[], normalized?: boolean }) -> ActionResult — drag between two points of one window.
 
-A string target is an element id; coordinate targets are [x, y] and are pixels in the latest returned screenshot by default. With relative: true they are integer thousandths of the window width and height from 0 to 999, based on the current accessibility observation or screenshot. Left clicks support one or two presses; right and middle clicks support one. On FOREGROUND_REQUIRED, check whether an accessibility action can complete the task in the background. If foreground input is necessary, explain why, call app.activate() and observe again. WINDOW_OBSCURED means another window or system interface covers the target point; do not repeat the same input, and follow an alternative that the error names. Read fresh state after actions, and treat WINDOW_CHANGED, STALE_SNAPSHOT, and SCREENSHOT_REQUIRED as requiring the stated fresh observation or capture before any retry.
+A string target is an element id; coordinate targets are [x, y] and are pixels in the latest returned screenshot by default. With normalized: true they are integer thousandths of the window width and height from 0 to 999, based on the current accessibility observation or screenshot. Left clicks support one or two presses; right and middle clicks support one. On FOREGROUND_REQUIRED, check whether an accessibility action can complete the task in the background. If foreground input is necessary, explain why, call app.activate() and observe again. WINDOW_OBSCURED means another window or system interface covers the target point; do not repeat the same input, and follow an alternative that the error names. Read fresh state after actions, and treat WINDOW_CHANGED, STALE_SNAPSHOT, and SCREENSHOT_REQUIRED as requiring the stated fresh observation or capture before any retry.
 
 ## Simulated keyboard
 Available at app or window level depending on the platform.
@@ -96,10 +101,11 @@ click, drag, and pressKey are convenience operations;`)
 /**
  * Describe the system-input option for a provider that declares the capability.
  * @param guidance Provider instructions including the shared operation catalog.
+ * @param scroll Whether scroll also accepts the option.
  * @returns The capability-specific signature and permission instructions.
  */
-export function withSystemInputGuidance(guidance: string): string {
-  const methods = new Set(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
+export function withSystemInputGuidance(guidance: string, scroll = false): string {
+  const methods = new Set(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent', ...scroll ? ['scroll'] : []])
   const catalog = guidance.replace(/^- ([\w.]+)\(.*$/gm, (entry, method: string) => {
     if (!methods.has(method)) return entry
     const end = entry.indexOf(') -> ')
@@ -108,7 +114,8 @@ export function withSystemInputGuidance(guidance: string): string {
     const extended = signature.includes('options:') || signature.includes('options?:')
       ? signature.replace(' }', ', useSystemInput?: boolean }')
       : `${signature}, options?: { useSystemInput?: boolean }`
-    return extended + entry.slice(end)
+    const motion = method === 'mouseMove' ? ' For moveBy, match useSystemInput to the held mouse button.' : ''
+    return extended + entry.slice(end) + motion
   })
   if (catalog.includes(defaultDisruptionGuidance)) {
     return catalog.replace(defaultDisruptionGuidance, `${disruptionGuidance(true)}\n\n${systemInputApproval}`)

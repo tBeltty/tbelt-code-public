@@ -40,7 +40,7 @@ export interface MemoryRecallSource {
   sections: readonly MemoryRecallSection[]
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** Memory-recall injection. */
     'memory-recall': MemoryRecallSource

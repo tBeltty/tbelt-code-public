@@ -5,7 +5,7 @@ kind: "package-reference"
 
 # @deepseek-ai/dsh-agent-tool-presentation
 
-> **Deprecated:** For new configurations, mount `@deepseek-ai/dsh-tool-registry-native` or `@deepseek-ai/dsh-tool-registry-ptc` directly. Existing configurations remain supported. To migrate, replace this selector row with the corresponding root registry row and remove `config.mode`; do not load both in the same scope.
+> **Deprecated:** For new configurations, mount `@deepseek-ai/dsh-tool-registry-native` or `@deepseek-ai/dsh-tool-registry-ptc` directly. Existing configurations remain supported, and each mounted row logs one warning. To migrate, replace this selector row with the corresponding root registry row and remove `config.mode`; do not load both in the same scope.
 
 ## Summary
 

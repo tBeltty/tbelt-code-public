@@ -2,6 +2,7 @@
 
 import { realpath } from 'node:fs/promises'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import type { Workspace } from '@deepseek-ai/dsh-workspace'
 import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -30,21 +31,30 @@ export interface RegistrationVerbs {
 
 /** Implements worktree creation, listing, inspection, and removal over registered Workspaces. */
 export class WorktreeCommands {
+  /** Creations and removals that have not settled. */
+  private unsettled = 0
+
   /**
    * @param ctx - Host context; `worktrees` may be absent.
    * @param verbs - Workspace registration commands.
    */
-  constructor(private readonly ctx: Context, private readonly verbs: RegistrationVerbs) {}
+  constructor(private readonly ctx: Context, private readonly verbs: RegistrationVerbs) {
+    ctx.on('connection/unfinished-write', next => this.unsettled > 0 || next())
+  }
 
   /**
    * Create a linked worktree of a Workspace's repository and register a Workspace over it.
    * @param request - source Workspace and optional name and base ref.
    * @returns the new Workspace and the branch it was created on.
    */
-  async create(request: WorkspaceCreateWorktreeRequest): Promise<WorkspaceCreateWorktreeValue> {
+  create(request: WorkspaceCreateWorktreeRequest): Promise<WorkspaceCreateWorktreeValue> {
+    return this.unfinished(() => this.createWorktree(request))
+  }
+
+  private async createWorktree(request: WorkspaceCreateWorktreeRequest): Promise<WorkspaceCreateWorktreeValue> {
     const workspace = this.requireWorkspace(request.workspaceId)
     const created = await this.guard(request.workspaceId, () => this.service(request.workspaceId).create({
-      repoPath: workspace.path,
+      repoPath: this.mainDirectory(workspace),
       ...request.name === undefined ? {} : { name: request.name },
       ...request.baseRef === undefined ? {} : { baseRef: request.baseRef },
     }))
@@ -62,7 +72,7 @@ export class WorktreeCommands {
    */
   async list(request: WorkspaceListWorktreesRequest): Promise<WorkspaceListWorktreesValue> {
     const workspace = this.requireWorkspace(request.workspaceId)
-    const summaries = await this.guard(request.workspaceId, () => this.service(request.workspaceId).list(workspace.path))
+    const summaries = await this.guard(request.workspaceId, () => this.service(request.workspaceId).list(this.mainDirectory(workspace)))
     const registered = await this.registeredByPath()
     return {
       worktrees: await Promise.all(summaries.map(async (summary) => {
@@ -80,7 +90,7 @@ export class WorktreeCommands {
   }
 
   /**
-   * Report whether a Workspace is a linked worktree and what removing it would lose.
+   * Report whether a Workspace is a linked worktree, what removing it would lose, and which other Workspaces use it.
    * @param request - Workspace to inspect.
    * @returns `linked: false` for a primary checkout, a plain directory, or a host without the service.
    */
@@ -89,12 +99,15 @@ export class WorktreeCommands {
     const service = this.ctx.get('worktrees')
     if (service === undefined) return { linked: false, uncommitted: [] }
     try {
-      const own = await linkedEntry(service, workspace.path)
+      const directory = this.mainDirectory(workspace)
+      const own = await linkedEntry(service, directory)
       if (own === undefined) return { linked: false, uncommitted: [] }
+      const usedBy = this.otherUsers(workspace)
       return {
         linked: true,
+        ...usedBy.length === 0 ? {} : { usedBy: usedBy.map(({ id }) => id) },
         ...own.branch === undefined ? {} : { branch: own.branch },
-        uncommitted: await service.uncommittedChanges(workspace.path),
+        uncommitted: await service.uncommittedChanges(directory),
       }
     } catch (error) {
       if (error instanceof GitUnavailableError || error instanceof NotARepositoryError) {
@@ -105,18 +118,46 @@ export class WorktreeCommands {
   }
 
   /**
-   * Remove a Workspace's linked worktree, then its registration. Sessions and their logs stay.
+   * Remove a Workspace's linked worktree, then its registration. Sessions and their logs stay. Another Workspace that
+   * uses the folder refuses the removal, with or without `force`.
    * @param request - Workspace to remove and whether to discard uncommitted changes.
    * @returns the removed branch and whether it was deleted.
    */
-  async remove(request: WorkspaceRemoveWorktreeRequest): Promise<WorkspaceRemoveWorktreeValue> {
+  remove(request: WorkspaceRemoveWorktreeRequest): Promise<WorkspaceRemoveWorktreeValue> {
+    return this.unfinished(() => this.removeWorktree(request))
+  }
+
+  private async removeWorktree(request: WorkspaceRemoveWorktreeRequest): Promise<WorkspaceRemoveWorktreeValue> {
     const workspace = this.requireWorkspace(request.workspaceId)
+    const usedBy = this.otherUsers(workspace)
+    if (usedBy.length > 0) {
+      throw new RemoteError(
+        'workspace/worktree-in-use',
+        `The folder is also used by ${usedBy.map(({ title }) => `"${title}"`).join(', ')}`,
+        { workspaceId: request.workspaceId, usedBy: usedBy.map(({ id }) => id) },
+      )
+    }
     const removed = await this.guard(request.workspaceId, () => this.service(request.workspaceId).remove({
-      path: workspace.path,
+      path: this.mainDirectory(workspace),
       ...request.force === true ? { force: true } : {},
     }))
     await this.verbs.delete({ workspaceId: request.workspaceId })
     return { deleted: true, ...removed.branch === undefined ? {} : { branch: removed.branch }, branchDeleted: removed.branchDeleted }
+  }
+
+  /** Report `operation` as an unfinished write until it settles. */
+  private async unfinished<T>(operation: () => Promise<T>): Promise<T> {
+    this.unsettled++
+    try {
+      return await operation()
+    } finally {
+      this.unsettled--
+    }
+  }
+
+  /** The other Workspaces with a folder at or below the main folder of `workspace`. */
+  private otherUsers(workspace: Workspace): Workspace[] {
+    return this.ctx.workspaceRegistry.usersOf(this.mainDirectory(workspace)).filter(({ id }) => id !== workspace.id)
   }
 
   private service(workspaceId: WorkspaceId): WorktreeService {
@@ -133,9 +174,14 @@ export class WorktreeCommands {
     return workspace
   }
 
+  /** The main folder of the Workspace's default environment; a worktree is that folder. */
+  private mainDirectory(workspace: Workspace): string {
+    return this.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  }
+
   private async registeredByPath(): Promise<Map<string, WorkspaceId>> {
     const entries = await Promise.all(this.ctx.workspaceRegistry.list().map(async workspace => [
-      await canonical(workspace.path), workspace.id,
+      await canonical(this.mainDirectory(workspace)), workspace.id,
     ] as const))
     return new Map(entries)
   }

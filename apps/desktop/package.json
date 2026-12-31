@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-desktop",
   "description": "Electron desktop shell for a bundled dsh runtime and external plugins",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -44,6 +44,7 @@
     "upload:linux:x64": "tsx scripts/upload-target.ts linux-x64",
     "clear:macos-test-feed": "tsx scripts/clear-macos-test-feed.ts",
     "smoke:installed-update": "tsx scripts/smoke-installed-update.ts",
+    "rehearse:go-back": "tsx scripts/rehearse-go-back.ts",
     "upload:latest:mac:arm64": "tsx scripts/upload-target.ts mac-arm64 --latest",
     "upload:latest:mac:x64": "tsx scripts/upload-target.ts mac-x64 --latest",
     "upload:latest:win:x64": "tsx scripts/upload-target.ts win-x64 --latest",
@@ -74,7 +75,7 @@
     "cos-nodejs-sdk-v5": "3.0.0",
     "electron": "^44.13.3",
     "electron-builder": "26.15.3",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "koffi": "3.1.1",
     "pnpm": "11.28.5",
     "sharp": "^0.35.3",
@@ -89,8 +90,10 @@
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
     "@deepseek-ai/dsh-client-ui-file-actions": "workspace:*",
+    "@deepseek-ai/dsh-credentials-local": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
     "@deepseek-ai/dsh-util-file-drag": "workspace:*",
+    "@deepseek-ai/dsh-util-values": "workspace:*",
     "zod": "4.6.6"
   }
 }

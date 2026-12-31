@@ -12,8 +12,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the overlay entry).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-// Type-only: pulls the command UI's Context merge (ctx.commandUi).
-import type {} from '@deepseek-ai/dsh-client-ui-commands/client'
+// Type-only: pulls the command service definition's Context merge (ctx.commandUi).
+import type {} from '@deepseek-ai/dsh-client-commands/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the SlotRegistry service merge (ctx.slots).
@@ -47,7 +47,7 @@ declare module '@deepseek-ai/cordis' {
 const NS = 'btw'
 
 /** Required services: the slot registry, the `btw` Remote, and the copy. */
-export const inject = ['slots', 'remote', 'remote.btw', 'locale']
+export const inject = ['slots', 'remote', 'remote:btw', 'locale']
 
 /**
  * Client plugin body: the dialog entry, the `btwUi` service, the `/btw`

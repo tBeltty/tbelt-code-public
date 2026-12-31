@@ -4,3 +4,5 @@
 - insert:
     - id: deepseek-chat-import
       name: '@deepseek-ai/dsh-deepseek-chat-import'
+      config:
+        stagingDirectory: !!js dshHomePath('cache', 'deepseek-chat-import')

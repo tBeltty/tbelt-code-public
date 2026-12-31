@@ -7,7 +7,7 @@ exports[`sidebar shell snapshots > renders the expanded column (New Session butt
   style="display: contents;"
 >
   <div
-    class="root quietBars"
+    class="root"
     style="width: 300px;"
   >
     <div
@@ -107,7 +107,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
   style="display: contents;"
 >
   <div
-    class="root quietBars"
+    class="root"
     style="width: 300px;"
   >
     <div
@@ -209,7 +209,7 @@ exports[`sidebar shell snapshots > repeats the frame strip above New Session in 
   <div
     aria-label="Navigation"
     aria-modal="true"
-    class="root quietBars"
+    class="root"
     data-shortcut-modal="sidebar"
     role="dialog"
     style="width: 300px;"

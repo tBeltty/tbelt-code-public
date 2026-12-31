@@ -2,6 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { UserQuestionError } from '@deepseek-ai/dsh-user-questions'
+import { SYSTEM_INPUT_QUESTION_ID } from './guidance.ts'
 import { NativeError } from './native-client.ts'
 import { systemInputControlPrompt } from './system-input-locales.ts'
 import type { CuaOperation } from './types.ts'
@@ -17,7 +18,6 @@ export class SystemInputControl {
 
   constructor(
     private readonly ctx: Context,
-    private readonly requireApproval: boolean,
     private readonly approvalTimeoutMs?: number,
   ) {}
 
@@ -32,7 +32,6 @@ export class SystemInputControl {
     if (agent.session.header.origin === 'subagent') {
       throw new NativeError('SYSTEM_INPUT_UNAVAILABLE', 'Delegated tasks cannot control the system keyboard or mouse. Use a window-directed action or report the required system input to the main task.')
     }
-    if (!this.requireApproval) return { useSystemInput: true }
     if (request.method !== 'sendKeyEvent') return { useSystemInput: true, prepare: signal => this.approve(agent, signal) }
     const { appHandle, key, direction } = request.params
     const pressed = this.pressed.get(agent) ?? new Set()
@@ -54,7 +53,7 @@ export class SystemInputControl {
     if (decision === undefined) {
       const questions = this.ctx.get('userQuestions')
       if (!questions) throw new NativeError('SYSTEM_INPUT_APPROVAL_UNAVAILABLE', 'No human answerer is available for system input')
-      const id = 'cua-system-input'
+      const id = SYSTEM_INPUT_QUESTION_ID
       const display = systemInputControlPrompt
       const approve = display.approve.en
       const reject = 'Deny'

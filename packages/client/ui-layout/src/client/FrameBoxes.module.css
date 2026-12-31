@@ -10,8 +10,6 @@
   /* Ground left visible beside a box, and between the sidebar and the conversation. */
   --dsh-frame-gap: 9px;
   --dsh-frame-main-inset: 3px;
-  /* The conversation's left edge, measured from the frame's; the fullscreen right panel starts there. */
-  --dsh-frame-main-start: calc(var(--dsh-frame-sidebar-width) + var(--dsh-frame-main-inset));
   --dsh-windows-content-radius: var(--dsw-radius-md);
   padding-top: var(--dsh-frame-strip-height);
   background: var(--dsw-specific-sidebar-fill);
@@ -101,8 +99,10 @@
 }
 
 /* Unclipped: the occupant hangs its panel from this column's right edge, over the centre when the
-   column has no track. */
+   column has no track. The column carries the sidebar width, so the conversation's left edge, where
+   the fullscreen panel starts, is computed here. */
 .rightbar {
+  --dsh-frame-main-start: calc(var(--dsh-frame-sidebar-width) + var(--dsh-frame-main-inset));
   position: relative;
   grid-column: 3;
   overflow: visible;

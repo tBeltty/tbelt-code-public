@@ -35,7 +35,7 @@ Below 768px, without a native Windows caption, the sidebar keeps its expanded co
 
 While the sidebar is closed, the toggle hosts the optional, non-interactive `sidebar.toggle.badge` slot, which this package's `shell.leading` entry declares. Its occupant supplies status and tooltip content without adding another action or changing the button's behavior.
 
-On Windows Electron the native menu bar follows these buttons: the package sets the root `--dsh-windows-menu-start` to 84px, and to 120px while the closed sidebar adds New Session.
+On Windows Electron the native menu bar follows these buttons: the package sets `--dsh-windows-menu-start` on the Desktop menu host alone, to 84px, and to 120px while the frame marks the sidebar closed and the strip adds New Session.
 
 ### Brand and New Session
 
@@ -63,7 +63,7 @@ The traffic lights sit in the frame's strip, so the column reserves no room for 
 
 ### Scrollbars
 
-Scrollbars in the column are a pointer affordance: the shell rebinds the scrollbar indirection to `transparent` whenever the pointer is outside the column, so a list nobody is pointing at carries no bar. After the pointer leaves, the thumb stays drawn for 500ms and then fades out linearly over 200ms; a pointer that returns before the fade ends redraws it at once, and reduced motion keeps the delay without the fade. Outside is decided by the column's box for every pointer move that reaches the column, so a pointer over the fixed-position Settings panel or a portalled menu outside the box also counts as outside. The reservation that keeps rows from moving belongs to the scrolling region (ui-workspace), so revealing a thumb never reflows.
+The shell marks the bound scroller with `data-sidebar-scrollbar-quiet` while the pointer is outside the column. The list styles its own thumb. The list body keeps the elevated colour pair, so the fade does not restyle individual rows. After the pointer leaves, the thumb stays drawn for 500ms and then fades out linearly over 200ms; a pointer that returns before the fade ends redraws it at once, and reduced motion keeps the delay without the fade. Outside is decided by the column's box for every pointer move that reaches the column, so a pointer over the fixed-position Settings panel or a portalled menu outside the box also counts as outside. The reservation that keeps rows from moving belongs to the scrolling region (ui-workspace), so revealing a thumb never reflows.
 
 ### Click analytics
 

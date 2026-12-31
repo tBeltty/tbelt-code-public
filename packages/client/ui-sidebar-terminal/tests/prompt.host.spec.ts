@@ -24,7 +24,7 @@ it('registers user-run command guidance only while mounted', async () => {
 
   const section = (await ctx.systemPrompt.assemble()).sections.find(entry => entry.name === 'ui:user-run-commands')
   expect(section?.text).toBe('When a command needs the user\'s own permissions, such as one your sandbox or approval policy blocked, one that needs sudo or the user\'s credentials, or one that must change files outside the workspace, write it in a ```bash fenced block and ask the user to run it. The user can run each bash, sh, zsh, or shell block from the conversation: it runs in their default shell in a terminal beside the conversation, where they can answer prompts such as a password, and its exit status and final output arrive as the user\'s next message. Put one complete command or script in each block. Run commands yourself whenever your tools allow it.')
-  for (const scenario of ['fresh-round-trip', 'ptc-round']) {
+  for (const scenario of ['fresh-round-trip', 'ptc-round-scoped']) {
     const sidecar = await readFile(new URL(`../../../../snapshots/web/${scenario}/system-prompt.expected.md`, import.meta.url), 'utf8')
     expect(sidecar, scenario).toContain(section!.text)
   }

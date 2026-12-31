@@ -27,6 +27,8 @@ The page is in the Agent group of Settings. The **Web search** card of the Plugi
 
 **Save** first sends a typed key to `remote.web.checkSearchKey`. A rejected key, or a check that could not run, shows the provider's message and writes nothing; a key the provider accepts with no quota left is saved, with a note that searches fail until the quota renews. Choosing a provider that has no key, and typing none, stops the save with a prompt to add one. Leaving the page drops the drafts.
 
+When the Host refuses the provider list or its key states, the page says that it could not load all search options and shows **Retry**, which repeats both reads. Providers and key states from an earlier read stay listed until a read succeeds. **Retry** works while the settings are read-only.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -35,7 +37,7 @@ The page is in the Agent group of Settings. The **Web search** card of the Plugi
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web` namespace through `ctx.configForms.get` and keeps the staged form in `WebSearchCardController` over the shared `SettingsFormModel` of `ui-primitives`, with `searchProvider` as a text field and the key as the form's one secret control. The provider list and each provider's credential reference come from `remote.web.searchProviders`; key states come from `remote.credentials.describe`. The controller's `save` runs `remote.web.checkSearchKey` before the form's own save, which writes `searchProvider` and then the key through `remote.credentials.set` under the chosen provider's reference. The controller re-reads key states when the Host reports `credentials/reference-updated` for a listed reference. Through `ctx.configForms.whileServed`, `WebSearchCard` registers into `settings.section` and `WebSearchPointer` into the Plugins page's `plugins.item` slot. The pointer's button calls the optional `ctx.settingsNavigation.openSection('web-search')` and does nothing in a composition without the Settings shell.
+The Host half is an empty `apply`, present only so the package holds a Loader row the client module system serves the browser half for. The browser half binds the `web` namespace through `ctx.configForms.get` and keeps the staged form in `WebSearchCardController` over the shared `SettingsFormModel` of `ui-primitives`, with `searchProvider` as a text field and the key as the form's one secret control. The provider list and each provider's credential reference come from `remote.web.searchProviders`; key states come from `remote.credentials.describe`. A refusal of either sets `providersFailed`, and the `retryProviders` action repeats the reads and holds `providersRetrying` until they settle. The controller's `save` runs `remote.web.checkSearchKey` before the form's own save, which writes `searchProvider` and then the key through `remote.credentials.set` under the chosen provider's reference. The controller re-reads key states when the Host reports `credentials/reference-updated` for a listed reference. Through `ctx.configForms.whileServed`, `WebSearchCard` registers into `settings.section` and `WebSearchPointer` into the Plugins page's `plugins.item` slot. The pointer's button calls the optional `ctx.settingsNavigation.openSection('web-search')` and does nothing in a composition without the Settings shell.
 
 </details>
 

@@ -14,6 +14,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { importDeepseekChatExport } from '../src/importer.ts'
+import { archiveFile } from './helpers/staged.ts'
 
 const BASE = Date.UTC(2026, 10, 11, 2, 0, 0)
 const at = (ms: number): string => new Date(BASE + ms).toISOString()
@@ -31,13 +32,12 @@ function waitForIdle(ctx: Context, agent: Agent): Promise<void> {
   })
 }
 
-function blockText(block: ContentBlock): string {
-  if (block.type === 'text' || block.type === 'reasoning') return `${block.type}:${block.text}`
-  return block.type === 'tool-call' ? `call:${block.name}` : block.type
-}
-
 function text(content: readonly ContentBlock[]): string {
-  return content.map(blockText).join(' | ')
+  return content.map((block) => {
+    if (block.type === 'text' || block.type === 'reasoning') return `${block.type}:${block.text}`
+    if (block.type === 'tool-call') return `call:${block.name}`
+    return block.type
+  }).join(' | ')
 }
 
 it('continues an imported conversation with its finished history and without excluded replies', async () => {
@@ -78,13 +78,13 @@ it('continues an imported conversation with its finished history and without exc
   const workspace = join(root, 'workspace')
   await mkdir(workspace)
   const result = await importDeepseekChatExport({
-    persistence: ctx.sessionPersistence,
-    cacheProjections: () => Promise.resolve(),
+    sessionData: ctx.sessionData,
+    agents: ctx.agents,
     workspaceRegistered: () => true,
     createId: () => randomUUID(),
     warn: (message) => { throw new Error(message) },
   }, {
-    archive,
+    archiveFd: await archiveFile(archive),
     workspace: { id: 'workspace', path: workspace, attachSession: () => Promise.resolve() },
     limits: { maxSessions: 10, maxEntryBytes: 1024 * 1024, maxTitleBytes: 80 },
     onProgress: () => {},

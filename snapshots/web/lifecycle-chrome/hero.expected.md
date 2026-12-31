@@ -8,6 +8,8 @@
   - button "Unpin Automation tasks from sidebar"
   - button "More"
 - text: Workspaces
+- button "Search sessions"
+- textbox "Search sessions"
 - button "View options"
 - button "Add workspace"
 - tree "Sessions":

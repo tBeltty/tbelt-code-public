@@ -39,7 +39,7 @@
       "path": "../ui-slots"
     },
     {
-      "path": "../ui-commands"
+      "path": "../commands"
     },
     {
       "path": "../store"

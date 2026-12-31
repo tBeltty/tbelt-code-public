@@ -12,6 +12,11 @@
 # The Connection row keeps its Host half (the Remote API handler) and drops the
 # web-runtime injection that only fed its browser trust fence.
 
+# The terminal lists Sessions by title; it does not build the content index at startup.
+- id: session-search-sqlite
+  config:
+    warmup: false
+
 # ── rows that exist only to serve a browser ─────────────────────────────────
 
 - id: web-startup
@@ -68,6 +73,9 @@
   disabled: true
 
 - id: ui-dockkit
+  disabled: true
+
+- id: ui-code-viewer
   disabled: true
 
 - id: ui-layout
@@ -142,7 +150,13 @@
 - id: ui-workspace
   disabled: true
 
+- id: input-trigger
+  disabled: true
+
 - id: ui-input-trigger
+  disabled: true
+
+- id: client-commands
   disabled: true
 
 - id: ui-commands

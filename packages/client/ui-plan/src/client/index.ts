@@ -2,7 +2,7 @@
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.plan seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -58,7 +58,7 @@ export interface PlanChipInjected {
 }
 
 /** Services for plan controls, Conversation projection, composer messages, and resource navigation. */
-export const inject = ['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs']
+export const inject = ['slots', 'remote', 'remote:commands', 'remote:session', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs']
 
 /**
  * Register plan controls, permanent Chat cards, sidebar document reading, and

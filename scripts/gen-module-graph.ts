@@ -32,6 +32,7 @@ const GROUP_ORDER = [
   'hooks',
   'session-persistence',
   'session-query',
+  'session-search',
   'session-title',
   'support',
   'acp',

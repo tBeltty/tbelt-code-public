@@ -16,7 +16,7 @@ If you already use computer use directly inside DSH, see [Computer use](./comput
 <a id="install-the-dsh-command"></a>
 ## Install the `dsh` command
 
-1. Install the DSH Desktop app (or install the `dsh` npm CLI).
+1. Install the tBelt Code app (or install the `dsh` npm CLI).
 2. If you use Desktop, open the app and select **Manage dsh Command…** from the **tBelt Code** menu on macOS or the **Application** menu on Windows. Click **Install** and authenticate as an administrator if prompted.
 
    ![Manage dsh Command in the macOS tBelt Code menu and the Windows Application menu](computer-use-install-dsh.png)
@@ -35,7 +35,9 @@ If you installed only the `dsh` npm CLI, run `dsh web` in a terminal first, foll
 <a id="connect-your-mcp-client"></a>
 ## Connect your MCP client
 
-By default, `DSH_CUA_CONSENT` is `elicit`, so the client asks you to approve access to each app. For unattended runs such as `claude -p`, set `DSH_CUA_CONSENT` to `allow` only if you want to approve **all app access requests** automatically for that connection.
+By default, `DSH_CUA_CONSENT` is `elicit`. The MCP client asks for permission to access an app. For unattended runs such as `claude -p`, use `allow` only if you want tBelt Code to **automatically approve access to every app** for this connection.
+
+The system mouse and keyboard are off by default. If you turn them on by setting `blockSystemInput: false` in the profile, the MCP client asks before each use, even with `allow`. A client that cannot show approval forms cannot use them.
 
 ### Claude Code
 
@@ -114,7 +116,7 @@ Set these optional variables in the `env` object of your MCP client's server con
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DSH_HOME` | `~/.dsh` on macOS, `%USERPROFILE%\.dsh` on Windows | Stores profiles, session logs, and screenshots. |
-| `DSH_CUA_CONSENT` | `elicit` | With `elicit`, the client asks for approval. With `allow`, DSH automatically approves all app and pointer access requests for the connection. |
+| `DSH_CUA_CONSENT` | `elicit` | `elicit` asks the client to confirm app access. `allow` approves app access automatically for the connection. Each use of the system mouse or keyboard needs confirmation in both modes. |
 | `DSH_CUA_WORKSPACE` | `$DSH_HOME/cua-mcp/workspace` | Working directory for programs. Specify an absolute path. |
 | `DSH_PERMISSION_MODE` | `workspace-write` | Controls program file access: `workspace-write` limits writes to the workspace, `read-only` prevents writes, and `danger-full-access` removes file access restrictions. |
 

@@ -25,24 +25,24 @@ id: 2026-09-18-memory-recall-source
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-11-25-latest-reminder-source"
-    after: "6eb5b16a18368ee99093a529b5d1d20bffc7ef87fa0548dd5664138cefb2d603"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "27df4f4a2b60072b2135b4a31e2bca72042ac099baf124508069ab3be4997a6c"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-11-25-latest-reminder-source"
-    after: "6bff8ed7f771c9b2a942552ef765f546de365b93e6ff8b29e9dcfdb8c4c9badd"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "4a5b9b318f35541aacde0e543ff280b6be801f74dda86070ba952aeab68a6b58"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-11-25-latest-reminder-source"
-    after: "88768d0fde518f835ebf1b35b33e6210cf5a4ddf49306319d17ab66ad084caf4"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "d86789a0ed98c353dad6672c7658fb4cea11d6515b32dc97a4c1054b635e60d6"
     decision: same-version
   - root: "event:subagent/catalog"
     previous: "2026-11-02-subagent-catalog-names"
     after: "7e6d3fe7b26f3a308d4c1bb4c2a99b82b36c7b0fef5aa4eea683ea6a6d5bdb92"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-11-25-latest-reminder-source"
-    after: "0f093878346d89f8e36c4aa28cb67810d292eda5ff289740fe496346f96148cb"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "900d52736021464146c1e7bc34dbc99f563874a953c4923b657bac99d598081f"
     decision: same-version
 ```
 

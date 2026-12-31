@@ -73,7 +73,7 @@ const NS = 'settings'
  * ui-settings' apply, whose activation order relative to this one is NOT
  * constrained; registrations depend on their slots through `slots.inject()`.
  */
-export const inject = ['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess']
+export const inject = ['slots', 'locale', 'connection', 'remote', 'remote:settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess']
 
 /**
  * Register the `settings` dictionaries, the chrome content, and the General
@@ -264,6 +264,9 @@ export function apply(ctx: ClientContext): void {
         },
       })
 
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        openSection: (id: string) => { shellInstance.actions.openSection(id) },
+      })
       const disposeSlot = ctx.slots.register({
         name: 'sidebar.settings',
         locale: NS,
@@ -280,14 +283,7 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
-        openSection: (id: string) => { shellInstance.actions.openSection(id) },
-      })
-      return () => {
-        void disposeNavigation()
-        disposeCommand()
-        disposeSlot()
-      }
+      return () => { disposeCommand(); void disposeNavigation(); disposeSlot() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>

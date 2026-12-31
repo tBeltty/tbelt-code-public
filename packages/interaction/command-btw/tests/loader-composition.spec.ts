@@ -69,7 +69,7 @@ describe('command-btw real Loader composition', () => {
     })
     await context.loader.await()
 
-    const agent = await context.agentLoop.create(SessionId('loader-command-btw'), { provider: 'mock', model: 'mock' })
+    const agent = (await context.agents.create({ sessionId: SessionId('loader-command-btw'), agentOptions: { provider: 'mock', model: 'mock' } })).agent
     const delivered: UserMessage[] = []
     context.on('agent/inbox/inserted', ({ agent: subject, message }) => {
       if (subject === agent) delivered.push(message)

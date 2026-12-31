@@ -417,7 +417,7 @@ describe('dsh-sdk-jsonrpc-server plugin apply', () => {
       harness.processEvents.emit('SIGTERM')
       const agents = ctx.agents
       const disposing = harness.dispose()
-      await vi.waitFor(() => { expect(agents.get(main.id)).toBeUndefined() })
+      await waitFor(() => agents.get(main.id) === undefined ? true : undefined, 'main agent disposal')
       release.resolve(undefined)
 
       const response = await harness.waitForFrame(frame => frame.id === 3, 'wait response')

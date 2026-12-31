@@ -27,6 +27,7 @@ export type { AssistantMessage, DeveloperMessage, SystemMessage, ToolResultMessa
 export { interruptedTurnClosers, ToolCallRecovery, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from './repair.ts'
 export type { SystemSurfaceNode, SessionSurface, SurfaceFoldReplacement, SurfaceFoldResult, SessionMessageProjection, SessionMessageProjectionContext } from './surface.ts'
 export { deriveEventMessage, isAppendSurfaceEvent, isReplacementSurfaceEvent, isSurfaceEvent, isSurfaceEligibleType } from './surface.ts'
+export { IGNORABLE_SESSION_EVENT_TYPES } from './ignorable-event-types.ts'
 export { KNOWN_SESSION_EVENT_TYPES, MESSAGE_PROJECTION_EVENT_TYPES } from './known-event-types.ts'
 export { buildSessionHeader, checkSessionLog, needsInheritedSeedMarker } from './validation.ts'
 export type { CheckSessionLogResult, SessionSeedMode, SurfaceTransitionValidator } from './validation.ts'

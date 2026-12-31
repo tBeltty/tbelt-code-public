@@ -34,7 +34,7 @@ import type { AgentPresetSectionInjected } from './AgentPresetSection.tsx'
 import { AgentPresetSeatController, type AgentPresetStage } from './seat-store.ts'
 import { AgentPresetSectionController } from './section-store.ts'
 import { en, es, el, fr, type AgentPresetSettingsKey } from './locales.ts'
-import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController } from './settings-store.ts'
+import { AGENT_PRESET_SETTINGS_NS, AgentPresetSettingsController, chatForm, chatPreference } from './settings-store.ts'
 import { analyticsMode } from './analytics.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -55,7 +55,7 @@ export { AGENT_PRESET_SETTINGS_NS, writeDefaultPreset } from './settings-store.t
 
 /** Required services (cordis fiber inject); `uiResponsive` owns the hero chip's `useMediaQuery` prop. */
 export const inject = [
-  'slots', 'sessions', 'locale', 'remote', 'remote.agentPresets', 'remote.settings', 'configForms', 'uiResponsive',
+  'slots', 'sessions', 'locale', 'remote', 'remote:agentPresets', 'remote:settings', 'configForms', 'uiResponsive',
 ]
 
 /**
@@ -102,15 +102,22 @@ export function apply(ctx: ClientContext): void {
   const section = new AgentPresetSectionController(ctx)
   const composerNoticeDismissed = createComposerNoticeStore()
   const composerNoticeYielded = createComposerNoticeYieldStore()
-  // Turning Developer tools off clears the shared stage before any apply can compose it.
-  const developerTools = ctx.configForms.developerTools.enabled
-  ctx.effect(() => developerTools.subscribe(() => {
-    if (developerTools.getSnapshot()) return
+  // Hiding a choice clears the shared stage before any apply can compose it.
+  const clearStage = (): void => {
     staged.id = undefined
     staged.introduce = false
     void unboundSeat.apply()
     for (const seat of seats.values) void seat.apply()
+  }
+  const developerTools = ctx.configForms.developerTools.enabled
+  ctx.effect(() => developerTools.subscribe(() => {
+    if (!developerTools.getSnapshot()) clearStage()
   }), 'ui-agent-preset: Developer tools gate')
+  const chatSettings = chatForm(ctx)
+  const chatEnabled = chatPreference(chatSettings)
+  ctx.effect(() => chatEnabled.subscribe(() => {
+    if (!chatEnabled.getSnapshot() && staged.id === 'chat') clearStage()
+  }), 'ui-agent-preset: Chat gate')
   const mainBlank = () => Object.values(ctx.sessions.list.getSnapshot().byId)
     .find((session) => {
       /* v8 ignore next -- retained source counts omit zero-valued entries. */
@@ -180,7 +187,7 @@ export function apply(ctx: ClientContext): void {
       const binding = sessionId === undefined ? undefined : ctx.sessions.binding(sessionId)
       const seat = binding === undefined ? unboundSeat : seatFor(binding)
       return {
-        hooks: { agentPresetSeat: seat.store, developerTools: ctx.configForms.developerTools.enabled },
+        hooks: { agentPresetSeat: seat.store, developerTools, chatEnabled },
         load: () => seat.load(),
         select: async (id: string) => {
           const state = seat.store.getSnapshot()
@@ -218,6 +225,10 @@ export function apply(ctx: ClientContext): void {
     const labelInjected = (): AgentPresetLabelInjected => ({
       hooks: { agentPresets: controller.store },
       load: () => controller.load(),
+      readLabel: async (sessionId) => {
+        const result = await ctx.remote.agentPresets.label(sessionId)
+        return result.ok ? result.value : null
+      },
     })
 
     const startCreatorDraft = () => {
@@ -284,12 +295,16 @@ export function apply(ctx: ClientContext): void {
   }
 
   const sectionInjected = (): AgentPresetSectionInjected => ({
-    hooks: { agentPresetSection: section.store, developerTools: ctx.configForms.developerTools.enabled },
+    hooks: { agentPresetSection: section.store, developerTools, chatSettings },
     load: () => section.load(),
     view: (id: string) => section.view(id),
     closeView: () => { section.closeView() },
     ...creatorDraft === undefined ? {} : { startCreatorDraft: creatorDraft },
     makeDefault: (id: string) => section.makeDefault(id, captureBlankSessionSync()),
+    setChat: (enabled: boolean) => {
+      const leavesChat = !enabled && mainBlankSeat()?.store.getSnapshot().current === 'chat'
+      return section.setChat(enabled, leavesChat ? captureBlankSessionSync() : undefined)
+    },
     newAgent: () => { section.newAgent() },
     editAgent: (id: string) => section.editAgent(id),
     updateAgent: (patch) => { section.updateAgent(patch) },

@@ -94,7 +94,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
     const trigger = page.getByRole('button', { name: /^选择模型/ })
     const menu = page.locator('[data-model-menu]')
     const summary = menu.getByRole('menuitem', { name: /^Agent teamwork/ })
-    const toggle = menu.getByRole('switch', { name: 'Enable agent teamwork' })
+    const toggle = menu.getByRole('switch', { name: 'Enable agent teamwork', disabled: false })
     const effort = menu.getByRole('menuitem', { name: /^Effort/ })
     await trigger.click()
     await menu.getByRole('menuitem', { name: /^Model/ }).click()
@@ -196,7 +196,7 @@ describe.skipIf(MODE === 'record')('web e2e: catalog model badges', () => {
 
       await trigger.click()
       await page.getByRole('menuitem', { name: /^Agent teamwork / }).click()
-      await page.getByRole('switch', { name: 'Enable agent teamwork' }).click()
+      await page.getByRole('switch', { name: 'Enable agent teamwork', disabled: false }).click()
       await expect.poll(() => trigger.getAttribute('aria-label')).toBe(`Select model, current ${LONG_NAME} · Team`)
       await trigger.click()
       await page.locator('[data-model-menu]').waitFor({ state: 'hidden' })

@@ -76,6 +76,9 @@
       "path": "../../api/session-controller/tsconfig.client.json"
     },
     {
+      "path": "../../session/working-directory"
+    },
+    {
       "path": "../ui-context-menu"
     }
   ]

@@ -368,6 +368,23 @@ export function probeFreePort(): Promise<number> {
 }
 
 /**
+ * Wait until the frame and the Plugins workspace have observed the current viewport width: the frame
+ * mounts the sidebar drawer below 768px, and the Plugins workspace switches to its compact layout at
+ * the same boundary. `page.setViewportSize` resolves before both independent updates commit, so the
+ * previous layout's boxes can report zero width or hide controls that the settled layout shows.
+ * @param page - page showing the Plugins panel whose current viewport is settling.
+ * @returns after both responsive updates have committed.
+ */
+export async function settleResponsiveLayout(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const narrow = window.innerWidth < 768
+    const workspace = document.querySelector('[data-plugin-panel] [data-plugin-body] > [data-compact]')
+    return (document.querySelector('[data-sidebar-drawer]') !== null) === narrow
+      && (workspace !== null) === narrow
+  })
+}
+
+/**
  * Open a closed sidebar before using one of its actions. Frames under 1000px start with it closed.
  * @param page - browser page with the mounted sidebar, in English.
  */
@@ -409,7 +426,7 @@ export async function connectFreshWorkspace(page: Page, root: string, name = 'wo
   mkdirSync(join(root, name), { recursive: true })
   await revealNavigationDrawer(page)
   await page.getByRole('button', { name: 'Add workspace', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+  const dialog = page.getByRole('dialog', { name: 'Select folder' })
   await dialog.waitFor({ timeout: 10_000 })
   await dialog.getByRole('button', { name: 'Edit path' }).click()
   const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
@@ -661,7 +678,7 @@ export async function openSessionSearch(page: Page): Promise<Locator> {
   const drawer = page.getByRole('dialog', { name: 'Navigation', exact: true })
   const controls = await drawer.count() > 0 ? drawer : page
   await controls.locator('[data-session-search]').click()
-  const field = page.getByRole('textbox', { name: 'Search session names', exact: true })
+  const field = page.getByRole('textbox', { name: 'Search sessions', exact: true })
   await field.waitFor()
   return field
 }

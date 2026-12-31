@@ -7,7 +7,7 @@
  * @module @deepseek-ai/dsh-compaction/types
  */
 
-import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm'
+import type { ContentBlock, TokenUsage } from '@deepseek-ai/dsh-llm/types'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { CompactionId } from './brand.ts'
@@ -21,7 +21,7 @@ export type CompactionCheckpointSource = {
   readonly sourceCommandId?: CommandId
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'compact-checkpoint': CompactionCheckpointSource
   }
@@ -50,6 +50,14 @@ declare module '@deepseek-ai/dsh-session/types' {
       summary: ContentBlock[]
       shadowedRange: { start: SessionSeq; end: SessionSeq }
       shadowedSeqs: SessionSeq[]
+      /** Members of `shadowedSeqs` left out of the summary request; absent when the request carried all of them. */
+      omittedSeqs?: SessionSeq[]
+      /**
+       * Budgets under which the summary request carried long tool results
+       * with their middle cut; absent when it carried every result whole.
+       * The replaced nodes themselves are unchanged.
+       */
+      toolResultLimits?: { thresholdChars: number; headChars: number; tailChars: number }
       shadowedTokenCount: number
       /** The provider route that wrote the summary. */
       provider: string

@@ -313,6 +313,7 @@ jobs:
         timeout-minutes: 10
         env:
           SMOKE_SCREENSHOT: ${{ runner.temp }}/installed-app.png
+          SMOKE_HELPER: '1'
         run: |
           images=(apps/desktop/.desktop-build/targets/mac-arm64/artifacts/*.dmg)
           (( ${#images[@]} == 1 )) || { echo "::error::expected one disk image, found ${#images[@]}"; exit 1; }

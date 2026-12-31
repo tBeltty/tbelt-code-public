@@ -34,8 +34,8 @@ function registerUi(ctx: Context): void {
         if (!answer.ok) return { ok: false, reason: answer.error.reason, message: answer.error.message }
         return { ok: true, result: answer.value }
       } finally {
-        // Imported Sessions are written without a live Agent, so the list learns of them only by reloading,
-        // including Sessions written before a failure or cancellation. A failed reload leaves the outcome intact.
+        // Reload the list after every attempt, so that it shows the imported Sessions, including Sessions written
+        // before a failure or cancellation. A failed reload leaves the outcome intact.
         await ctx.sessions.refresh().catch((error: unknown) => { ctx.logger.warn('deepseek-chat-import: session list refresh failed', error) })
       }
     },
@@ -56,7 +56,7 @@ function registerUi(ctx: Context): void {
  */
 export async function mountImport(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const unmountRemote = await ctx.remote.$mount(contribution)
-  const ui = ctx.inject(['remote.deepseekChatImport', ...inject.slice(1)], registerUi)
+  const ui = ctx.inject(['remote:deepseekChatImport', ...inject.slice(1)], registerUi)
   return async () => {
     await ui.dispose()
     await unmountRemote()

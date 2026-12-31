@@ -75,7 +75,7 @@ async function harness(script: ScriptEntry[], config: Partial<Config> = {}, rout
   const adapter = new ScriptedAdapter(script)
   ctx.llm.registerAdapter(['mock'], adapter)
   const plugin = await ctx.plugin(commandBtw, config as Config)
-  const agent = await ctx.agentLoop.create(SessionId(`btw-${Math.random()}`), routed ? { provider: 'mock', model: 'mock' } : {})
+  const agent = (await ctx.agents.create({ sessionId: SessionId(`btw-${Math.random()}`), agentOptions: routed ? { provider: 'mock', model: 'mock' } : {} })).agent
   const delivered: UserMessage[] = []
   ctx.on('agent/inbox/inserted', ({ agent: subject, message }) => {
     if (subject === agent) delivered.push(message)

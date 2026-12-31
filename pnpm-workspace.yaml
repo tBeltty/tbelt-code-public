@@ -48,9 +48,11 @@ overrides:
   # tar 7 has no fixed release for its 2026 advisories. electron-builder and @yao-pkg/pkg call only the
   # promise forms of extract and create with a file, which tar 8 keeps. node-gyp 12 pipes a download into tar 7,
   # so @electron/rebuild gets node-gyp 13, which is written for tar 8.
-  '@yao-pkg/pkg>tar': '^8.0.2'
-  'app-builder-lib>tar': '^8.0.2'
+  '@yao-pkg/pkg>tar': '^8.2.1'
+  'app-builder-lib>tar': '^8.2.1'
   '@electron/rebuild>node-gyp': '^13.2.0'
+  # GHSA-p9q2-3w37-w9wr is fixed from 11.0.25; pi-coding-agent declares an exact earlier release.
+  '@earendil-works/pi-coding-agent>minimatch': '^11.0.25'
   protobufjs: '>=7.6.5'
   # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing): electron-updater pins semver 7.7.x and other
   # dependents resolve 7.8.5; every 7.x copy moves to the patched release.
@@ -121,7 +123,8 @@ minimumReleaseAgeExclude:
   - '@earendil-works/pi-tui@1.11.0'
   - '@earendil-works/pi-schema@1.11.0'
   - '@earendil-works/pi-telemetry@1.11.0'
-  # Processes without --expose-internals read Node internals through this addon release.
+  # Processes without --expose-internals read Node internals through this addon release, which also
+  # recognizes the Node/V8 fingerprint of the Electron release used by Desktop.
   - node-addon-native-custom-loader@0.1.10
   - node-addon-require-builtin-darwin-arm64@0.1.10
   - node-addon-require-builtin-darwin-x64@0.1.10

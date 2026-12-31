@@ -19,6 +19,13 @@
     "later": "Actualizar más tarde"
   },
   {
+    "title": "Hay tareas en segundo plano en curso",
+    "detail": "Actualizar detendrá las tareas en segundo plano y reiniciará la app. ¿Continuar?",
+    "version": "Versión nueva: 0.1.7-alpha.2",
+    "update": "Detener tareas y actualizar",
+    "later": "Actualizar más tarde"
+  },
+  {
     "title": "Actualización lista",
     "detail": "Las tareas en curso seguirán ejecutándose. Completa la actualización antes de volver a usar la app.",
     "version": "Versión nueva: 0.1.7-alpha.2",

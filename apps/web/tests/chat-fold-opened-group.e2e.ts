@@ -128,7 +128,7 @@ async function toBottom(page: Page): Promise<void> {
 async function openSessionBySearch(page: Page, query: string): Promise<void> {
   await page.getByText('Ungrouped', { exact: true }).waitFor({ timeout: 30_000 })
   await openSessionSearch(page)
-  await page.getByRole('textbox', { name: 'Search session names', exact: true }).fill(query)
+  await page.getByRole('textbox', { name: 'Search sessions', exact: true }).fill(query)
   const results = page.getByRole('tree', { name: 'Search results' }).getByRole('treeitem')
   await expect.poll(() => results.count(), { timeout: 60_000 }).toBe(1)
   await results.click()

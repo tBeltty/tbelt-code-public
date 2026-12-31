@@ -15,10 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
 import { launchWebScaffold, watchConsole, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
-/** WorkspaceBrowser's focus delay after the sidebar opens (EXPAND_SLIDE_MS) plus flush headroom. */
-const FOCUS_SETTLE_MS = 600
-
-describe('web e2e: strip search click survives its own document-level bubble', () => {
+describe('web e2e: search focus in the expanded sidebar and collapsed rail', () => {
   let scaffold: WebScaffold
   let browser: Browser
   let page: Page
@@ -38,6 +35,15 @@ describe('web e2e: strip search click survives its own document-level bubble', (
     await scaffold?.close()
   })
 
+  it('accepts typing immediately after clicking Search in the expanded sidebar', async () => {
+    await page.locator('[data-sidebar-workspace-header] button[aria-label="Search sessions"]').click()
+    const input = page.getByPlaceholder('Search sessions')
+    await page.keyboard.type('PR#')
+    expect(await input.inputValue()).toBe('PR#')
+    await page.keyboard.press('Escape')
+    expect(await input.inputValue()).toBe('')
+  })
+
   it('opens the sidebar and its search field, focused, from one click in the strip', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-rail-search-expand'))
     const strip = page.locator('[data-session-search]')
@@ -49,11 +55,13 @@ describe('web e2e: strip search click survives its own document-level bubble', (
     // search expanded after its own bubble reaches document.
     await strip.click()
     await expect.poll(async () => field.getAttribute('aria-expanded'), { timeout: 10_000 }).toBe('true')
-    const input = page.getByPlaceholder('Search session names')
-    await expect.poll(
-      async () => input.evaluate(el => document.activeElement === el),
-      { timeout: FOCUS_SETTLE_MS + 10_000 },
-    ).toBe(true)
+    const input = page.getByPlaceholder('Search sessions')
+    await page.keyboard.type('PR#')
+    expect(await input.inputValue()).toBe('PR#')
+    expect(await input.evaluate(el => document.activeElement === el)).toBe(true)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Backspace')
 
     // A second click with the sidebar open keeps the field open and focused.
     await strip.click()

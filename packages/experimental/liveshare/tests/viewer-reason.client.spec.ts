@@ -42,7 +42,7 @@ describe('viewer reason copy', () => {
     // re-checks both after the dispatch — a refusal here is not a rollback.
     expect(viewerReasonText(t, 'share-not-writable')).toBe('The owner does not allow writing this Session')
     expect(viewerReasonText(t, 'source-write-unavailable'))
-      .toBe('This Host could not confine the shared Session, so it cannot drive it')
+      .toBe('This Host has not finished setting up the shared session’s execution limits, so it cannot drive it right now; try again later, and contact the owner if it keeps failing')
   })
 
   it('states the reason it knows with the stable code, and never the Host\u2019s own words', () => {
@@ -56,7 +56,7 @@ describe('viewer reason copy', () => {
     expect(viewerRefusalText(t, 'share-not-writable'))
       .toBe('The owner does not allow writing this Session (share-not-writable)')
     expect(viewerRefusalText(t, 'source-write-unavailable'))
-      .toBe('This Host could not confine the shared Session, so it cannot drive it (source-write-unavailable)')
+      .toBe('This Host has not finished setting up the shared session’s execution limits, so it cannot drive it right now; try again later, and contact the owner if it keeps failing (source-write-unavailable)')
   })
 
   it('states no refusal for a code it does not know', () => {

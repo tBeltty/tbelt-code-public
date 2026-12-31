@@ -17,7 +17,7 @@ function ledger(groups: Record<string, readonly string[] | undefined>): Settings
 /** Every row the desktop application registers. */
 const DESKTOP = ledger({
   general: ['language', 'appearance', 'font-size'],
-  display: ['permission', 'transcript-view', 'action-cards', 'keep-awake', 'developer-tools', 'performance-usage', 'new-file-preview'],
+  display: ['permission', 'transcript-view', 'action-cards', 'keep-awake', 'developer-tools', 'performance-usage'],
   interaction: ['composer-enter', 'link-opening', 'shortcuts'],
   notifications: ['desktop-attention'],
   data: ['session-log-deepseek'],
@@ -41,7 +41,6 @@ describe('General pages', () => {
     expect(outline('general.conversation', DESKTOP)).toEqual([
       ['New sessions', ['permission']],
       ['Chat experience', ['transcript-view', 'action-cards', 'performance-usage']],
-      ['Files', ['new-file-preview']],
     ])
     expect(outline('general.shortcuts', DESKTOP)).toEqual([['Keyboard shortcuts', ['shortcuts']]])
     expect(outline('general.notifications', DESKTOP)).toEqual([['Notifications', ['desktop-attention']]])

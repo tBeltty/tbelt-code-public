@@ -14,7 +14,7 @@ import { PresentationAction } from './PresentationAction.tsx'
 import { createPresentationStore } from './presentation-store.ts'
 import { Preview } from './Preview.tsx'
 import { RetainedViews } from './RetainedViews.tsx'
-import { zh, en, ja, es, fr, de, ru, pt, el } from './locales.ts'
+import { en, es, el, fr } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -42,7 +42,7 @@ async function register(ctx: Context): Promise<void> {
   if (!unwrap(availability).local) return
   const office = new OfficePreviewClient(ctx, frames)
   const presentationStore = createPresentationStore()
-  ctx.effect(() => ctx.locale.register('desktopOffice', { zh, en, ja, es, fr, de, ru, pt, el }))
+  ctx.effect(() => ctx.locale.register('desktopOffice', { en, es, el, fr }))
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: 'office.retained-views', inject: () => ({ hooks: { views: office.views } }),
   }, RetainedViews)))
@@ -63,7 +63,7 @@ async function register(ctx: Context): Promise<void> {
  */
 export async function mountOfficePreview(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const remote = ctx.plugin(scope => scope.remote.$mount(contribution))
-  const ui = ctx.inject(['remote.officePreview', 'frameForwarding', ...inject.slice(1)], async (scope) => {
+  const ui = ctx.inject(['remote:officePreview', 'frameForwarding', ...inject.slice(1)], async (scope) => {
     await remote
     await register(scope)
   })

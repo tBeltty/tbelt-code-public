@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import type { ToolCallId, StreamChunk } from '@deepseek-ai/dsh-llm'
@@ -887,6 +888,41 @@ describe('automation-only ACP bridge', () => {
     const { sessionId } = await harness.client.newSession({ cwd: process.cwd(), mcpServers: [] })
 
     expect(harness.ctx.agents.get(brandString<SessionId>(sessionId))?.options).toEqual({})
+  })
+
+  it('starts sessions with the default model of the profile when ACP names none', async () => {
+    harness = await makeBridgeHarness({
+      config: { provider: undefined, model: undefined },
+      imageCapable: true,
+      script: [textResponse('profile default')],
+    })
+    await harness.ctx.plugin(AgentDefaultModelConfig, { provider: 'mock', model: 'mock', reasoningEffort: 'low' })
+    const initialized = await harness.client.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    expect(initialized.agentCapabilities?.promptCapabilities?.image).toBe(true)
+    const { sessionId } = await harness.client.newSession({ cwd: process.cwd(), mcpServers: [] })
+    await harness.client.prompt({ sessionId, prompt: [{ type: 'text', text: 'hello' }] })
+
+    expect(harness.adapter.requests[0]).toMatchObject({ provider: 'mock', model: 'mock', reasoningEffort: 'low' })
+  })
+
+  it('keeps the model configured for ACP over the default model of the profile', async () => {
+    harness = await makeBridgeHarness({ script: [textResponse('configured')] })
+    await harness.ctx.plugin(AgentDefaultModelConfig, { provider: 'mock', model: 'plain' })
+    await harness.client.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    const { sessionId } = await harness.client.newSession({ cwd: process.cwd(), mcpServers: [] })
+    await harness.client.prompt({ sessionId, prompt: [{ type: 'text', text: 'hello' }] })
+
+    expect(harness.adapter.requests[0]).toMatchObject({ provider: 'mock', model: 'mock' })
+  })
+
+  it('names the setting to edit while the profile has no usable default model', async () => {
+    harness = await makeBridgeHarness({ config: { provider: undefined, model: undefined } })
+    await harness.ctx.plugin(AgentDefaultModelConfig, { provider: 'unconfigured', model: 'none' })
+    await harness.client.initialize({ protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+
+    await expect(harness.client.newSession({ cwd: process.cwd(), mcpServers: [] }))
+      .rejects.toThrow(/provider "unconfigured".*agent-default-model row/)
+    await expect(harness.client.listSessions({})).resolves.toEqual({ sessions: [] })
   })
 
   it('uses a recorded selection when ACP has no initial route', async () => {

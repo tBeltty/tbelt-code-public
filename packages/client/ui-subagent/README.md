@@ -92,7 +92,7 @@ These pages cover the conversation surface, the host seam, and the design notes.
 
 - [ui-conversation](../ui-conversation/README.md) — the chat surface hosting the breadcrumb lineage and composer chain.
 - [ui-session-panel](../ui-session-panel/README.md) — the Session panel hosting the Subagents section.
-- [ui-input-trigger](../ui-input-trigger/README.md) — the suggestion machinery hosting the `@` source.
+- [input-trigger](../input-trigger/README.md) — the suggestion machinery hosting the `@` source.
 - [subagent](../../subagent/subagent/README.md) — the host-side capability seam behind continuable children.
 - historical Web subagent conversations — the catalog and composer specification.
 - [Current-turn interrupt](../../subagent/subagent/README.md) — the independent Stop semantics.

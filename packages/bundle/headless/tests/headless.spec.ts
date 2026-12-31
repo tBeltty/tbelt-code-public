@@ -8,10 +8,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type {
   Agent,
-  AgentHandle,
+  AgentStartRequest,
   AssistantStreamFrame,
-  CreateAgentOptions,
-  ResumeAgentOptions,
 } from '@deepseek-ai/dsh-agent'
 import AgentDefaultModelConfig from '@deepseek-ai/dsh-agent-default-model'
 import AgentPresets, { agentPresetProjectionDefinition } from '@deepseek-ai/dsh-agent-preset-registry'
@@ -196,13 +194,13 @@ async function bench(script: Script, options: BenchOptions = {}): Promise<{
   const mount = async (
     ownerCtx: Context,
     session: Session,
-    createOptions: CreateAgentOptions | ResumeAgentOptions,
+    request: AgentStartRequest,
   ): Promise<Agent> => {
-    routes.push({ ...createOptions.agentOptions })
+    routes.push({ ...request.agentOptions })
     const inbox = createInboxStub()
     let idle = Promise.resolve()
     let running = false
-    const agentOptions = createOptions.agentOptions ?? {}
+    const agentOptions = request.agentOptions ?? {}
     const projection = await ownerCtx.sessionProjections.register(modelSelectionProjectionDefinition)
     const agent: Agent = {
       id: session.id,
@@ -213,6 +211,7 @@ async function bench(script: Script, options: BenchOptions = {}): Promise<{
       get status() { return running ? 'running' : 'idle' },
       ctx: ownerCtx,
       cancel: () => {},
+      wake: () => {},
       runMaintenance: () => Promise.reject(new Error('not used')),
       send: () => {},
       followup: (message: UserMessage) => {
@@ -229,7 +228,7 @@ async function bench(script: Script, options: BenchOptions = {}): Promise<{
         options.afterIdle?.()
       },
     }
-    await createOptions.setup?.(ownerCtx, agent)
+    await request.setup?.(ownerCtx, agent)
     await registerTestAgent(ctx, agent)
     return agent
   }
@@ -244,22 +243,22 @@ async function bench(script: Script, options: BenchOptions = {}): Promise<{
     await ctx.plugin(AgentPresets, {})
   }
   ctx.agents.setFactory({
-    async createAgent(ownerCtx: Context, createOptions: CreateAgentOptions): Promise<AgentHandle> {
-      const session = await createLiveSession(ctx, {
-        id: createOptions.sessionId,
-        ...createOptions.meta === undefined ? {} : { meta: createOptions.meta },
-      })
-      script.before?.(session)
-      const agent = await mount(ownerCtx, session, createOptions)
+    async start(ownerCtx, request) {
+      if (request.kind === 'data') throw new Error('unexpected createFromData')
+      let session: Session | undefined
+      if (request.kind === 'resume') {
+        session = ctx.sessions.get(request.sessionId)
+        if (session === undefined) throw new Error(`no attached Session ${request.sessionId}`)
+      } else {
+        session = await createLiveSession(ctx, {
+          id: request.sessionId,
+          ...request.meta === undefined ? {} : { meta: request.meta },
+        })
+        script.before?.(session)
+      }
+      const agent = await mount(ownerCtx, session, request)
       return { agent, dispose: () => Promise.resolve() }
     },
-    async resume(ownerCtx: Context, resumeOptions: ResumeAgentOptions): Promise<AgentHandle> {
-      const session = ctx.sessions.get(resumeOptions.resumeSessionId)
-      if (session === undefined) throw new Error(`no attached Session ${resumeOptions.resumeSessionId}`)
-      const agent = await mount(ownerCtx, session, resumeOptions)
-      return { agent, dispose: () => Promise.resolve() }
-    },
-    createFromData: () => Promise.reject(new Error('unexpected createFromData')),
   })
   const adopts = options.sessionId !== undefined || options.resume !== undefined || options.observe !== undefined
   if (options.omitSessionQuery !== true && adopts) {
@@ -450,7 +449,7 @@ describe('headless runner', () => {
     await test.ctx.plugin(SubagentRuntime)
     test.ctx.subagents.registerProvider({
       name: 'external', inheritsParentContext: false,
-      capabilities: { agentOptions: false, agentPreset: false, outputSchema: false, depthLimit: false },
+      capabilities: { agentOptions: false, agentPreset: false, depthLimit: false },
       start: async () => ({
         id: brandString<SessionId>('settlement-child'),
         result: Promise.resolve({ output: [{ type: 'text' as const, text: 'child answer' }], stopReason: 'completed' as const }),

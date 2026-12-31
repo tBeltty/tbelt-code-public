@@ -16,6 +16,7 @@ import { createPackagingRun, recordPackagingEvent } from './packaging-run.mjs'
 import { withWindowsSigningStage } from './windows-signing-stage.mjs'
 import { prepareWindowsSignatureCacheDirectory, resolveWindowsSignatureCacheDirectory } from './windows-signature-cache-directory.mjs'
 import { withMacOSSigningKeychain } from './macos-signing-keychain.mjs'
+import { MACOS_CUA_PROVIDER, macOSCuaHelperBuild } from './macos-cua-helper.ts'
 import { macOSDownloadEnvironment, resolveMacOSPackageSettings } from './macos-package-settings.mjs'
 import { packagingErrorDetails, packagingStep } from './packaging-step.mjs'
 import { notarizeMacOS } from './notarize-macos.mjs'
@@ -477,7 +478,10 @@ export async function packageTarget(
         { cwd: APP_ROOT, env: electronBuilderEnv, timeoutMs: 60_000 })
     })
   }
-  await execute(['run', 'build:official'], buildEnv, REPOSITORY_ROOT)
+  const macHelper = target.platform === 'darwin' ? macOSCuaHelperBuild(environment, target.arch, invocation.unsignedRelease) : undefined
+  // The checkout's own macOS helper requires a Developer ID and is never packaged; the step below builds the packaged one.
+  await execute(['run', 'build:official'],
+    target.platform === 'darwin' ? { ...buildEnv, DSH_SKIP_CUA_HELPER_BUILD: '1' } : buildEnv, REPOSITORY_ROOT)
   if (target.platform === 'win32') {
     await packagingStep(run?.directory, 'windows:cua-helper', async () => {
       const provider = 'packages/computer-use/cua-windows'
@@ -488,6 +492,13 @@ export async function packageTarget(
         throw new Error(`desktop package: cannot clear ${output}; stop any running dsh-cua-windows.exe and retry`, { cause })
       }
       await execute(['--dir', provider, 'run', `build:native:${target.arch}`], buildEnv, REPOSITORY_ROOT)
+    })
+  }
+  if (macHelper !== undefined) {
+    await packagingStep(run?.directory, 'macos:cua-helper', async () => {
+      // Generations of earlier builds would enter the provider tarball beside the new one.
+      rmSync(join(REPOSITORY_ROOT, MACOS_CUA_PROVIDER, 'native/bin', `darwin-${target.arch}`), { recursive: true, force: true })
+      await execute(macHelper, buildEnv, REPOSITORY_ROOT)
     })
   }
   // The app runtime does not need the published dsh documentation, which only a private checkout can stage.

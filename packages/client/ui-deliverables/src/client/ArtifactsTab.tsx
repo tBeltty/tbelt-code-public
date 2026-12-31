@@ -10,7 +10,8 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconDeliverDocRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
+import type {} from '@deepseek-ai/dsh-working-directory/types'
 import { Deliverables, type DeliverablesInjected, type RenderFileActions } from './Deliverables.tsx'
 import type { ArtifactTurn } from './session-artifacts.ts'
 import type { NS } from './locales.ts'
@@ -21,8 +22,11 @@ function hideCodeDiff<T>(select: (value: boolean) => T): T {
   return select(false)
 }
 
+const NO_TURNS: readonly ArtifactTurn[] = []
+
+/** One shared array: React reads a snapshot again after each render and repeats the render when it differs. */
 const NO_ARTIFACTS: ObservableSnapshot<readonly ArtifactTurn[]> = {
-  getSnapshot: () => [],
+  getSnapshot: () => NO_TURNS,
   subscribe: () => () => {},
 }
 
@@ -60,15 +64,19 @@ export function useSessionArtifacts(
  * @returns the page body.
  */
 export function ArtifactsTab(props: ArtifactsTabProps): ReactNode {
-  const { useTabInfo, sessionId, useSessions, artifacts, renderSlot, t } = props
+  const { useTabInfo, sessionId, useSession, useProjection, artifacts, renderSlot, t } = props
   const { tab } = useTabInfo()
-  const cwd = useSessions(state => state.byId[sessionId]?.cwd)
+  const projectedCwd = useProjection('workingDirectory')
+  const execHost = useProjection('workingDirectoryHost') ?? undefined
+  const hostId = execHost?.id
+  const sessionCwd = useSession(session => session.cwd)
+  const cwd = execHost?.cwd ?? resolveWorkingDirectory(projectedCwd, sessionCwd)
   const turns = useSessionArtifacts(artifacts, sessionId)
     .filter(turn => turn.presented.length > 0)
   const { actions } = tab
   const openFile = useCallback((path: string): void => {
-    actions.openResource(fileAddressFor(sessionId, cwd, path))
-  }, [actions, sessionId, cwd])
+    actions.openResource(fileAddressFor(sessionId, cwd, path, hostId))
+  }, [actions, sessionId, cwd, hostId])
   const renderFileActions = useCallback<RenderFileActions>(
     owner => renderSlot('deliverables.artifacts.file.actions', owner), [renderSlot],
   )

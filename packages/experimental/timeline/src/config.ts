@@ -45,7 +45,10 @@ export interface Config {
   levelPrompts: string[]
   /** Maximum model tokens in one report response. */
   reportMaxTokens: number
-  /** Optional reasoning effort supported by the selected report model. */
+  /**
+   * Retired: `config.reasoningEffort` on the `auxiliary-model-timeline-report` row replaces it. It still selects the
+   * report effort until that row does.
+   */
   reportReasoningEffort?: string
 }
 
@@ -137,8 +140,8 @@ export const Config: Schema<Partial<Config>, PluginConfig> = Schema.object({
   maxResponseBytes: Schema.number().min(1).max(1048576).step(1).default(65536),
   reportMaxTokens: Schema.number().min(1).max(32768).step(1).default(4096)
     .description('Maximum model tokens in a report response.'),
-  reportReasoningEffort: Schema.string().max(64).required(false)
-    .description('Optional reasoning effort id supported by the report model.'),
+  reportReasoningEffort: Schema.string().max(64).hidden()
+    .description('Moved to config.reasoningEffort in the auxiliary-model-timeline-report entry. Applies until that entry sets an effort.'),
   taskPrompt: Schema.string()
     .max(PROMPT_LIMIT)
     .role('textarea')
@@ -241,7 +244,7 @@ export function liveConfig(input: PluginConfig, readLanguage = () => Intl.DateTi
       return input.taskPrompt.get()
     },
     reportMaxTokens: input.reportMaxTokens,
-    ...(input.reportReasoningEffort === undefined ? {} : { reportReasoningEffort: input.reportReasoningEffort }),
+    ...input.reportReasoningEffort === undefined ? {} : { reportReasoningEffort: input.reportReasoningEffort },
     get levelPrompts() {
       return [...input.levelPrompts.get()]
     },

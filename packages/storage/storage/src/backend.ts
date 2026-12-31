@@ -83,7 +83,9 @@ export interface KvUnitDescriptor {
  * medium; a per-record batch interrupted before resolution can be partially
  * applied. Resolved writes are durable; per-record deletions sync directory
  * changes on POSIX before resolving. Any call after {@link close} rejects with
- * `closed`.
+ * `closed`. The write that would first replace a medium of an older version
+ * rejects with `medium-changed` when another program changed that medium since
+ * it was read; nothing is written, and {@link KvUnit.loadAll} then reads it again.
  */
 export interface KvUnit {
   /**

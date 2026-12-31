@@ -1,24 +1,28 @@
 /**
  * Host plugin importing a DeepSeek chat export (chat.deepseek.com
  * `deepseek_data-*.zip`) uploaded by the browser as stored DSH Sessions in a
- * chosen Workspace. The upload is processed in memory and never written to disk.
+ * chosen Workspace. The archive is staged in an unnamed file of the staging
+ * directory while it is imported.
  * @module @deepseek-ai/dsh-deepseek-chat-import
  */
 
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { deepSeekApiKeyConfigured } from '@deepseek-ai/dsh-llm-deepseek'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-session-data'
 import type {} from '@deepseek-ai/dsh-session-persistence'
-import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import type {} from '@deepseek-ai/dsh-workspace'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { EnvironmentStore, Workspace, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { importDeepseekChatExport } from './importer.ts'
+import type { DeepseekChatImportWorkspace } from './importer.ts'
 import { UPLOAD_PATH } from './protocol.ts'
 import { createUploadRoute } from './upload.ts'
 import type { ImportClaim } from './upload.ts'
@@ -26,9 +30,10 @@ import type { DeepseekChatImportLimits } from './types.ts'
 
 export { ExportEntryError, ExportSourceError } from './archive.ts'
 export { ExportConversationError } from './conversation.ts'
-export type { ExportArchive } from './archive.ts'
-export type { ConvertConversationOptions, ConvertedConversation } from './conversation.ts'
+export type { ExportArchive, ExportEntryErrorCode } from './archive.ts'
+export type { ConvertConversationOptions, ConvertedConversation, ExportConversationErrorCode } from './conversation.ts'
 export type { DeepseekChatImportDependencies, DeepseekChatImportRequest, DeepseekChatImportWorkspace } from './importer.ts'
+export type { StagedArchive } from './staged-archive.ts'
 export type { ImportClaim, UploadRouteHandler } from './upload.ts'
 export type {
   DeepseekChatImportFailureReason, DeepseekChatImportLimits, DeepseekChatImportLine, DeepseekChatImportResponse, DeepseekChatImportResult,
@@ -39,14 +44,34 @@ export type {
 export interface Config {
   /** Most Sessions one import writes, choosing the conversations the export index lists as most recently updated. */
   maxSessions: number
-  /** Largest export archive, in bytes, one upload may carry; the whole archive is held in memory while it is imported. */
+  /** Largest export archive, in bytes, one upload may carry. */
   maxUploadBytes: number
+  /**
+   * Directory an archive is staged in while it is imported; it needs free space for one archive of `maxUploadBytes`.
+   * The staged file has no name, and its bytes are freed when the import ends or the Host process exits.
+   */
+  stagingDirectory: string
   /** Largest declared uncompressed size, in bytes, of one archive entry; larger entries are not decompressed. */
   maxEntryBytes: number
   /** Largest UTF-8 size, in bytes, of an imported title, matching the session-title service's limit of the composition. */
   maxTitleBytes: number
   /** Credential reference of the DeepSeek API key; an import is refused while no key is configured under it. */
   apiKeyEnv: string
+}
+
+/**
+ * Describe a registry Workspace as the importer reads it.
+ * @param environments - the registry's environments.
+ * @param workspace - the registered Workspace, or undefined for an unknown id.
+ * @returns the id, the main directory of the default environment, and the attach operation; undefined for an unknown id.
+ */
+function importTarget(environments: EnvironmentStore, workspace: Workspace | undefined): DeepseekChatImportWorkspace | undefined {
+  if (workspace === undefined) return undefined
+  return {
+    id: workspace.id,
+    path: environments.mainDirectory(workspace.defaultEnvironmentId),
+    attachSession: sessionId => workspace.attachSession(sessionId),
+  }
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -58,12 +83,17 @@ declare module '@deepseek-ai/cordis' {
 
 /** Serves the owner-only export upload route and the limits the browser checks first. */
 export default class DeepseekChatImportService extends TypertRemoteService {
-  static inject = ['typert', 'connection', 'sessionData', 'sessionPersistence', 'workspaceRegistry']
+  static inject = ['typert', 'connection', 'agents', 'sessionData', 'sessionPersistence', 'workspaceRegistry']
   static Config: Schema<Config> = Schema.object({
     maxSessions: Schema.natural().min(1).default(1000)
       .description('Most Sessions one import writes, choosing the conversations the export index lists as most recently updated.'),
-    maxUploadBytes: Schema.natural().min(1).default(512 * 1024 * 1024)
-      .description('Largest export archive, in bytes, one upload may carry; the whole archive is held in memory while it is imported.'),
+    // The DeepSeek export API writes archives of at most 5 GB, so the default accepts every export it can produce.
+    maxUploadBytes: Schema.natural().min(1).default(5 * 1024 * 1024 * 1024)
+      .description('Largest export archive, in bytes, one upload may carry.'),
+    // The system temporary directory can be memory-backed, so the shipped composition names a directory on disk.
+    stagingDirectory: Schema.string().default(join(tmpdir(), 'dsh-deepseek-chat-import'))
+      .description('Directory an archive is staged in while it is imported; it needs free space for one archive of maxUploadBytes. '
+        + 'The staged file has no name, and its bytes are freed when the import ends or the Host process exits.'),
     maxEntryBytes: Schema.natural().min(1).default(256 * 1024 * 1024)
       .description('Largest declared uncompressed size, in bytes, of one archive entry; larger entries are not decompressed.'),
     maxTitleBytes: Schema.natural().min(1).default(80)
@@ -79,21 +109,20 @@ export default class DeepseekChatImportService extends TypertRemoteService {
     super(ctx, 'deepseekChatImport', { namespace: 'deepseekChatImport' })
     const route = createUploadRoute({
       maxUploadBytes: config.maxUploadBytes,
+      stagingDirectory: config.stagingDirectory,
       claim: () => this.claim(),
       connected: () => deepSeekApiKeyConfigured(ctx, credentialRef(config.apiKeyEnv)),
       // The registry lookup validates the wire id; an unknown id answers undefined.
-      workspace: id => ctx.workspaceRegistry.get(id as WorkspaceId),
-      import: (archive, workspace, onProgress, signal) => importDeepseekChatExport({
-        persistence: ctx.sessionPersistence,
-        cacheProjections: async (id) => {
-          await ctx.get('sessionProjectionCache')?.checkpointStored(await ctx.sessionData.open(id, { mode: 'read' }))
-        },
+      workspace: id => importTarget(ctx.workspaceRegistry.environments, ctx.workspaceRegistry.get(id as WorkspaceId)),
+      import: (archiveFd, workspace, onProgress, signal) => importDeepseekChatExport({
+        sessionData: ctx.sessionData,
+        agents: ctx.agents,
         attachments: ctx.get('attachments'),
         workspaceRegistered: id => ctx.workspaceRegistry.get(id as WorkspaceId) !== undefined,
         createId: () => randomUUID(),
         warn: (message) => { ctx.logger.warn(message) },
       }, {
-        archive,
+        archiveFd,
         workspace,
         limits: { maxSessions: config.maxSessions, maxEntryBytes: config.maxEntryBytes, maxTitleBytes: config.maxTitleBytes },
         onProgress,
@@ -104,6 +133,7 @@ export default class DeepseekChatImportService extends TypertRemoteService {
       () => ctx.connection.fetch.register({ path: UPLOAD_PATH, methods: ['POST'], requestBody: 'streaming', fetch: route }),
       'deepseek-chat-import: upload route',
     )
+    ctx.on('connection/unfinished-write', next => this.active !== undefined || next())
     ctx.effect(() => async () => {
       // Unloading cancels the running import and completes only after it stops writing.
       this.active?.controller.abort()

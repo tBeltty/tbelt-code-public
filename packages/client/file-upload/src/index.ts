@@ -65,6 +65,8 @@ export class FileUploads extends TypertRemoteService {
   // for every function-valued property read from `this`, so `===` against the
   // registered resolver would always be false; a plain object is returned as is.
   private readonly agentResolution: { resolver: AgentResolver | undefined } = { resolver: undefined }
+  /** Uploads that have not settled, waits for their Session included. */
+  private unsettled = 0
 
   /** @param ctx - Host context carrying Agent, attachment, command, and Connection services. */
   constructor(ctx: Context) {
@@ -87,6 +89,7 @@ export class FileUploads extends TypertRemoteService {
       }),
       'file-upload: streaming route',
     )
+    ctx.on('connection/unfinished-write', next => this.unsettled > 0 || next())
     ctx.on('session/event', (session, event) => { this.observeSessionEvent(session, event) })
     ctx.on('session/disposed', (session) => { this.stagedFiles.delete(session) })
   }
@@ -113,12 +116,14 @@ export class FileUploads extends TypertRemoteService {
    */
   @Remote('upload')
   async upload(agent: Agent, request: EncodedFileUploadRequest, signal: AbortSignal): Promise<FileUploadValue> {
-    signal.throwIfAborted()
-    const file = await this.store(agent, async () => this.ctx.attachments.admitEncodedFile({
-      data: request.data,
-      ...(request.name === undefined ? {} : { name: request.name }),
-    }))
-    return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+    return this.unfinished(async () => {
+      signal.throwIfAborted()
+      const file = await this.store(agent, async () => this.ctx.attachments.admitEncodedFile({
+        data: request.data,
+        ...(request.name === undefined ? {} : { name: request.name }),
+      }))
+      return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+    })
   }
 
   /**
@@ -159,13 +164,15 @@ export class FileUploads extends TypertRemoteService {
     readonly signal?: AbortSignal
     readonly name?: string
   }): Promise<FileUploadValue> {
-    const agent = await this.resolveAgent(request.sessionId)
-    const file = await this.store(agent, async () => this.ctx.attachments.saveFileStream({
-      data: request.data,
-      ...(request.signal === undefined ? {} : { signal: request.signal }),
-      ...(request.name === undefined ? {} : { name: request.name }),
-    }))
-    return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+    return this.unfinished(async () => {
+      const agent = await this.resolveAgent(request.sessionId)
+      const file = await this.store(agent, async () => this.ctx.attachments.saveFileStream({
+        data: request.data,
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+        ...(request.name === undefined ? {} : { name: request.name }),
+      }))
+      return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+    })
   }
 
   /**
@@ -187,31 +194,33 @@ export class FileUploads extends TypertRemoteService {
     readonly signal?: AbortSignal
     readonly name?: string
   }): Promise<ImageUploadValue> {
-    const agent = await this.resolveAgent(request.sessionId)
-    const limits = this.ctx.attachments.imageLimits
-    const mediaType = limits.mediaTypes.find(type => type === request.mediaType)
-    if (mediaType === undefined) {
-      throw new RemoteError(
-        'session/attachment-invalid' as never,
-        `Image type ${request.mediaType} is not accepted by this deployment.`,
-        { reason: 'UNSUPPORTED_IMAGE_TYPE' } as never,
-      )
-    }
-    const staged = await this.store(agent, async () => {
-      // One image must also fit a whole message; stop at the smaller bound, as read-image does.
-      const data = await readAtMost(request.data, Math.min(limits.maxImageBytes, limits.maxMessageImageBytes), request.signal)
-      // readAtMost checks cancellation per chunk; an abort after the last chunk still stops here.
-      request.signal?.throwIfAborted()
-      const refs = await this.ctx.attachments.saveImages([{
-        data,
-        mediaType,
-        ...(request.name === undefined ? {} : { name: request.name }),
-      }])
-      request.signal?.throwIfAborted()
-      // saveImages returns one reference per input, in input order.
-      return { type: 'image' as const, attachment: refs[0] as ImageAttachmentRef, encodedBytes: data.byteLength }
+    return this.unfinished(async () => {
+      const agent = await this.resolveAgent(request.sessionId)
+      const limits = this.ctx.attachments.imageLimits
+      const mediaType = limits.mediaTypes.find(type => type === request.mediaType)
+      if (mediaType === undefined) {
+        throw new RemoteError(
+          'session/attachment-invalid' as never,
+          `Image type ${request.mediaType} is not accepted by this deployment.`,
+          { reason: 'UNSUPPORTED_IMAGE_TYPE' } as never,
+        )
+      }
+      const staged = await this.store(agent, async () => {
+        // One image must also fit a whole message; stop at the smaller bound, as read-image does.
+        const data = await readAtMost(request.data, Math.min(limits.maxImageBytes, limits.maxMessageImageBytes), request.signal)
+        // readAtMost checks cancellation per chunk; an abort after the last chunk still stops here.
+        request.signal?.throwIfAborted()
+        const refs = await this.ctx.attachments.saveImages([{
+          data,
+          mediaType,
+          ...(request.name === undefined ? {} : { name: request.name }),
+        }])
+        request.signal?.throwIfAborted()
+        // saveImages returns one reference per input, in input order.
+        return { type: 'image' as const, attachment: refs[0] as ImageAttachmentRef, encodedBytes: data.byteLength }
+      })
+      return { receiptId: this.stage(agent, staged), image: staged.attachment }
     })
-    return { receiptId: this.stage(agent, staged), image: staged.attachment }
   }
 
   /**
@@ -259,6 +268,16 @@ export class FileUploads extends TypertRemoteService {
    */
   retirePrompt(agent: Agent, requestId: string): void {
     this.retire(agent.session, requestId)
+  }
+
+  /** Report `upload` as an unfinished write until it settles. */
+  private async unfinished<T>(upload: () => Promise<T>): Promise<T> {
+    this.unsettled++
+    try {
+      return await upload()
+    } finally {
+      this.unsettled--
+    }
   }
 
   /** Store one upload for an ordinary Agent; storage failures become Remote failures. */

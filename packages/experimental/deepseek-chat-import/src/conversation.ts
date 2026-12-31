@@ -1,24 +1,17 @@
 /**
- * Conversion of one exported DeepSeek conversation tree into the seed log of
- * one DSH Session.
- *
- * The message named by `current_message_id` selects the imported branch, with
- * the greatest message id as the fallback. Each USER message opens a turn; a
- * finished ASSISTANT reply becomes one or more steps whose web searches and
- * opened pages replay as `web_search` and `web_fetch` calls. A question whose
- * reply was withdrawn by content filtering is left out with its reply. Other
- * unfinished, templated, empty, or missing replies end their turn with an
- * error and never enter model history.
+ * Converts the selected conversation branch to a Session log. Omit filtered question and answer pairs
+ * together. Other missing or invalid replies end the turn with an error and stay out of model history.
+ * @see [Event mapping](../README.md#event-mapping)
  */
 
 import { createHash } from 'node:crypto'
 import type { AttachmentId, FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import { brandNumber, brandString } from '@deepseek-ai/dsh-brand'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type {
   AssistantMessage, ContentBlock, LlmFailure, MessageId, SystemMessage, ToolCallBlock, ToolCallId, ToolResultMessage,
   UserMessage,
 } from '@deepseek-ai/dsh-llm'
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SessionEvent, SessionSeq } from '@deepseek-ai/dsh-session'
 import { normalizeSessionTitle } from '@deepseek-ai/dsh-session-title'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
@@ -45,16 +38,25 @@ const UNFINISHED_STATUS_CODES: ReadonlyMap<string, string> = new Map([
   ['WIP', 'DEEPSEEK_EXPORT_WIP'],
 ])
 
-/** A conversation file that cannot be imported; code `DEEPSEEK_EXPORT_CONVERSATION_INVALID`, and the message names the defect. */
+/**
+ * Why one conversation was not imported: its file is not a valid conversation, or its stored Session could not be
+ * added to the Workspace.
+ */
+export type ExportConversationErrorCode = 'CHAT_IMPORT_INVALID_CONVERSATION' | 'CHAT_IMPORT_ATTACH_FAILED'
+
+/** One conversation that was not imported; the message names the defect, and the import reports it as skipped. */
 export class ExportConversationError extends HarnessError {
-  override readonly name = 'ExportConversationError'
+  override readonly code: ExportConversationErrorCode
 
   /**
-   * @param message - English diagnostic naming the defect.
+   * @param message - English diagnostic, used as the reason of the skipped conversation.
+   * @param code - failure class.
    * @param options - underlying cause.
    */
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, 'DEEPSEEK_EXPORT_CONVERSATION_INVALID', options)
+  constructor(message: string, code: ExportConversationErrorCode = 'CHAT_IMPORT_INVALID_CONVERSATION', options?: ErrorOptions) {
+    super(message, code, options)
+    this.name = 'ExportConversationError'
+    this.code = code
   }
 }
 
@@ -269,9 +271,9 @@ class LogBuilder {
     const text = lines.join('\n')
     // A user message without any content keeps one empty text block: the row
     // renders, and the request assembly drops it like any empty user message.
-    const content = [...attachments]
-    if (text.trim().length > 0) content.push({ type: 'text', text })
-    else if (attachments.length === 0) content.push({ type: 'text', text: '' })
+    let content = attachments
+    if (text.trim().length > 0) content = [...attachments, { type: 'text', text }]
+    else if (attachments.length === 0) content = [{ type: 'text', text: '' }]
     return { id: brandString<MessageId>(this.id()), role: 'user', content, source: { kind: 'user' } }
   }
 
@@ -362,7 +364,7 @@ function fragmentsOf(message: ExportMessage): KnownFragment[] {
     try {
       fragment = parseKnownFragment(envelope)
     } catch (error) {
-      throw new ExportConversationError(`message ${message.id} fragment ${index} (${envelope.type}) is malformed`, { cause: error })
+      throw new ExportConversationError(`message ${message.id} fragment ${index} (${envelope.type}) is malformed`, 'CHAT_IMPORT_INVALID_CONVERSATION', { cause: error })
     }
     if (fragment !== undefined) fragments.push(fragment)
   }

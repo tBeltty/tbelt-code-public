@@ -259,7 +259,7 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     const workspaceName = 'model-fallback-e2e'
     mkdirSync(join(scaffold.workspaceCwd, workspaceName), { recursive: true })
     await page.getByRole('textbox', { name: 'Choose workspace' }).click()
-    const workspaceDialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
+    const workspaceDialog = page.getByRole('dialog', { name: 'Select folder' })
     await workspaceDialog.waitFor({ timeout: 10_000 })
     await workspaceDialog.getByRole('button', { name: 'Edit path' }).click()
     const pathInput = workspaceDialog.getByRole('textbox', { name: 'Edit path' })

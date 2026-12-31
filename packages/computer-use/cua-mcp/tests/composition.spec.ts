@@ -48,14 +48,18 @@ interface SetupOptions {
   consent?: ConsentMode
   /** Pre-grant the fixture application through the provider's legacy grant list. */
   granted?: boolean
+  /** Provider policy for system input requests; omission keeps the default, which blocks them. */
+  blockSystemInput?: boolean
+  /** Retired provider policy that no longer turns the approval of system input off. */
+  requireSystemInputApproval?: boolean
   /** Mount the CUA provider row; false composes a Host without Computer Use. */
   provider?: boolean
   /** Hold the fixture desktop's cancellation acknowledgements back this long, as a native operation that is slow to stop does. */
   cancellationAcknowledgementMs?: number
   /** How long the program runtime waits for a cancelled program to yield before it stops the process. */
   stopGraceMs?: number
-  /** Elicitation handler of the client; omission advertises no elicitation capability. */
-  elicit?: (request: ElicitationRequest) => Promise<{ action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string> }>
+  /** A form handler advertises legacy form support. Omission advertises no elicitation capability. */
+  elicit?: 'url-only' | ((request: ElicitationRequest) => Promise<{ action: 'accept' | 'decline' | 'cancel'; content?: Record<string, string> }>)
 }
 
 function texts(result: CallToolResult): string[] {
@@ -166,12 +170,19 @@ async function setup(options: SetupOptions = {}) {
             ? native.createChannel
             : delayCancellation(native.createChannel, options.cancellationAcknowledgementMs, () => { native.events.push('cancellation-acknowledged') }),
           getGuidance: () => 'Fixture CUA guidance: select test.fixture and operate window 7.',
-          capabilities: { platform: 'macos', methods: ['getCapabilities', 'getApp', 'getState', 'click', 'screenshot', 'sendKeyEvent', 'toggleMouse'],
+          capabilities: { platform: 'macos', systemInput: true, methods: ['getCapabilities', 'getApp', 'getState', 'click', 'screenshot', 'sendKeyEvent', 'toggleMouse'],
             appLevelAccessibility: true, keyboard: ['app'], browser: false, coordinateSpace: 'screenshot-pixels' },
           permissionParameters: (_method, permission, locale) => ({ permission, locale }),
         })
       },
     },
+  }
+  const cuaConfig = {
+    screenshotTarget: { longEdge: 1, maxBytes: 100_000 },
+    ...options.blockSystemInput === undefined ? {} : { blockSystemInput: options.blockSystemInput },
+    ...options.requireSystemInputApproval === undefined ? {} : { requireSystemInputApproval: options.requireSystemInputApproval },
+    allowedApps: options.granted === false ? [] : [{ id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app' }],
+    ...options.stopGraceMs === undefined ? {} : { standaloneRunCode: { runtime: { stopGraceMs: options.stopGraceMs } } },
   }
   // The Host plane owns the native executor, as dsh-base does; the empty preset adds no model-facing rows.
   const entries = Object.keys(modules).filter(name => options.provider !== false || name !== 'cua').map(name => ({
@@ -179,13 +190,8 @@ async function setup(options: SetupOptions = {}) {
     ...name === 'agentPresets' ? { config: { default: 'cua-mcp' } } : {},
     ...name === 'preset' ? { config: { id: 'cua-mcp', plugins: [] } } : {},
     ...name === 'sandboxPolicy' ? { config: { mode: 'danger-full-access', workspaceRoot: directory } } : {},
-    ...name === 'sharedRuntime' ? { config: { executionMode: 'per-call' } } : {},
     ...name === 'attachments' ? { config: { dshHome: directory } } : {},
-    ...name === 'cua' ? { config: {
-      screenshotTarget: { longEdge: 1, maxBytes: 100_000 },
-      allowedApps: options.granted === false ? [] : [{ id: 'a'.repeat(64), name: 'Fixture', executablePath: '/fixture/app' }],
-      ...options.stopGraceMs === undefined ? {} : { standaloneRunCode: { runtime: { stopGraceMs: options.stopGraceMs } } },
-    } } : {},
+    ...name === 'cua' ? { config: cuaConfig } : {},
   }))
   const configPath = join(directory, 'cordis.yml')
   await writeFile(configPath, JSON.stringify(entries, null, 2) + '\n')
@@ -208,9 +214,10 @@ async function setup(options: SetupOptions = {}) {
     },
   })
   const adapter = await created.promise
-  const client = new Client({ name: 'composition', version: '1' }, options.elicit === undefined ? {} : { capabilities: { elicitation: {} } })
+  const elicitation = options.elicit === 'url-only' ? { url: {} } : {}
+  const client = new Client({ name: 'composition', version: '1' }, options.elicit === undefined ? {} : { capabilities: { elicitation } })
   const elicitations: ElicitationRequest[] = []
-  if (options.elicit !== undefined) {
+  if (typeof options.elicit === 'function') {
     const answer = options.elicit
     client.setRequestHandler('elicitation/create', async (request) => {
       const params: ElicitationRequest = {
@@ -634,6 +641,56 @@ describe('Computer Use MCP composition', () => {
     expect(elicitations).toHaveLength(2)
   })
 
+  const systemClick = 'var app = await cua.getApp("test.fixture"); var win = await app.getWindow("7"); '
+    + 'await win.getAccessibilityTree(); await win.click("0", { useSystemInput: true })'
+
+  it('explains the missing approval form to a URL-only client without sending system input', async () => {
+    const { run, native } = await setup({ consent: 'elicit', elicit: 'url-only', blockSystemInput: false })
+    const result = await run(systemClick)
+    expect(result.isError).toBe(true)
+    expect(texts(result).join('')).toContain('Use a client that can display approval forms.')
+    expect(native.calls.map(call => call.method)).not.toContain('click')
+  })
+
+  it.each([
+    ['elicit', true], ['allow', true], ['elicit', false], ['allow', false],
+  ] as const)('asks the client user before explicit system input under %s with requireSystemInputApproval=%s', async (consent, requireSystemInputApproval) => {
+    const decisions = ['Allow once', 'Deny']
+    const { run, native, elicitations } = await setup({
+      consent, blockSystemInput: false, requireSystemInputApproval,
+      elicit: async () => ({ action: 'accept', content: { decision: decisions.shift() ?? 'Deny' } }),
+    })
+    const clicks = () => native.calls.filter(call => call.method === 'click')
+    const allowed = await run(systemClick)
+    expect(allowed.isError).not.toBe(true)
+    expect(elicitations).toHaveLength(1)
+    expect(elicitations[0]?.message).toContain('use your keyboard or mouse for one action')
+    expect(clicks()).toMatchObject([{ params: { useSystemInput: true } }])
+    expect(native.state.count).toBe(1)
+    const denied = await run(systemClick)
+    expect(elicitations).toHaveLength(2)
+    expect(texts(denied).join('')).toContain('SYSTEM_INPUT_DENIED')
+    expect(clicks()).toHaveLength(1)
+  })
+
+  it('sends no system input in allow mode when the client cannot ask its user', async () => {
+    const { run, native } = await setup({ consent: 'allow', blockSystemInput: false })
+    const result = await run(systemClick)
+    expect(result.isError).toBe(true)
+    expect(texts(result).join('')).toContain('A person must approve each use of the system mouse and keyboard.')
+    expect(native.calls.map(call => call.method)).not.toContain('click')
+  })
+
+  it.each(['elicit', 'allow'] as const)('blocks explicit system input under %s with the default provider policy', async (consent) => {
+    const { run, native, elicitations } = await setup({
+      consent, elicit: async () => ({ action: 'accept', content: { decision: 'Allow once' } }),
+    })
+    const result = await run(systemClick)
+    expect(result.isError).toBe(true)
+    expect(elicitations).toHaveLength(0)
+    expect(native.calls.map(call => call.method)).not.toContain('click')
+  })
+
   it('grants consent without a human in allow mode and explains a client without elicitation', async () => {
     const allowed = await setup({ consent: 'allow', granted: false })
     const result = await allowed.run('var app = await cua.getApp("test.fixture"); var win = await app.getWindow("7"); inspect(JSON.stringify(win.windowId))')
@@ -644,6 +701,7 @@ describe('Computer Use MCP composition', () => {
     const refused = await unsupported.run('var app = await cua.getApp("test.fixture"); app.appHandle')
     expect(refused.isError).toBe(true)
     expect(texts(refused).join('\n')).toContain('DSH_CUA_CONSENT=allow')
+    expect(texts(refused).join('\n')).toContain('application access only')
   })
 
   it('lists no program tool on a Host without a CUA provider and releases the connection Agent on disposal', async () => {

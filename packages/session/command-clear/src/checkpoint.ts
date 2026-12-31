@@ -25,7 +25,7 @@ export type ClearCheckpointSource = typeof CLEAR_CHECKPOINT_MARKER & {
   readonly shadowedText: string
 }
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     /** `/clear` replacement message. */
     'clear-checkpoint': ClearCheckpointSource

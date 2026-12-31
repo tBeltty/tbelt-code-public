@@ -24,7 +24,7 @@ import * as SkillFileSystem from '@deepseek-ai/dsh-skill-filesystem'
 import type { ExecHostPolicyService } from '@deepseek-ai/dsh-exec-host-policy'
 import * as toolSkill from '@deepseek-ai/dsh-tool-skill'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'dsh-tool-skill': { kind: 'dsh-tool-skill' } & ContextFormed
     'later-contribution': { kind: 'later-contribution' } & ContextFormed
@@ -114,6 +114,7 @@ async function agentForCwd(ctx: Context, cwd: string): Promise<Agent> {
     status: 'idle',
     send: () => {},
     followup: () => {},
+    wake: () => {},
     steer: () => {},
     inject: () => { throw new Error('step-boundary catalog must not use agent.inject()') },
     cancel() {},
@@ -133,6 +134,7 @@ function sessionAgent(session: Session, id = 'tool-skill-agent'): Agent {
     ctx: new Context(),
     send: () => {},
     followup: () => {},
+    wake: () => {},
     steer: () => {},
     inject: () => { throw new Error('step-boundary catalog must not use agent.inject()') },
     cancel() {},

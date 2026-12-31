@@ -45,7 +45,7 @@ async function fixture(
   }
   new TestRemote()
   const refresh = vi.fn(refreshed)
-  ctx.provide('remote.deepseekChatImport', { limits: vi.fn((_signal?: AbortSignal) => Promise.resolve(limits)) } as never)
+  ctx.provide('remote:deepseekChatImport', { limits: vi.fn((_signal?: AbortSignal) => Promise.resolve(limits)) } as never)
   ctx.provide('sessions', { refresh } as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)

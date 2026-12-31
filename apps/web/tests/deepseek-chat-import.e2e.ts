@@ -143,8 +143,15 @@ it('continues a Session imported from a DeepSeek chat export with one model turn
     const tripwire = watchConsole(page)
     onTestFailed(() => saveFailureShot(page, 'web-e2e-deepseek-chat-import'))
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
-    await page.getByRole('treeitem').filter({ has: page.getByText(RESUMED_TITLE, { exact: true }) }).click({ timeout: 20_000 })
+    const row = page.getByRole('treeitem').filter({ has: page.getByText(RESUMED_TITLE, { exact: true }) })
+    await row.waitFor({ timeout: 20_000 })
+    const settings = scaffold.ctx.settings
+    const chatPreference = () => settings.describe().find(entry => entry.ns === 'ui-agent-preset')?.value
+    expect(chatPreference()).not.toHaveProperty('chatEnabled')
+    await row.click()
     await page.getByText(FIRST_QUESTION, { exact: true }).first().waitFor({ timeout: 20_000 })
+    // Opening an imported conversation offers Chat mode for new tasks from then on.
+    await expect.poll(chatPreference).toMatchObject({ chatEnabled: true })
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.waitFor({ timeout: 15_000 })
     const settled = scaffold.whenTurnSettled()

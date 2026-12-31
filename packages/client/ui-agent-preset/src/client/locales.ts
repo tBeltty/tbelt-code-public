@@ -38,6 +38,10 @@ export type AgentPresetSettingsKey =
   | 'brokenBadge'
   | 'switchRefused'
   | 'standardUnavailable'
+  | 'chatSwitch'
+  | 'chatSwitchHint'
+  | 'chatSwitchDefaultHint'
+  | 'chatSaveError'
   | 'close'
   | 'creatorDraft'
   | 'createPlugin'
@@ -130,6 +134,10 @@ export const en = {
 
   switchRefused: 'Could not switch to {name}: {reason}',
   standardUnavailable: 'Standard mode is unavailable. Restore it or choose another available mode.',
+  chatSwitch: 'Offer Chat mode',
+  chatSwitchHint: 'Choose Chat mode for new tasks. It turns on by itself when you open a Chat or imported conversation.',
+  chatSwitchDefaultHint: 'Choose another default before you hide Chat mode.',
+  chatSaveError: 'Could not save the Chat mode setting. Try again.',
 
   close: 'Close',
 
@@ -196,6 +204,10 @@ export const es = {
   brokenBadge: 'No se pudo cargar',
   switchRefused: 'No se pudo cambiar a {name}: {reason}',
   standardUnavailable: 'El modo estándar no está disponible. Restáuralo o elige otro modo disponible.',
+  chatSwitch: 'Ofrecer el modo chat',
+  chatSwitchHint: 'Permite elegir el modo chat en las tareas nuevas. Se activa solo al abrir una conversación de Chat o importada.',
+  chatSwitchDefaultHint: 'Elige otro modo predeterminado antes de ocultar el modo chat.',
+  chatSaveError: 'No se pudo guardar el ajuste del modo chat. Inténtalo de nuevo.',
   close: 'Cerrar',
   creatorDraft: 'Quiero que el agente me ayude a crear un preajuste',
   createPlugin: 'Que el agente cree un plugin',
@@ -258,6 +270,10 @@ export const el = {
   brokenBadge: 'Η φόρτωση απέτυχε',
   switchRefused: 'Δεν ήταν δυνατή η εναλλαγή σε {name}: {reason}',
   standardUnavailable: 'Η Τυπική λειτουργία δεν είναι διαθέσιμη. Επαναφέρετέ την ή επιλέξτε άλλη διαθέσιμη λειτουργία.',
+  chatSwitch: 'Διαθέσιμη Λειτουργία Συνομιλίας',
+  chatSwitchHint: 'Σας επιτρέπει να επιλέγετε τη Λειτουργία Συνομιλίας για νέες εργασίες. Ενεργοποιείται αυτόματα όταν ανοίγετε μια συνομιλία αυτής της λειτουργίας ή μια εισαγόμενη συνομιλία.',
+  chatSwitchDefaultHint: 'Επιλέξτε άλλη προεπιλογή πριν αποκρύψετε τη Λειτουργία Συνομιλίας.',
+  chatSaveError: 'Δεν ήταν δυνατή η αποθήκευση της ρύθμισης της Λειτουργίας Συνομιλίας. Δοκιμάστε ξανά.',
   close: 'Κλείσιμο',
   creatorDraft: 'Δημιουργία προεπιλογής με τη βοήθεια του πράκτορα',
   createPlugin: 'Δημιουργία πρόσθετου από τον πράκτορα',
@@ -320,6 +336,10 @@ export const fr = {
   brokenBadge: 'Échec du chargement',
   switchRefused: 'Impossible de passer à {name}\u00a0: {reason}',
   standardUnavailable: 'Le mode Standard est indisponible. Restaurez-le ou choisissez un autre mode disponible.',
+  chatSwitch: 'Proposer le mode Discussion',
+  chatSwitchHint: 'Permet de choisir le mode Discussion pour les nouvelles tâches. Il s’active de lui-même quand vous ouvrez une conversation Discussion ou importée.',
+  chatSwitchDefaultHint: 'Choisissez un autre mode par défaut avant de masquer le mode Discussion.',
+  chatSaveError: 'Impossible d’enregistrer le réglage du mode Discussion. Réessayez.',
   close: 'Fermer',
   creatorDraft: 'Laisser l’agent m’aider à créer un préréglage',
   createPlugin: 'Laisser l’agent créer un plugin',

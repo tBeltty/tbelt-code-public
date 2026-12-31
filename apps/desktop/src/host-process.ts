@@ -7,6 +7,7 @@ import type { DesktopAgentSignal } from './agent-attention.ts'
 import { desktopNodeEnvironment } from './node-environment.ts'
 import { DesktopShellError } from './shell-error.ts'
 import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
+import { invalidCredentialsDocument, parseCredentialsDocumentFailure } from '@deepseek-ai/dsh-credentials-local/document-recovery'
 
 interface ReadyEvent {
   readonly type: 'ready'
@@ -19,6 +20,8 @@ interface FatalEvent {
   readonly message: string
   /** The Host's complete inspected error: stack, enumerable properties, cause chain. */
   readonly diagnostic?: string
+  /** The rejected credentials document behind the failure; a malformed value is ignored, never a reason to drop the event. */
+  readonly credentialsDocument?: unknown
 }
 
 type DesktopHostEvent = ReadyEvent | FatalEvent | DesktopAgentSignal | {
@@ -32,7 +35,7 @@ type DesktopHostEvent = ReadyEvent | FatalEvent | DesktopAgentSignal | {
 } | {
   readonly type: 'update-tasks'
   readonly requestId: number
-  readonly active: boolean
+  readonly work: 'session' | 'background' | null
   readonly error?: string
 } | {
   readonly type: 'quit-inspection'
@@ -74,7 +77,7 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'fatal':
       return typeof candidate.message === 'string' && (candidate.diagnostic === undefined || typeof candidate.diagnostic === 'string')
     case 'update-tasks':
-      return Number.isSafeInteger(candidate.requestId) && typeof candidate.active === 'boolean'
+      return Number.isSafeInteger(candidate.requestId) && (candidate.work === null || candidate.work === 'session' || candidate.work === 'background')
         && (candidate.error === undefined || typeof candidate.error === 'string')
     case 'file-drag-resource': {
       const resource = candidate.resource
@@ -231,7 +234,15 @@ export class DesktopHostProcess {
         if (this.stopping) this.shutdownCompleted = true
         else this.fail(new Error('dsh desktop host acknowledged an unrequested shutdown'))
       }
-      else if (message.type === 'fatal') this.fail(new DesktopHostFatalError(message.message, message.diagnostic))
+      else if (message.type === 'fatal') {
+        const error = new DesktopHostFatalError(message.message, message.diagnostic)
+        // The Host's typed rejection is rebuilt as the cause, so recovery routes on its name and code as it would in the Host.
+        const rejected = parseCredentialsDocumentFailure(message.credentialsDocument)
+        if (rejected !== undefined) {
+          error.cause = invalidCredentialsDocument(rejected.path, rejected.issue, `credentials-local: the Host rejected the document at ${rejected.path}`)
+        }
+        this.fail(error)
+      }
       else {
         const request = this.controlRequests.get(message.requestId)
         if (message.error === undefined) request?.resolve(message)
@@ -253,13 +264,12 @@ export class DesktopHostProcess {
   /**
    * Inspect active work or lock request admission for update handoff.
    * @param action - Read-only inspection, admission lock, or recovery unlock.
-   * @returns Whether live tasks would be affected. Locking drains admitted API requests before inspecting tasks;
-   * an unanswered drain fails at the control-request deadline without authorizing installation.
+   * @returns Affected work or null when idle. Locking waits briefly for admitted requests before inspection.
    */
-  async updateTasks(action: 'inspect' | 'lock' | 'unlock'): Promise<boolean> {
+  async updateTasks(action: 'inspect' | 'lock' | 'unlock'): Promise<'session' | 'background' | null> {
     const response = await this.control({ type: 'update-tasks', action }, 10_000, 'desktop update: task inspection timed out', 'desktop update')
     if (response.type !== 'update-tasks') throw new Error('desktop update: Host answered with a different control response')
-    return response.active
+    return response.work
   }
 
   /**

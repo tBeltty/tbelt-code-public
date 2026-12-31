@@ -111,7 +111,7 @@ describe('web e2e: official feature previews', () => {
     await compareOrRefreshGolden(expectedPath, [
       '# Official feature preview coverage',
       '',
-      'UI: English; light and dark; 1280px and 390px. All 22 visible packages, including the 7 separately installed connectors, decode previews at 640×360 inside a 16:9 hero frame with only border-derived contain gaps, opaque top/bottom canvas samples, and no horizontal overflow. Bundles remain disabled; connectors retain their Host classification.',
+      `UI: English; light and dark; 1280px and 390px. All ${String(visiblePackages.length)} visible packages, including the ${String(visiblePackages.filter(pkg => CONNECTOR_BUNDLES.some(bundle => bundle === pkg.name)).length)} separately installed connectors, decode previews at 640×360 inside a 16:9 hero frame with only border-derived contain gaps, opaque top/bottom canvas samples, and no horizontal overflow. Bundles remain disabled; connectors retain their Host classification.`,
       '',
       ...visiblePackages.map(pkg => `- Hero frame: ${pkg.name} (${pkg.path})`),
       ...excludedPackages.map(pkg => `- Static asset only: ${pkg.name} (${pkg.path}); HIDDEN_BUNDLES has no Plugin Manager page. The asset is checked; page rendering is outside this scope.`),
@@ -119,9 +119,9 @@ describe('web e2e: official feature previews', () => {
   })
 
   it('keeps hero content usable during a cold preview request and preserves the loaded stage when reopening zoom', async () => {
-    const name = '@deepseek-ai/dsh-read-aloud-bundle'
+    const name = '@deepseek-ai/dsh-experimental-voice-input-bundle'
     const pkg = packages.find(candidate => candidate.name === name)
-    if (pkg === undefined) throw new Error('Read-aloud preview is missing from the repository corpus')
+    if (pkg === undefined) throw new Error('Voice input preview is missing from the repository corpus')
     const scaffold = await launchWebScaffold({
       extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       profile: { packages: [{ dir: join(REPO_ROOT, pkg.dir), enabled: false }] },

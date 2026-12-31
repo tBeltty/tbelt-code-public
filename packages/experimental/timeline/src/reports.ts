@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
+import { AuxiliaryModel } from '@deepseek-ai/dsh-auxiliary-model'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { GenerateOptions } from '@deepseek-ai/dsh-llm'
 import { newId, reportId } from './records.ts'
@@ -70,6 +71,19 @@ function rollupBatch(
  * @param owns - whether this installation owns the agent's planning tools.
  */
 export function installReports(ctx: Context, config: Config, storage: TimelineStorage, owns: OwnsAgent): void {
+  const earlierEffort = config.reportReasoningEffort
+  if (earlierEffort !== undefined) {
+    ctx.logger.warn(
+      'Timeline: reportReasoningEffort moved to config.reasoningEffort on the auxiliary-model-timeline-report row; '
+      + `reports use "${earlierEffort}" until that row sets an effort`,
+    )
+  }
+  const slot = AuxiliaryModel.bindSlot(ctx, {
+    id: 'timeline-report', defaultModel: 'primary', defaultEffort: 'inherit', notice: 'history',
+    label: {
+      en: 'Timeline reports', es: 'Informes de cronología', el: 'Αναφορές χρονολογίου', fr: 'Rapports chronologiques',
+    },
+  }, 'bundle', earlierEffort === undefined ? {} : { reasoningEffort: earlierEffort })
   const work = new Map<Agent['session']['id'], Work>()
   const pending = new Set<Promise<Outcome>>()
   const disabled = new Error('Timeline interval reports disabled')
@@ -182,6 +196,7 @@ export function installReports(ctx: Context, config: Config, storage: TimelineSt
           ctx.llm,
           {
             draft: report,
+            slot,
             request: snapshot.request,
             previous: stateOf(entry).view.reports.findLast(
               item => item.level === 0 && item.end <= report.start,
@@ -249,7 +264,6 @@ export function installReports(ctx: Context, config: Config, storage: TimelineSt
         uiLanguage: config.uiLanguage,
         levelPrompts: config.levelPrompts,
         reportMaxTokens: config.reportMaxTokens,
-        ...(config.reportReasoningEffort === undefined ? {} : { reportReasoningEffort: config.reportReasoningEffort }),
         summaryPrompt: config.summaryPrompt,
         maxResponseBytes: config.maxResponseBytes,
       }

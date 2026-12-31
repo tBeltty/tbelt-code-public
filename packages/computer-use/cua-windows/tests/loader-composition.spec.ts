@@ -57,7 +57,7 @@ vi.mock('../src/windows-host.ts', async original => ({
   ...await original<typeof import('../src/windows-host.ts')>(), windowsHost: () => 'windows',
 }))
 
-async function setup(allow: boolean, history: number | 'off' = 30_000) {
+async function setup(allow: boolean, history: number | 'off' = 30_000, simulateUserInput = false) {
   native.connect.mockReset().mockImplementation(fixtureChannel)
   native.request.mockReset().mockResolvedValue([])
   native.cleanup.mockReset().mockResolvedValue({})
@@ -69,7 +69,8 @@ async function setup(allow: boolean, history: number | 'off' = 30_000) {
   })
   const configPath = join(directory, 'provider.yml')
   const profile = await readFile(new URL('./fixtures/provider.yml', import.meta.url), 'utf8')
-  await writeFile(configPath, profile + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : ''))
+  const simulation = simulateUserInput ? '    simulateUserInput: true\n' : ''
+  await writeFile(configPath, profile + simulation + `    recentActivityWindowMs: ${history}\n` + (allow ? '    blockSystemInput: false\n' : ''))
   await mountAgentLoopTestDependencies(ctx)
   await mountAgentLoopTestHarness(ctx)
   await ctx.plugin(ComputerUseRegistry)
@@ -136,11 +137,21 @@ it.each([false, true])('shows and dispatches explicit Windows system input only 
   native.request.mockClear()
   if (allow) {
     const params = { ...key, useSystemInput: true }
-    expect((await call({ method: 'pressKey', params })).isError).toBe(false)
+    native.request.mockRejectedValueOnce(new NativeError('FOREGROUND_DENIED', 'Windows refused foreground access'))
+    const deniedActivate = await call({ method: 'pressKey', params })
+    expect(deniedActivate.isError).toBe(true)
+    expect(JSON.stringify(deniedActivate.content)).toContain('SYSTEM_INPUT_APPROVED')
+    expect(JSON.stringify(deniedActivate.content)).toContain('FOREGROUND_DENIED: Windows refused foreground access')
     expect(ask.mock.calls.map(([request]) => request.questions[0]?.id)).toEqual(['cua-system-input'])
-    expect(native.request).toHaveBeenCalledExactlyOnceWith('pressKey', params, expect.any(AbortSignal), expect.any(String), undefined)
-    expect((await call({ method: 'pressKey', params })).isError).toBe(false)
-    expect(ask).toHaveBeenCalledTimes(2)
+    expect(native.request).toHaveBeenCalledExactlyOnceWith('activate', { appHandle: 'app' }, expect.any(AbortSignal))
+    native.request.mockClear()
+    for (const asked of [2, 3]) {
+      expect((await call({ method: 'pressKey', params })).isError).toBe(false)
+      expect(ask).toHaveBeenCalledTimes(asked)
+      expect(native.request.mock.calls.map(([method]) => method)).toEqual(['activate', 'pressKey'])
+      expect(native.request).toHaveBeenLastCalledWith('pressKey', params, expect.any(AbortSignal), expect.any(String), undefined)
+      native.request.mockClear()
+    }
   } else {
     for (const useSystemInput of [false, true]) {
       const blocked = await call({ method: 'pressKey', params: { ...key, useSystemInput } })
@@ -234,9 +245,21 @@ it('lets unrelated tools run without starting a native watch reader', async () =
   expect(native.connect).not.toHaveBeenCalled()
 })
 
+it.each([30_000, 'off'] as const)('simulates user input across Sessions of the enabled provider with watches %s', async (history) => {
+  const f = await setup(false, history, true)
+  await selectEditor(f)
+  expect(native.connect.mock.calls.at(-1)?.[0]).toMatchObject({ simulateUserInput: true })
+  const peer = await f.ctx.agents.create({ sessionId: brandString<SessionId>('cua-windows-loader-peer') })
+  const batch = await f.ctx.tools.execute({ agent: peer.agent, signal: new AbortController().signal,
+    calls: [{ type: 'tool-call', id: brandString<ToolCallId>('peer'), name: 'cua', arguments: '{"method":"listApps","params":{}}' }] })
+  expect(batch.results[0]?.result.isError).toBe(false)
+  expect(native.connect.mock.calls.map(([options]) => options.simulateUserInput)).toEqual([true, true])
+})
+
 it('skips activity collection on a connection with watches off', async () => {
   const f = await setup(false, 'off')
   await selectEditor(f)
+  expect(native.connect.mock.calls[0]?.[0]).not.toHaveProperty('simulateUserInput')
   native.request.mockResolvedValueOnce({ dispatched: true })
   await f.call({ method: 'show', params: { appHandle: 'app-one', windowId: '4' } })
   native.request.mockClear()
@@ -380,8 +403,8 @@ it('withholds denied windows and preserves a batch across interrupted authorizat
   expect(await checking).toMatchObject({ messages: [] })
 })
 
-it('names a session permission for window messages to an approved application and none for input that Windows sends to the desktop', async () => {
-  const { ctx, call } = await setup(false)
+it('names a session permission for control of an approved application and none for a wheel sent by the system mouse', async () => {
+  const { ctx, call } = await setup(true)
   await ctx.plugin(UserQuestions)
   vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
     answers: [{ id: questions[0]!.id, selected: [(questions[0]!.intent as { approve: string }).approve] }],
@@ -400,10 +423,67 @@ it('names a session permission for window messages to an approved application an
   const element = { appHandle: window.appHandle, snapshotId: 'snapshot', elementId: '0' }
   const requests: CuaOperation[] = [
     { method: 'click', params: element }, { method: 'pressKey', params: { ...window, key: 'Tab' } },
-    { method: 'toggleMouse', params: { ...window, mouseButton: 'left', direction: 'up' } },
     { method: 'typeText', params: { ...window, text: 'draft' } }, { method: 'paste', params: { ...window, text: 'draft' } },
     { method: 'scroll', params: { ...window, x: 1, y: 2, deltaLinesX: 0, deltaLinesY: 3 } },
+    { method: 'scroll', params: { ...window, x: 1, y: 2, deltaLinesX: 0, deltaLinesY: 3, useSystemInput: true } },
+    { method: 'toggleMouse', params: { ...window, mouseButton: 'left', direction: 'up' } },
   ]
   for (const request of requests) await call(request)
-  expect(grants).toEqual([expect.any(String), grants[0], grants[0], grants[0], grants[0], undefined])
+  expect(grants).toEqual([expect.any(String), grants[0], grants[0], grants[0], grants[0], undefined, undefined])
+})
+
+it('names a session permission for a mouse-button release while system input is off', async () => {
+  const { ctx, call } = await setup(false)
+  await ctx.plugin(UserQuestions)
+  vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
+    answers: [{ id: questions[0]!.id, selected: [(questions[0]!.intent as { approve: string }).approve] }],
+  }))
+  native.request.mockResolvedValueOnce({ appHandle: 'app', name: 'Editor', running: true,
+    authorization: { id: 'a'.repeat(64), name: 'Editor' } })
+  expect((await call({ method: 'getApp', params: { selector: 'Editor' } })).isError).toBe(false)
+  native.request.mockResolvedValue({ dispatched: true })
+  const grants: Array<string | undefined> = []
+  ctx.provide('approval', { request: ({ sessionGrant }: { sessionGrant?: string }) => {
+    grants.push(sessionGrant)
+    return Promise.resolve('allowed-once')
+  } } as never)
+  ctx.on('tools/pre-execute', () => Promise.resolve({ kind: 'ask', reason: 'Confirm' }))
+  await call({ method: 'toggleMouse', params: { appHandle: 'app', windowId: '7', mouseButton: 'left', direction: 'up' } })
+  expect(grants).toEqual([expect.any(String)])
+})
+
+it.each([false, true])('scrolls without system input and sends the wheel only as requested system input (allowed=%s)', async (allow) => {
+  const { ctx, call } = await setup(allow)
+  const routes: Array<boolean | undefined> = []
+  ctx.on('cua/operation-submit', ({ method, useSystemInput }) => { if (method === 'scroll') routes.push(useSystemInput) })
+  await ctx.plugin(UserQuestions)
+  const ask = vi.spyOn(ctx.userQuestions, 'ask').mockImplementation(async ({ questions }) => ({
+    answers: [{ id: questions[0]!.id, selected: [(questions[0]!.intent as { approve: string }).approve] }],
+  }))
+  native.request.mockResolvedValueOnce({ appHandle: 'app', name: 'Editor', running: true,
+    authorization: { id: 'a'.repeat(64), name: 'Editor' } })
+  expect((await call({ method: 'getApp', params: { selector: 'Editor' } })).isError).toBe(false)
+  ask.mockClear()
+  // In a 1000 by 1000 window a normalized coordinate equals the native one.
+  native.request.mockResolvedValueOnce([{ windowId: '7', appName: 'Editor', title: 'Notes', isOnScreen: true, onCurrentSpace: true,
+    bounds: { x: 0, y: 0, width: 1000, height: 1000 } }])
+  expect((await call({ method: 'listWindows', params: { appHandle: 'app' } })).isError).toBe(false)
+  const wheel = { appHandle: 'app', windowId: '7', x: 1, y: 2, deltaLinesX: 0, deltaLinesY: -3 }
+  const scroll = { ...wheel, normalized: true as const }
+  native.request.mockClear().mockRejectedValueOnce(new NativeError('SYSTEM_INPUT_REQUIRED', 'Only the system mouse can scroll it.'))
+  const refused = await call({ method: 'scroll', params: scroll })
+  expect(JSON.stringify(refused.content)).toContain('SYSTEM_INPUT_REQUIRED')
+  expect(native.request).toHaveBeenCalledExactlyOnceWith('scroll', wheel, expect.any(AbortSignal), expect.any(String), undefined)
+  expect(ask).not.toHaveBeenCalled()
+  native.request.mockClear().mockResolvedValue({ dispatched: true })
+  const system = { ...scroll, useSystemInput: true }
+  for (const asked of [1, 2]) {
+    const result = await call({ method: 'scroll', params: system })
+    expect(result.isError).toBe(!allow)
+    expect(ask).toHaveBeenCalledTimes(allow ? asked : 0)
+    if (allow) expect(native.request).toHaveBeenLastCalledWith('scroll', { ...wheel, useSystemInput: true }, expect.any(AbortSignal), expect.any(String), undefined)
+    else expect(JSON.stringify(result.content)).toContain('useSystemInput')
+  }
+  if (!allow) expect(native.request).not.toHaveBeenCalled()
+  expect(routes).toEqual(allow ? [false, true, true] : [undefined])
 })

@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { AgentFileEntry, AgentPresetRow } from '@deepseek-ai/dsh-agent-preset-registry/types'
-import { AGENT_PRESET_SETTINGS_NS, requiresCodingTools, writeDefaultPreset } from './settings-store.ts'
+import { AGENT_PRESET_SETTINGS_NS, chatForm, requiresCodingTools, writeDefaultPreset } from './settings-store.ts'
 
 /** The read-only composition viewer over one preset. */
 export interface PresetView {
@@ -191,6 +191,21 @@ export class AgentPresetSectionController {
    */
   async makeDefault(id: string, sync?: (id: string) => Promise<string | undefined>): Promise<void> {
     await this.save(() => writeDefaultPreset(this.ctx, id), sync)
+  }
+
+  /** Offer or hide the built-in Chat preset. Started Sessions and the default stay unchanged.
+   * @param enabled Whether Web offers Chat for new tasks.
+   * @param sync Moves the current blank Chat task to the default when Chat is hidden.
+   * @returns Once saved and refreshed; a refused write remains visible in the section.
+   */
+  async setChat(enabled: boolean, sync?: (id: string) => Promise<string | undefined>): Promise<void> {
+    await this.save(async () => {
+      const form = chatForm(this.ctx)
+      const saved = await form.set('chatEnabled', enabled)
+      // The first use of Chat can save the same choice while this page is open, which refuses this write.
+      if (saved || form.getSnapshot().value?.chatEnabled === enabled) return undefined
+      return this.ctx.locale.bind('settings.agentPreset')('chatSaveError')
+    }, sync)
   }
 
   /** Replace a hidden built-in default after accepted Coding Tools changes.

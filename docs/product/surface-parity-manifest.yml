@@ -196,7 +196,7 @@
 - id: sessions.list-search
   what: List and search sessions
   domain: api/session-controller
-  remote: [session.list, session.search]
+  remote: [session.list, session.searchStream]
   sdk: none
   acp: session/list
   headless: none
@@ -346,7 +346,7 @@
   sdk: none
   acp: none
   headless: none
-  gui: ui-sidebar-documentpreview
+  gui: ui-sidebar-documentpreview, ui-code-viewer
   terminal: exempt
   reason: Rendered Office, PDF and HTML previews need a graphics surface; open-in-app covers them.
   expires: 2027-01-06

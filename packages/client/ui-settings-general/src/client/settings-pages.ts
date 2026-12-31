@@ -77,7 +77,6 @@ const GENERAL_PAGES: readonly PageSpec[] = [
   { id: 'general.conversation', label: 'page.conversation', parts: [
     { group: 'display', items: ['permission'], label: 'page.newSessions' },
     { group: 'display', label: 'general.group.display' },
-    { group: 'display', items: ['new-file-preview'], label: 'page.files' },
   ] },
   { id: 'general.shortcuts', label: 'page.shortcuts', parts: [{ group: 'interaction', items: ['shortcuts'] }] },
   { id: 'general.notifications', label: 'general.group.notifications', parts: [{ group: 'notifications' }] },

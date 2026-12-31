@@ -12,7 +12,9 @@ import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-tools'
-import type { AgentFileDocument, AgentFileEntry, AgentFileRoster, AgentFileStore, AgentPresetDocument, AgentPresetRoster } from './types.ts'
+import type {
+  AgentFileDocument, AgentFileEntry, AgentFileRoster, AgentFileStore, AgentPresetDocument, AgentPresetRoster, PresetDisplaySource,
+} from './types.ts'
 import { entryListProblem, type PresetDefinition } from './definition.ts'
 import type { AgentPreset, Config } from './preset.ts'
 import { agentPresetProjectionDefinition, agentPresetSelectableProjectionDefinition } from './session.ts'
@@ -462,6 +464,23 @@ export class AgentPresetRegistry extends TypertRemoteService {
   @Remote('composed')
   remoteComposedPreset(agent: Agent): Promise<string | null> {
     return Promise.resolve(this.composedPreset(agent.ctx) ?? null)
+  }
+
+  /** Read the display metadata for the preset a Session records.
+   * @param agent Target Agent.
+   * @returns The recorded preset's display source, or null when none is recorded or its definition is unavailable.
+   */
+  @Remote('label')
+  remoteLabel(agent: Agent): PresetDisplaySource | null {
+    const id = this.presetForSession(agent.session)
+    if (id === null) return null
+    const config = this.definitions.get(id)?.config
+    if (config === undefined) return null
+    return {
+      id,
+      ...(config.name === undefined ? {} : { name: config.name }),
+      ...(config.description === undefined ? {} : { description: config.description }),
+    }
   }
 
   /** Read a service supplied inside an Agent's isolated preset group.

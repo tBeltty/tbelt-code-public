@@ -257,6 +257,27 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })))
 })
 
+describe('SessionProjectionCache Session deletion', () => {
+  it('removes the stored records of deleted Sessions and keeps the others', async () => {
+    const { ctx, root, cache } = await harness()
+    const ids = ['deleted', 'deleted-child', 'kept'].map(id => brandString<SessionId>(id))
+    for (const id of ids) {
+      const { session, owner } = await ownedSession(ctx, id)
+      mark(session, [`text of ${id}`])
+      await cache.write(session)
+      await owner.dispose()
+    }
+    expect(await readFile(recordPath(root, ids[0]!), 'utf8')).toContain('text of deleted')
+
+    await ctx.parallel('workspace/session-deleted', { sessionIds: [ids[0]!, ids[1]!, brandString<SessionId>('never-cached')] })
+
+    await expect(readFile(recordPath(root, ids[0]!), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(recordPath(root, ids[1]!), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(cache.checkpointRowsForHeader(headerOf(ids[0]!))).toBeUndefined()
+    expect(await readFile(recordPath(root, ids[2]!), 'utf8')).toContain('text of kept')
+  })
+})
+
 describe('SessionProjectionCache write policy', () => {
   it('writes a durable checkpoint at turn/end (mandatory point)', async () => {
     const { ctx, root } = await harness()

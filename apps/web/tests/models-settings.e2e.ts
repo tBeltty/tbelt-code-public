@@ -253,7 +253,7 @@ describe('web e2e: Models settings page configures a dormant provider', () => {
     )
 
     const search = picker.getByRole('searchbox', { name: 'Search models' })
-    await search.fill('highspeed')
+    await search.fill('M2.7-highspeed')
     await expect.poll(async () => boxes.count()).toBe(1)
     await picker.getByRole('button', { name: 'Deselect all' }).click()
     expect(await boxes.evaluateAll(nodes => nodes.map(node => (node as HTMLInputElement).checked))).toEqual(

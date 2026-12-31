@@ -37,9 +37,13 @@ describe('terminal profile', () => {
   })
 
   it('mounts no browser view', () => {
-    const views = entries.filter(entry => entry.id?.startsWith('ui-'))
+    const views = entries.filter(entry => entry.id?.startsWith('ui-') || entry.id === 'input-trigger' || entry.id === 'client-commands')
     expect(views.length).toBeGreaterThan(0)
     expect(views.filter(entry => entry.disabled !== true).map(entry => entry.id)).toEqual([])
+  })
+
+  it('leaves the conversation search index alone at startup', () => {
+    expect(byId('session-search-sqlite')).toMatchObject({ config: { warmup: false } })
   })
 
   it('mounts no analytics or telemetry plugin', () => {

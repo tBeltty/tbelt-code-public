@@ -21,7 +21,7 @@ import { CuaPermissionStore } from './permission-store.ts'
 import { ApplicationAuthorizationResult, installCuaAccess } from './access.ts'
 import type { CuaApplicationGrant, CuaApplicationId, CuaSystemPermission } from './access-types.ts'
 import type { CuaAppHandle, CuaCompanionLauncher, CuaOperation, CuaOperationInput, CuaOperationSubmitEvent, CuaStartupCapabilities } from './types.ts'
-import { ApplicationIcon, AppResult, NativeScreenshotResult, Request, SystemInputRequest, ScreenshotResult } from './protocol.ts'
+import { ApplicationIcon, AppResult, NativeScreenshotResult, RELATIVE_REPLACEMENT, Request, SystemInputRequest, SystemInputScrollRequest, ScreenshotResult } from './protocol.ts'
 import { CuaConfigFields, type CuaScreenshotTargetConfig, type CuaStandaloneRunCodeConfig } from './config.ts'
 import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
 import { CuaCoordinates } from './coordinates.ts'
@@ -36,13 +36,15 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 
 export { CuaAccess } from './access.ts'
 export type { CuaCompanionLauncher, CuaOperationInput, CuaOperationPrepareEvent, CuaOperationSubmitEvent, CuaStartupCapabilities } from './types.ts'
-export type { CuaPrograms } from './tool-registration.ts'
+export type { CuaProgramExtension, CuaPrograms } from './tool-registration.ts'
 
 /** Native executable and per-operation resource bounds. */
 export interface CuaConfig {
+  /** Count actions from every Agent using this provider as external input for other connections. Off by default. */
+  simulateUserInput: boolean
   /** Override the profile preference. Without either setting, explicit system input is blocked. */
   blockSystemInput?: boolean | undefined
-  /** Ask once per live Session before explicitly requested system keyboard or mouse input. */
+  /** Accepted for existing profiles. Each system keyboard or mouse input asks the user; false only logs a warning. */
   requireSystemInputApproval: boolean
   /**
    * Timeout in milliseconds for application and system-input approval prompts and the first-use notice;
@@ -60,6 +62,8 @@ export interface CuaConfig {
    * Set this field in Cordis configuration files. It is absent from settings forms and changes reload the provider.
    */
   offerSkill: boolean
+  /** Disclose full CUA API guidance through the `computer-use` runtime skill when `offerSkill`, `skills`, and `skill` are available. */
+  progressiveDisclosure: boolean
   /** Dedicated persistent program limits, independent of the profile's PTC runtime. */
   standaloneRunCode: CuaStandaloneRunCodeConfig
   /**
@@ -72,9 +76,9 @@ export interface CuaConfig {
     /** Unbranded digest at the profile configuration boundary; admitted by the Config schema. */
     id: string
   }>
-  /** Absolute executable inside the signed macOS helper .app; omission prepares the package-owned application. */
+  /** Absolute helper executable, inside the signed application on macOS. Omit to use the prebuilt helper. */
   helperPath?: string
-  /** Maximum time in milliseconds for native component preparation. */
+  /** Retained for existing profiles. The provider starts a prebuilt helper and ignores this timeout. */
   buildTimeoutMs: number
   /** Deadline for one native operation, including capture and AX traversal. */
   timeoutMs: number
@@ -136,6 +140,17 @@ function requestViolation(issue: z.core.$ZodIssue, base: readonly PropertyKey[] 
 
 /** Parse the tool request; refinements the parameter schema cannot express fail as argument errors. */
 function parseRequest<T>(schema: z.ZodType<T>, args: unknown): T {
+  // Do not advertise the retired option. Its old false value already meant screenshot pixels.
+  if (args && typeof args === 'object' && 'method' in args && typeof args.method === 'string'
+    && ['mouseMove', 'click', 'drag', 'scroll'].includes(args.method) && 'params' in args
+    && args.params && typeof args.params === 'object' && 'relative' in args.params) {
+    const { relative, ...params } = args.params
+    if (relative !== false && relative !== undefined) {
+      const motion = 'moveBy' in params && params.moveBy === true
+      throw new ToolArgsError([motion ? 'params.relative: Omit relative for moveBy' : `params.relative: ${RELATIVE_REPLACEMENT}`])
+    }
+    args = { ...args, params }
+  }
   const parsed = schema.safeParse(args)
   if (!parsed.success) throw new ToolArgsError(parsed.error.issues.map(issue => requestViolation(issue)))
   return parsed.data
@@ -174,7 +189,7 @@ const repeatableMethods: ReadonlySet<CuaOperation['method']> = new Set<CuaOperat
   'getCapabilities', 'listApps', 'findApps', 'getApp', 'launchApp', 'activate', 'show', 'listWindows', 'getState', 'listActions',
   'getActionSchema', 'screenshot',
 ])
-/** Operations that accept the system-input option and so report an input route. */
+/** Operations that accept the system-input option on every provider with system input, and so report an input route. */
 const routedInputMethods: ReadonlySet<string> = new Set(['mouseMove', 'toggleMouse', 'click', 'drag', 'pressKey', 'sendKeyEvent'])
 
 type ScreenshotValue = z.infer<typeof ScreenshotResult> & { attachment: { [K in keyof ImageAttachmentRef]: ImageAttachmentRef[K] } }
@@ -235,8 +250,8 @@ export interface CuaBackend {
    */
   getGuidance(kind: 'raw' | 'standalone', systemInput: boolean): string
   capabilities: CuaStartupCapabilities
-  /** Operations that always use the system mouse or keyboard, without `useSystemInput`; omission means none. */
-  systemInputMethods?: readonly CuaOperation['method'][]
+  /** Whether `scroll` accepts `useSystemInput`; omission means that it never uses the system mouse. */
+  systemInputScroll?: boolean
   /** Preserve discovery PIDs when getApp accepts a decimal PID as an exact process selector. */
   acceptsPidSelector?: boolean
   /** Opt in to connection-scoped getHeldInputs and releaseHeldInputs; omission preserves the provider's existing protocol. */
@@ -268,11 +283,20 @@ function resolveApprovalTimeoutMs(ctx: Context, approvalTimeoutMs: number | fals
  */
 export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend): NativeClientConfig {
   const { helperPath } = backend
+  if (config.simulateUserInput) {
+    ctx.logger.warn('CUA simulateUserInput is enabled for all sessions using this provider. '
+      + 'Other connections to the same helper treat their actions as external input.')
+  }
+  if (!config.requireSystemInputApproval) {
+    ctx.logger.warn('requireSystemInputApproval: false no longer has an effect. '
+      + 'Each use of the system mouse or keyboard asks the user.')
+  }
   const preference = ctx.get('cuaInputPreference')
   const blocked = () => config.blockSystemInput ?? preference?.blocked.get() ?? true
   const approvalTimeoutMs = resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs)
   const native: NativeClientConfig = {
     helperPath, cwd: process.cwd(), timeoutMs: config.timeoutMs, axTimeoutMs: config.axTimeoutMs,
+    ...config.simulateUserInput && { simulateUserInput: true },
     connectTimeoutMs: config.connectTimeoutMs, screenshotTimeoutMs: config.screenshotTimeoutMs,
     maxRequestBytes: config.maxRequestBytes, maxResponseBytes: config.maxResponseBytes, graceMs: config.graceMs,
     textEventIntervalMs: config.textEventIntervalMs, maxClickHoldMs: config.maxClickHoldMs,
@@ -305,8 +329,10 @@ export function installCua(ctx: Context, config: CuaConfig, backend: CuaBackend)
       yield installCuaRuntime(ctx, config, backend, native, access, backend.capabilities.systemInput === true && !blocked())
     }
   }, 'dsh-cua.provider')
-  // Providers also run without a skill registry; outside the runtime above, the skill survives system-input changes.
-  if (config.offerSkill) ctx.inject(['skills'], registerComputerUseSkill)
+  // When agentPreset is false with progressiveDisclosure on, mountCuaSkill owns the global `computer-use` registration.
+  if (config.offerSkill && (config.agentPreset !== false || !config.progressiveDisclosure)) {
+    ctx.inject(['skills'], registerComputerUseSkill)
+  }
   return native
 }
 
@@ -314,12 +340,14 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
   access: ReturnType<typeof installCuaAccess>, systemInput: boolean): () => void | Promise<void> {
   const heldInputs = backend.heldInputState ? new CuaHeldInputs(ctx) : undefined
   const systemInputControl = systemInput
-    ? new SystemInputControl(ctx, config.requireSystemInputApproval, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs))
+    ? new SystemInputControl(ctx, resolveApprovalTimeoutMs(ctx, config.approvalTimeoutMs))
     : undefined
-  const requestSchema = systemInput ? SystemInputRequest : Request
+  const systemInputScroll = systemInput && backend.systemInputScroll === true
+  const baseRequestSchema = systemInput ? SystemInputRequest : Request
+  const requestSchema = systemInputScroll ? SystemInputScrollRequest : baseRequestSchema
   const formatGuidance = (text: string): string => {
     const inputGuidance = heldInputs ? withHeldInputGuidance(text) : text
-    const instructions = systemInput ? withSystemInputGuidance(inputGuidance) : inputGuidance
+    const instructions = systemInput ? withSystemInputGuidance(inputGuidance, systemInputScroll) : inputGuidance
     return `${instructions}\n\nAccessibility tree defaults: maxElements=${config.maxElements}, maxDepth=${config.maxDepth}.\n\nMaximum click holdMs: ${config.maxClickHoldMs} ms.`
   }
   const guidance = formatGuidance(backend.getGuidance('raw', systemInput))
@@ -435,7 +463,8 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
             : method === 'drag' ? { ...params, durationMs: config.dragDurationMs, steps: config.dragSteps }
               : params
       // Only the provider knows the route of a held mouse button's press, which its release follows.
-      const inputRoute = routedInputMethods.has(method) && !followsPress ? useSystemInput === true : undefined
+      const routed = routedInputMethods.has(method) || systemInputScroll && method === 'scroll'
+      const inputRoute = routed && !followsPress ? useSystemInput === true : undefined
       const requestNative = () => submit(execution, method, parsedParams, nativeParams, signal, inputRoute)
       const confirmRead = (request.method === 'getState' || request.method === 'screenshot') && request.params.windowId
         ? backend.windowRead?.({ agent, client, access, appHandle: request.params.appHandle as CuaAppHandle,
@@ -538,7 +567,6 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
         if (repeatableMethods.has(method) || !('appHandle' in params)) return argumentScope(ctx, execution)
         // A release follows the route of its press, which only the provider knows.
         const system = 'useSystemInput' in params && params.useSystemInput === true
-          || backend.systemInputMethods?.includes(method) === true
           || systemInput && 'direction' in params && params.direction === 'up'
         const connection = execution.agent && clients.get(execution.agent)
         if (system || connection === undefined) return undefined
@@ -588,8 +616,30 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
             signal.throwIfAborted()
             return result
           }
-          const result = 'appHandle' in request.params
-            ? access.run(nativeClient, request.params.appHandle as CuaAppHandle, signal, dispatch, route?.prepare)
+          const targetAppHandle = 'appHandle' in request.params ? request.params.appHandle : undefined
+          const result = targetAppHandle !== undefined
+            ? access.run(nativeClient, targetAppHandle as CuaAppHandle, signal, async (authorized) => {
+              if (route?.prepare && backend.capabilities.methods.includes('activate')) {
+                coordinates.parameters(request)
+                try {
+                  const activation: Record<string, JsonValue> = { appHandle: targetAppHandle }
+                  if (request.method === 'mouseMove' && 'moveBy' in request.params) activation.windowId = request.params.windowId
+                  await nativeClient.request('activate', activation, authorized)
+                } catch (error) {
+                  if (!authorized.aborted && error instanceof NativeError) {
+                    if (error.code === 'POINTER_OUTSIDE_WINDOW') throw error
+                    throw new NativeError(
+                      'SYSTEM_INPUT_APPROVED',
+                      `The user approved this system input, but no input was sent because reactivating the target application failed (${error.message}). Check the failure and window state before retrying; a retry with useSystemInput: true asks the user again.`,
+                      { cause: error },
+                    )
+                  }
+                  throw error
+                }
+                authorized.throwIfAborted()
+              }
+              return dispatch(authorized)
+            }, route?.prepare)
             : dispatch(signal)
           return result.finally(() => {
             if (nativeClient.cleanupSettled) retire(agent, nativeClient)
@@ -642,6 +692,8 @@ declare module '@deepseek-ai/cordis' {
     }
     /** Companion launch of the loaded platform provider; absent where its helper holds no grant worth sharing. */
     cuaCompanionLauncher: CuaCompanionLauncher
+    /** Bundled capture helper executable path from a platform provider that ships it outside app-cast. */
+    cuaAppCastHelperPath: string
   }
 }
 

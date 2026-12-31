@@ -131,7 +131,7 @@ describe('directory-picker-browse client half', () => {
     const injected = (await readInjected(runtime)) as () => { t: (key: string) => string }
     const { t } = injected()
     // es is the shipped default locale.
-    expect(t('browser.title')).toBe('Elegir carpeta del espacio de trabajo')
+    expect(t('browser.title')).toBe('Elegir carpeta')
     expect(t('browser.newFolder')).toBe('Nueva carpeta')
     expect(t('browser.showHidden')).toBe('Mostrar archivos ocultos')
   })
@@ -193,7 +193,7 @@ describe('directory-picker-browse client half', () => {
     await runtime.root.declare({}, () => null)
     runtime.renderRoot()
     const injected = runtime.factoryOf('directory.browser.dialog').inject as () => { t: (key: string) => string }
-    expect(injected().t('browser.title')).toBe('Elegir carpeta del espacio de trabajo')
+    expect(injected().t('browser.title')).toBe('Elegir carpeta')
   })
 
   it('serves an owner with its own listing source, without offering folder creation it did not supply', async () => {

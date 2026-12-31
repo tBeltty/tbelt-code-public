@@ -187,7 +187,7 @@ export class WorktreeReclamation {
   }
 
   /**
-   * Whether no unarchived Session still refers to the checkout: by a recorded
+   * Whether no Workspace has a folder in the checkout and no unarchived Session still refers to it: by a recorded
    * creation, inherited or own, or by a working directory inside it. A Session
    * beneath an archived subagent ancestor counts as archived, as its own
    * archive admission does. Processes are not consulted: Git refuses a
@@ -198,6 +198,7 @@ export class WorktreeReclamation {
     const ctx = this.ctx
     const signal = this.lifetime.signal
     signal.throwIfAborted()
+    if (ctx.workspaceRegistry.usersOf(worktree.path).length > 0) return false
     const records = await ctx.sessionQuery.listSessions(signal)
     const headers = new Map(records.map(record => [record.header.id, record.header] as const))
     const archived = new Set(ctx.workspaceRegistry.archivedSessionIds)

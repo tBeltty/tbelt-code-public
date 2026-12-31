@@ -1,5 +1,5 @@
-/** The bundle's plugin row composes with real persistence and Workspace services through the Loader. */
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+/** The plugin row composes with real persistence and Workspace services through the Loader. */
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -8,16 +8,18 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
+import * as AgentRegistry from '@deepseek-ai/dsh-agent'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ImageAttachmentRef, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { ConnectionFetchRoute } from '@deepseek-ai/dsh-client-connection'
 import * as SessionStore from '@deepseek-ai/dsh-session-store'
 import { SessionId } from '@deepseek-ai/dsh-session'
-import * as SessionDataPersisted from '@deepseek-ai/dsh-session-data-persisted'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import * as SessionDataPersisted from '@deepseek-ai/dsh-session-data-persisted'
 import * as SessionProjection from '@deepseek-ai/dsh-session-projection'
-import { titleProjectionDefinition } from '@deepseek-ai/dsh-session-title'
 import * as SessionProjectionCache from '@deepseek-ai/dsh-session-projection-cache'
+import * as SessionTitle from '@deepseek-ai/dsh-session-title'
 import * as Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
@@ -28,6 +30,7 @@ import { UPLOAD_PATH } from '../src/protocol.ts'
 import type { ExportSessionFile } from '../src/format.ts'
 import type { DeepseekChatImportLine } from '../src/types.ts'
 import type { PeerId, Principal, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
+import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface PrincipalMap {
@@ -70,6 +73,7 @@ async function boot(
   keyConfigured = true
   root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-deepseek-import-loader-')))
   const workspacePath = join(root, 'project')
+  const stagingDirectory = join(root, 'staging')
   await mkdir(workspacePath)
   const configPath = join(root, 'cordis.yml')
   await writeFile(configPath, [
@@ -77,7 +81,6 @@ async function boot(
     "- name: '@deepseek-ai/dsh-session-persistence-jsonl'",
     '  config:',
     `    root: ${JSON.stringify(join(root, 'sessions'))}`,
-    "- name: '@deepseek-ai/dsh-session-data-persisted'",
     "- name: '@deepseek-ai/dsh-storage'",
     "- name: '@deepseek-ai/dsh-storage-json'",
     '  config:',
@@ -86,7 +89,14 @@ async function boot(
     '  config:',
     '    backend: json',
     "- name: '@deepseek-ai/dsh-workspace'",
+    "- name: '@deepseek-ai/dsh-session-data-persisted'",
+    "- name: '@deepseek-ai/dsh-agent'",
     "- name: '@deepseek-ai/dsh-session-projection'",
+    "- name: '@deepseek-ai/dsh-session-title'",
+    '  config:',
+    '    fallbackMaxWords: 8',
+    '    fallbackMaxBytes: 80',
+    '    maxTitleBytes: 80',
     ...projectionCache
       ? ["- name: '@deepseek-ai/dsh-session-projection-cache'", '  config:', '    writeEveryEvents: 1', '    writeIntervalMs: 1000']
       : [],
@@ -96,6 +106,7 @@ async function boot(
     '  config:',
     '    maxSessions: 1',
     '    maxUploadBytes: 4096',
+    `    stagingDirectory: ${JSON.stringify(stagingDirectory)}`,
     '',
   ].join('\n'))
 
@@ -117,12 +128,14 @@ async function boot(
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-session-store', SessionStore],
     ['@deepseek-ai/dsh-session-persistence-jsonl', JsonlPersistence],
-    ['@deepseek-ai/dsh-session-data-persisted', SessionDataPersisted],
     ['@deepseek-ai/dsh-storage', Storage],
     ['@deepseek-ai/dsh-storage-json', StorageJson],
     ['@deepseek-ai/dsh-storage-domain', StorageDomain],
     ['@deepseek-ai/dsh-workspace', Workspace],
+    ['@deepseek-ai/dsh-session-data-persisted', SessionDataPersisted],
+    ['@deepseek-ai/dsh-agent', AgentRegistry],
     ['@deepseek-ai/dsh-session-projection', SessionProjection],
+    ['@deepseek-ai/dsh-session-title', SessionTitle],
     ['@deepseek-ai/dsh-session-projection-cache', SessionProjectionCache],
     ['@deepseek-ai/dsh-typert-registry', TypertRegistry],
     ['@deepseek-ai/dsh-deepseek-chat-import', DeepseekChatImport],
@@ -138,24 +151,38 @@ async function boot(
   await context.loader.await()
 
   const ctx = context
+  ctx.agents.setFactory({
+    async start(ownerCtx, request) {
+      if (request.kind !== 'data') throw new Error('the import creates Agents from data only')
+      const { data } = request
+      const session = ctx.sessions.prepare(data, { mode: 'create' })
+      // As the agent loop does: store the seed and markers before the Session enters the store.
+      await data.flush()
+      const leave = ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+      const agent = {} as Agent
+      Object.assign(agent, { id: session.id, session, status: 'idle', ctx: ownerCtx })
+      await registerTestAgent(ctx, agent)
+      return { agent, dispose: async () => { leave(); await data.close() } }
+    },
+  })
   const workspace = await ctx.workspaceRegistry.create(workspacePath)
-  const post = (body: Uint8Array): Promise<Response> => {
+  const post = (body: Uint8Array, workspaceId: string = workspace.id): Promise<Response> => {
     const route = routes.get(UPLOAD_PATH)
     if (route === undefined) throw new Error('upload route is not registered')
-    return route.fetch(new Request(`http://127.0.0.1${UPLOAD_PATH}?workspaceId=${workspace.id}`, {
+    return route.fetch(new Request(`http://127.0.0.1${UPLOAD_PATH}?workspaceId=${workspaceId}`, {
       method: 'POST', body: new Uint8Array(body), headers: { 'content-type': 'application/octet-stream' },
     }))
   }
-  await ctx.sessionProjections.register(titleProjectionDefinition)
   const importer = [...ctx.loader.entries()].find(entry => entry.options.id === 'deepseek-chat-import')
-  return { ctx, routes, workspace, workspacePath, post, importer }
+  return { ctx, routes, workspace, workspacePath, stagingDirectory, post, importer }
 }
 
 const lines = async (response: Response): Promise<DeepseekChatImportLine[]> =>
   (await response.text()).split('\n').filter(line => line !== '').map(line => JSON.parse(line) as DeepseekChatImportLine)
 
 it('imports an uploaded archive through the registered route into a chosen Workspace', async () => {
-  const { ctx, routes, workspace, workspacePath, post } = await boot()
+  const { ctx, routes, workspace, workspacePath, stagingDirectory, post } = await boot()
   const signal = new AbortController().signal
   const as = (principal: Principal) => ctx.extend({
     invocation: {
@@ -171,6 +198,7 @@ it('imports an uploaded archive through the registered route into a chosen Works
   expect(() => as({ kind: 'test-guest', guest: 'viewer' }).limits(signal))
     .toThrow(expect.objectContaining({ code: 'deepseekChatImport/owner-only', message: 'only the owner may import DeepSeek chat exports' }))
   expect(routes.get(UPLOAD_PATH)).toMatchObject({ methods: ['POST'], requestBody: 'streaming' })
+  expect([...routes.keys()]).toEqual([UPLOAD_PATH])
 
   // An unsupported image type exercises the Host log: it stays a placeholder.
   const pictured = chat('new', 2_000)
@@ -198,23 +226,31 @@ it('imports an uploaded archive through the registered route into a chosen Works
   expect(result).toMatchObject({ workspaceId: workspace.id, workspacePath, conversationCount: 2, omittedByLimit: 1, skipped: [] })
   expect(result.sessionIds).toHaveLength(1)
   const sessionId = SessionId(result.sessionIds[0]!)
+  // The upload was staged in the configured directory, which the import leaves empty.
+  expect(await readdir(stagingDirectory)).toEqual([])
 
   const stored = await ctx.sessionPersistence.list()
   expect(stored.map(snapshot => [snapshot.header.id, snapshot.header.cwd, snapshot.header.createdAt]))
     .toEqual([[sessionId, workspacePath, BASE + 1_999]])
+  // The Agent created on the imported data announced the Session, so the cache writes its rows and the cold list reads
+  // the title. The cache starts that write without the import waiting for it, so the row is read once it has landed.
+  expect(ctx.sessions.get(sessionId)).toBeUndefined()
+  const header = stored[0]!.header
+  await vi.waitFor(() => {
+    expect(ctx.sessionProjectionCache.checkpointRowsForHeader(header)).toBeDefined()
+    expect(ctx.sessionProjections.getProjectionsFromCache(header, ['title'])?.values).toEqual({ title: 'title new' })
+  })
   const handle = await ctx.sessionPersistence.open(sessionId, 'read')
   try {
     const { events } = await handle.read()
     expect(events.map(event => event.type)).toEqual([
-      'turn/start', 'step/start', 'system/message', 'user/message', 'assistant/message', 'step/end', 'turn/end', 'session/title',
+      'turn/start', 'step/start', 'system/message', 'user/message', 'assistant/message', 'step/end', 'turn/end', 'session/title', 'session/end-seed',
     ])
     expect(JSON.stringify(events)).toContain('answer new')
   } finally {
     await handle.close()
   }
   expect(ctx.workspaceRegistry.get(workspace.id)?.sessionIds).toEqual([sessionId])
-  // The Session list reads titles from this cache and opens no log, so the title must be there before anyone opens the Session.
-  expect(ctx.sessionProjections.getProjectionsFromCache(stored[0]!.header, ['title'])?.values).toEqual({ title: 'title new' })
   // A failure outside the archive and the conversations is logged and ends the answer without an outcome.
   const logged = vi.spyOn(ctx.logger, 'error').mockImplementation(() => {})
   const registry = ctx.workspaceRegistry
@@ -230,6 +266,9 @@ it('imports an uploaded archive through the registered route into a chosen Works
   }))).text()).rejects.toThrow('registry broken')
   expect(logged).toHaveBeenCalledWith('deepseek-chat-import: import failed', new Error('registry broken'))
   lookup.mockRestore()
+  // An id the registry holds no Workspace for is answered before the archive is read.
+  expect(await lines(await post(new Uint8Array(4097), 'unregistered')))
+    .toEqual([{ type: 'outcome', outcome: { ok: false, error: { reason: 'workspace-not-found', message: 'workspace unregistered does not exist' } } }])
   expect(await lines(await post(new Uint8Array(4097))))
     .toEqual([{ type: 'outcome', outcome: { ok: false, error: { reason: 'too-large', message: 'the archive exceeds 4096 bytes' } } }])
 
@@ -259,6 +298,8 @@ it('cancels a running import when the plugin unloads and finishes unloading only
     'chat_sessions/pictured_files/a.png': new Uint8Array([1]),
   }))
   await saving.promise
+  const writing = () => ctx.waterfall('connection/unfinished-write', () => false)
+  expect(writing()).toBe(true)
   expect(await lines(await post(new Uint8Array(1))))
     .toEqual([{ type: 'outcome', outcome: { ok: false, error: { reason: 'busy', message: 'another import is running' } } }])
   let unloaded = false
@@ -274,6 +315,7 @@ it('cancels a running import when the plugin unloads and finishes unloading only
 
 it('imports without the optional projection cache', async () => {
   const { ctx, post } = await boot(undefined, false)
+  expect(ctx.waterfall('connection/unfinished-write', () => false)).toBe(false)
   const answer = await lines(await post(zipSync({
     'manifest.json': strToU8('{"export_format_version":3}'),
     'chat_session_index.json': strToU8(JSON.stringify([

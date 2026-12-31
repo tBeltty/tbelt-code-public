@@ -47,12 +47,11 @@ import { watchWindowActivity } from '../src/recent-activity.ts'
 import { StateResult } from '@deepseek-ai/dsh-cua/protocol'
 import * as NativeProvider from '../src/index.ts'
 import { NativeError, NativeClient, type NativePrepare } from '@deepseek-ai/dsh-cua/native-client'
-import type { NativeBuildSpec } from '../src/native-build.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const native = vi.hoisted(() => ({
   connect: vi.fn<typeof import('../src/shared-native.ts')['createSharedNativeChannel']>(),
-  prepare: vi.fn<(spec: NativeBuildSpec) => Promise<string>>(),
+  prepare: vi.fn<typeof import('../src/native-build.ts')['resolveNativeExecutable']>(),
   architecture: vi.fn(() => 'arm64' as const),
   cleanup: vi.fn<NativeClient['requestCleanup']>(),
   request: vi.fn<NativeClient['request']>(), dispose: vi.fn(), instances: [] as Array<{ disposed: boolean; dispose: () => Promise<void> }>,
@@ -62,7 +61,7 @@ vi.mock('../src/shared-native.ts', () => ({ createSharedNativeChannel: native.co
 vi.mock('../src/native-build.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/native-build.ts')>(),
   nativeHostArchitecture: native.architecture,
-  prepareNativeExecutable: native.prepare,
+  resolveNativeExecutable: native.prepare,
 }))
 vi.mock('@deepseek-ai/dsh-cua/native-client', async importOriginal => ({
   ...await importOriginal<typeof import('@deepseek-ai/dsh-cua/native-client')>(),
@@ -111,9 +110,11 @@ const config = {
   permissionPollIntervalMs: 1000, recentActivityWindowMs: 30_000,
   inputGap: NativeProvider.Config({}).inputGap,
   blockSystemInput: false, requireSystemInputApproval: true, approvalTimeoutMs: 30_000,
-  agentPreset: false, offerSkill: false,
+  agentPreset: false, offerSkill: false, simulateUserInput: false,
+  progressiveDisclosure: true,
   standaloneRunCode: CuaConfig({}).standaloneRunCode,
-  helperPath: resolve('fixture-helper'), sourceSigning: 'ad-hoc', buildTimeoutMs: 300_000, timeoutMs: 10_000, connectTimeoutMs: 5000, screenshotTimeoutMs: 5000, axTimeoutMs: 3000, maxRequestBytes: 1024, maxResponseBytes: 4096, maxClipboardBytes: 8192, pasteReadTimeoutMs: 1000, maxAppMatches: 20,
+  sourceSigning: 'ad-hoc', buildTimeoutMs: 300_000,
+  helperPath: resolve('fixture-helper'), timeoutMs: 10_000, connectTimeoutMs: 5000, screenshotTimeoutMs: 5000, axTimeoutMs: 3000, maxRequestBytes: 1024, maxResponseBytes: 4096, maxClipboardBytes: 8192, pasteReadTimeoutMs: 1000, maxAppMatches: 20,
   graceMs: 10, textEventIntervalMs: 8, maxClickHoldMs: 7000, maxElements: 64, maxDepth: 8, dragDurationMs: 200, dragSteps: 10,
 } satisfies Omit<NativeProvider.Config, 'allowedApps'>
 
@@ -149,22 +150,11 @@ it('resolves input gap overrides independently for each macOS action', () => {
   }
 })
 
-it('defaults to ad-hoc signing and requires a keychain path for certificate signing', () => {
-  expect(NativeProvider.Config({}).sourceSigning).toBe('ad-hoc')
-  expect(NativeProvider.Config({}).requireSystemInputApproval).toBe(true)
-  expect(NativeProvider.Config({ sourceSigning: 'ad-hoc' }).sourceSigning).toBe('ad-hoc')
-  for (const sourceSigning of [{ identity: 'Apple Development: Example', keychain: '/keychains/custom.keychain-db' }, { identity: 'ABC123', keychain: '/keychains/custom.keychain-db' }]) {
-    expect(NativeProvider.Config({ sourceSigning }).sourceSigning).toEqual(sourceSigning)
-  }
-  for (const sourceSigning of ['local-identity', 'developer-id', {}, { identity: 'Example' }, { identity: '' }, { identity: ' ' }, { identity: 'Example', keychain: 'relative' }, ...['-', '--help', '-Example', ' Example'].map(identity => ({ identity, keychain: '/keychains/custom.keychain-db' }))]) {
-    expect(() => NativeProvider.Config({ sourceSigning } as never)).toThrow()
-  }
-})
-
-it('projects shared controls and macOS signing without adding signing to the shared schema', async () => {
+it('keeps the existing signing and timeout fields in the profile schema', async () => {
   const project = await createConfigProjector()
   const projected = project(NativeProvider.Config, 'cua-macos')
-  for (const field of ['sourceSigning', 'permissionPollIntervalMs', 'agentPreset', 'helperPath']) {
+  expect(NativeProvider.Config({})).toMatchObject({ sourceSigning: 'ad-hoc', buildTimeoutMs: 300_000, requireSystemInputApproval: true })
+  for (const field of ['sourceSigning', 'buildTimeoutMs', 'permissionPollIntervalMs', 'agentPreset', 'helperPath']) {
     expect(projected.schema.anyOf?.[0]).toHaveProperty(`properties.${field}`)
   }
   expect(CuaConfig({})).toMatchObject({ maxElements: 2000, maxDepth: 25 })
@@ -175,8 +165,8 @@ it('projects shared controls and macOS signing without adding signing to the sha
   expect(() => NativeProvider.Config({ maxDepth: 513 })).toThrow()
   expect(CuaConfig({})).not.toHaveProperty('sourceSigning')
   expect(CuaConfig.dict).not.toHaveProperty('sourceSigning')
-  expect(NativeProvider.Config({ sourceSigning: 'ad-hoc', timeoutMs: 1234 })).toMatchObject({
-    agentPreset: 'ptc', sourceSigning: 'ad-hoc', permissionPollIntervalMs: 1000, timeoutMs: 1234,
+  expect(NativeProvider.Config({ timeoutMs: 1234 })).toMatchObject({
+    agentPreset: 'ptc', permissionPollIntervalMs: 1000, timeoutMs: 1234,
   })
 })
 
@@ -198,8 +188,7 @@ const imageMetadata = { pixelWidth: 1, pixelHeight: 1, bounds: { x: 2, y: 3, wid
 
 /** Node runtime program formats each PTC case runs under; `complete` renders a statement producing the program value. */
 const PTC_MODES = [
-  { mode: 'per-call', config: { executionMode: 'per-call' }, complete: (expression: string) => `return ${expression};` },
-  { mode: 'scoped REPL', config: { executionMode: 'persistent-in-memory', replScoped: true }, complete: (expression: string) => `${expression};` },
+  { mode: 'scoped REPL', config: {}, complete: (expression: string) => `${expression};` },
 ] as const satisfies readonly { mode: string; config: NodeRuntimeConfig; complete: (expression: string) => string }[]
 type PtcMode = typeof PTC_MODES[number]
 
@@ -386,6 +375,11 @@ async function selectApplication(f: Awaited<ReturnType<typeof setup>>) {
   expect(selected.isError).toBe(false)
 }
 
+/** Approve every use of the system mouse or keyboard, once each. */
+function approveSystemInput(f: Awaited<ReturnType<typeof setup>>) {
+  return vi.spyOn(f.ctx.userQuestions, 'ask').mockResolvedValue({ answers: [{ id: 'cua-system-input', selected: ['Allow once'] }] })
+}
+
 function activityStep(f: Awaited<ReturnType<typeof setup>>, signal = new AbortController().signal) {
   return f.ctx.waterfall('agent/pre-step', {
     agent: f.handle.agent, messages: [], turn: 1, step: 2, modelSelection: { provider: 'test', model: 'test' }, signal,
@@ -527,8 +521,9 @@ it('withholds denied windows and preserves a batch across interrupted authorizat
 it.each([
   { method: 'activate', caught: false }, { method: 'activate', caught: true }, { method: 'pressKey', caught: false },
 ])('reports a busy input refusal only through PTC ($method, caught: $caught)', async ({ method, caught }) => {
-  const f = await setup(undefined, PTC_MODES[0], { requireSystemInputApproval: false })
+  const f = await setup(undefined, PTC_MODES[0])
   await selectApplication(f)
+  approveSystemInput(f)
   const message = method === 'activate' ? 'Recent keyboard activity on this Mac. activate was not performed.'
     : 'Recent user input on this Mac. pressKey was not performed.'
   const sent: string[] = []
@@ -545,7 +540,9 @@ it.each([
   const result = await executeProgram(f, 'run_code', program, 'Show a window, activate it and show it again')
   expect(result.isError).toBe(!caught)
   if (result.isError) expect(result.error.message).toContain(message)
-  expect(sent).toEqual(caught ? ['show', method, 'show'] : ['show', method])
+  // An approved system input brings the application forward first.
+  const attempt = method === 'pressKey' ? ['activate', method] : [method]
+  expect(sent).toEqual(['show', ...attempt, ...caught ? ['show'] : []])
   const step = await f.ctx.waterfall('agent/pre-step', {
     agent: f.handle.agent, messages: [], turn: 1, step: 2, modelSelection: { provider: 'test', model: 'test' },
     signal: new AbortController().signal,
@@ -906,7 +903,7 @@ it('supplies configured resource bounds and clears registrations on unload', asy
     windows: [{ windowId: '7', appName: 'Fixture', title: 'Window', bounds: imageMetadata.bounds, isOnScreen: true, onCurrentSpace: true }] })
   await f.execute('getState', { appHandle: 'app-one' })
   expect(native.request).toHaveBeenLastCalledWith('getState', { appHandle: 'app-one', maxElements: 64, maxDepth: 8 }, expect.any(AbortSignal), brandString<ToolCallId>('lifecycle-2'), undefined)
-  await f.execute('drag', { appHandle: 'app-one', windowId: '7', fromX: 1, fromY: 2, toX: 3, toY: 4, relative: true })
+  await f.execute('drag', { appHandle: 'app-one', windowId: '7', fromX: 1, fromY: 2, toX: 3, toY: 4, normalized: true })
   expect(native.request).toHaveBeenLastCalledWith('drag', expect.objectContaining({ durationMs: 200, steps: 10 }), expect.any(AbortSignal), brandString<ToolCallId>('lifecycle-3'), undefined)
   await f.execute('paste', { appHandle: 'app-one', text: 'hello', format: 'text' })
   expect(native.request).toHaveBeenLastCalledWith('paste', expect.objectContaining({ maxClipboardBytes: 8192, pasteReadTimeoutMs: 1000, maxElements: 64, maxDepth: 8 }), expect.any(AbortSignal), brandString<ToolCallId>('lifecycle-4'), undefined)
@@ -1024,7 +1021,7 @@ it.each([100_000, 300])('maps final request-image pixels to native points under 
   native.request.mockResolvedValue({ dispatched: true })
   expect((await f.execute('click', { appHandle: 'app-one', windowId: '7', x: value.pixelWidth / 2, y: value.pixelHeight / 2 })).isError).toBe(false)
   expect(native.request).toHaveBeenLastCalledWith('click', { appHandle: 'app-one', windowId: '7', x: 200, y: 100 }, expect.any(AbortSignal), expect.any(String), undefined)
-  expect((await f.execute('click', { appHandle: 'app-one', windowId: '7', x: 999, y: 999, relative: true })).isError).toBe(false)
+  expect((await f.execute('click', { appHandle: 'app-one', windowId: '7', x: 999, y: 999, normalized: true })).isError).toBe(false)
   expect(native.request).toHaveBeenLastCalledWith('click', { appHandle: 'app-one', windowId: '7', x: 399, y: 199 }, expect.any(AbortSignal), expect.any(String), undefined)
 })
 
@@ -1226,22 +1223,38 @@ it.each([
   }
 })
 
-it('prepares the selected native component before registering CUA and creates no helper until a tool call', async () => {
+it('resolves the selected executable without spawning a process and creates no helper until a tool call', async () => {
   const f = await setup()
   await f.provider.dispose()
+  const spawn = vi.fn(() => { throw new Error('unexpected subprocess during activation') })
+  Object.assign(f.ctx.subprocess, { spawn })
   native.prepare.mockReset().mockResolvedValue(resolve('prepared-helper'))
-  await NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: [] })
+  const legacy = { buildTimeoutMs: 1, sourceSigning: { identity: 'Example', keychain: '/unavailable/keychain' } }
+  const settings = NativeProvider.Config({ ...automaticConfig, ...legacy, allowedApps: [] })
+  expect(settings).toMatchObject(legacy)
+  await NativeProvider.apply(f.ctx, settings)
   expect(native.prepare).toHaveBeenCalledTimes(1)
-  expect(native.prepare.mock.calls[0]![0].sourceSigning).toBe('ad-hoc')
+  expect(Object.keys(native.prepare.mock.calls[0]![0]).sort()).toEqual(['architecture', 'logger', 'packageRoot'])
+  expect(spawn).not.toHaveBeenCalled()
   expect(native.instances).toHaveLength(0)
   // The companion launcher opens a connection only when a Host starts a companion.
   expect(f.ctx.get('cuaCompanionLauncher')).toBeDefined()
   await f.execute()
   expect(native.instances).toHaveLength(1)
-  const signal = native.prepare.mock.calls[0]![0].signal
   await f.ctx.fiber.dispose()
-  expect(signal.aborted).toBe(true)
   expect(f.ctx.get('cuaCompanionLauncher')).toBeUndefined()
+})
+
+it('boots without a provider, tool or companion when the local helper was explicitly skipped', async () => {
+  const f = await setup()
+  await f.provider.dispose()
+  native.prepare.mockReset().mockResolvedValue(undefined)
+  const provider = await f.ctx.plugin(NativeProvider, automaticConfig)
+  expect(provider.state).toBe(FiberState.ACTIVE)
+  expect(f.ctx.get('cuaCompanionLauncher')).toBeUndefined()
+  expect(f.ctx.get('cuaAccess')).toBeUndefined()
+  expect(f.ctx.tools.getAll().some(tool => tool.name === 'cua')).toBe(false)
+  expect(native.instances).toHaveLength(0)
 })
 
 it('adds an installation-owned bridge URL when persistent PTC is available', async () => {
@@ -1252,11 +1265,11 @@ it('adds an installation-owned bridge URL when persistent PTC is available', asy
   await f.ctx.plugin(FileSystem)
   await f.ctx.plugin(Sandbox)
   await f.ctx.plugin(SandboxPolicy)
-  await f.ctx.plugin(NodeRuntime, { executionMode: 'persistent-in-memory' })
+  await f.ctx.plugin(NodeRuntime, {})
   expect(await text()).toContain(new URL('../../cua/lib/bridge.js', import.meta.url).href)
 })
 
-it('keeps Cordis loading until preparation succeeds and reports preparation failure through the fiber', async () => {
+it('keeps Cordis loading until lookup settles and reports a missing helper through the fiber', async () => {
   const f = await setup()
   await f.provider.dispose()
   const ready: PromiseWithResolvers<string> = Promise.withResolvers()
@@ -1270,15 +1283,15 @@ it('keeps Cordis loading until preparation succeeds and reports preparation fail
   await entered.promise
   expect(provider.state).toBe(FiberState.LOADING)
   expect(f.ctx.tools.getAll().some(tool => tool.name === 'cua')).toBe(false)
-  const failed = expect(provider.await()).rejects.toThrow('compiler unavailable')
-  ready.reject(new Error('compiler unavailable'))
+  const failed = expect(provider.await()).rejects.toThrow('helper unavailable')
+  ready.reject(new Error('helper unavailable'))
   await failed
   expect(provider.state).toBe(FiberState.FAILED)
   expect(f.ctx.tools.getAll().some(tool => tool.name === 'cua')).toBe(false)
   expect(native.instances).toHaveLength(0)
 })
 
-it('waits for canceled preparation and never publishes its late success', async () => {
+it('does not install a late lookup result on a disposed context', async () => {
   const f = await setup()
   await f.provider.dispose()
   const ready = Promise.withResolvers<string>()
@@ -1286,19 +1299,9 @@ it('waits for canceled preparation and never publishes its late success', async 
   native.prepare.mockReset().mockReturnValue(ready.promise)
   const starting = Promise.resolve(NativeProvider.apply(f.ctx, { ...automaticConfig, allowedApps: [] }))
   const failed = expect(starting).rejects.toThrow()
-  const signal = native.prepare.mock.calls[0]![0].signal
-  const aborted = new Promise<void>((resolve) => {
-    signal.addEventListener('abort', () => { resolve() }, { once: true })
-  })
-  let closed = false
-  const closing = f.ctx.fiber.dispose().then(() => { closed = true })
-  try {
-    await aborted
-    expect(closed).toBe(false)
-  } finally {
-    ready.resolve(resolve('late-helper'))
-    await Promise.all([closing, failed])
-  }
+  await f.ctx.fiber.dispose()
+  ready.resolve(resolve('late-helper'))
+  await failed
   expect(native.instances).toHaveLength(0)
 })
 
@@ -1410,7 +1413,7 @@ it('serves permission queries while a switch change drains the previous tool con
   expect((await f.execute('getCapabilities')).value).toMatchObject({ systemInput: true })
 })
 
-it('saves the switch in the profile while a home patch configures native signing', async () => {
+it('saves the switch without rewriting a home patch with legacy signing settings', async () => {
   const f = await permissionProfile([], { agentPreset: false, sourceSigning: 'ad-hoc', helperPath: config.helperPath })
   const homePatch = join(f.profile.home, 'cordis.patch.yml')
   const initialHome = await readFile(homePatch, 'utf8')
@@ -1420,6 +1423,7 @@ it('saves the switch in the profile while a home patch configures native signing
     expect((await f.execute('getCapabilities')).value).toMatchObject({ systemInput: !blocked })
     const saved = await readFile(f.profile.patchPath, 'utf8')
     expect(saved).toContain('id: ui-cua')
+    expect(saved).not.toContain('helperPath')
     expect(saved).not.toContain('sourceSigning')
     expect(await readFile(homePatch, 'utf8')).toBe(initialHome)
   }
@@ -1625,12 +1629,8 @@ it('routes permission actions through the macOS provider with the Client languag
 const hoverTarget = { appHandle: 'app-one', snapshotId: 'snapshot', elementId: '0' }
 const physicalHover = { ...hoverTarget, useSystemInput: true }
 
-async function hoverFixture(requireApproval = true) {
-  const f = await setup()
-  if (!requireApproval) {
-    await f.provider.dispose()
-    await f.ctx.plugin(NativeProvider, { ...config, requireSystemInputApproval: false })
-  }
+async function hoverFixture(overrides: Parameters<typeof setup>[2] = {}) {
+  const f = await setup(undefined, undefined, overrides)
   await thinkingTurn(f)
   const questions = await f.ctx.plugin(UserQuestions)
   const questionId = 'cua-system-input'
@@ -1670,6 +1670,56 @@ it('disables both approval deadlines when approvalTimeoutMs is false', async () 
   expect(asked).toEqual(['cua-app-access', 'cua-system-input'])
 })
 
+it('reports the replacement for active legacy coordinates and strips an explicit legacy default', async () => {
+  const f = await hoverFixture()
+  const p = { appHandle: 'app-one', windowId: '7', x: 2, y: 3 }
+  for (const method of ['mouseMove', 'click', 'drag', 'scroll']) {
+    const error = await f.execute(method, { ...p, relative: true })
+    expect(JSON.stringify(error.content)).toContain('params.relative: Use normalized instead of relative for window coordinates')
+  }
+  const motion = { ...p, moveBy: true }
+  expect(JSON.stringify((await f.execute('mouseMove', { ...motion, relative: true })).content)).toContain('Omit relative for moveBy')
+  expect(native.request).not.toHaveBeenCalled()
+  expect((await f.execute('mouseMove', { ...motion, relative: false })).isError).toBe(false)
+  expect(native.request.mock.calls.map(([method, params]) => [method, params])).toEqual([['mouseMove', { ...motion, useSystemInput: false }]])
+})
+
+it('keeps the motion preflight error after approval and does not dispatch input', async () => {
+  const f = await hoverFixture()
+  const window = { appHandle: 'app-one', windowId: '7' }
+  native.request.mockRejectedValueOnce(new NativeError('POINTER_OUTSIDE_WINDOW', 'Move the pointer into the selected window'))
+  const result = await f.execute('mouseMove', { ...window, moveBy: true, x: 5, y: 0, useSystemInput: true })
+  expect(result.error?.info).toMatchObject({ code: 'POINTER_OUTSIDE_WINDOW' })
+  expect(native.request.mock.calls.map(([method, params]) => [method, params])).toEqual([['activate', window]])
+})
+
+it('checks approval before dispatching unscaled mouse motion without a screenshot', async () => {
+  const f = await hoverFixture()
+  const motion = { appHandle: 'app-one', windowId: '7', x: -40, y: 3, moveBy: true, useSystemInput: true }
+  for (const invalid of [{ normalized: true }, { useSystemInput: 'true' }]) {
+    expect((await f.execute('mouseMove', { ...motion, ...invalid })).isError).toBe(true)
+  }
+  const directed = { ...motion, useSystemInput: false }
+  expect((await f.execute('mouseMove', directed)).isError).toBe(false)
+  expect(f.ask).not.toHaveBeenCalled()
+  expect(native.request.mock.calls.map(([method, params]) => [method, params])).toEqual([['mouseMove', directed]])
+  native.request.mockClear()
+  const entered: PromiseWithResolvers<void> = Promise.withResolvers()
+  const answer = Promise.withResolvers<typeof f.approved>()
+  f.ask.mockImplementationOnce(() => { entered.resolve(); return answer.promise })
+  onTestFinished(() => { answer.resolve(f.approved) })
+  const pending = f.execute('mouseMove', motion)
+  await entered.promise
+  expect(native.request).not.toHaveBeenCalled()
+  answer.resolve(f.approved)
+  expect((await pending).isError).toBe(false)
+  expect(f.ask).toHaveBeenCalledOnce()
+  expect(native.request.mock.calls.map(([method, params]) => [method, params])).toEqual([
+    ['activate', { appHandle: motion.appHandle, windowId: motion.windowId }],
+    ['mouseMove', motion],
+  ])
+})
+
 it('requires an explicit system-pointer request on every move and asks before each one', async () => {
   const f = await hoverFixture()
   native.request.mockRejectedValueOnce(new Error('HOVER_UNAVAILABLE'))
@@ -1691,7 +1741,9 @@ it('requires an explicit system-pointer request on every move and asks before ea
     expect((await f.execute('mouseMove', params)).isError).toBe(false)
     expect(native.request).toHaveBeenLastCalledWith('mouseMove', { ...hoverTarget, useSystemInput: physical }, expect.any(AbortSignal), expect.any(String), undefined)
   }
-  expect(native.request.mock.calls[1]?.[1]).toEqual(physicalHover)
+  expect(native.request.mock.calls[1]?.[0]).toBe('activate')
+  expect(native.request.mock.calls[1]?.[1]).toEqual({ appHandle: 'app-one' })
+  expect(native.request.mock.calls[2]?.[1]).toEqual(physicalHover)
   expect(f.ask).toHaveBeenCalledTimes(2)
 })
 
@@ -1721,7 +1773,8 @@ it.each([true, false])('asks for a system button and for pointer movement, and k
   if (allow) {
     expect(results.every(result => !result.isError)).toBe(true)
     expect(native.request.mock.calls.map(([method, params]) => [method, params.useSystemInput]))
-      .toEqual([['toggleMouse', true], ['mouseMove', true], ['toggleMouse', undefined]])
+      .toEqual([['activate', undefined], ['toggleMouse', true], ['activate', undefined], ['mouseMove', true], ['toggleMouse', undefined]])
+    expect(native.request.mock.calls[0]?.[1]).toEqual({ appHandle: 'app-one' })
     expect(routes).toEqual([['toggleMouse', true], ['mouseMove', true], ['toggleMouse', undefined]])
     f.handle.agent.cancel({ kind: 'user' })
     await f.handle.agent.whenIdle()
@@ -1737,7 +1790,7 @@ it.each([true, false])('asks for a system button and for pointer movement, and k
 
 it.each([true, false])('asks before a system drag and again before a hover, and keeps a refusal (allow=%s)', async (allow) => {
   const f = await hoverFixture()
-  const target = { appHandle: 'app-one', windowId: '7', relative: true, fromX: 100, fromY: 200, toX: 300, toY: 400 }
+  const target = { appHandle: 'app-one', windowId: '7', normalized: true, fromX: 100, fromY: 200, toX: 300, toY: 400 }
   native.request.mockResolvedValueOnce({ appHandle: target.appHandle, windowId: null, snapshotId: 's', tree: '', truncated: false,
     windows: [{ windowId: '7', appName: 'Fixture', title: '', bounds: imageMetadata.bounds, isOnScreen: true, onCurrentSpace: true }] })
   await f.execute('getState', { appHandle: target.appHandle })
@@ -1749,7 +1802,9 @@ it.each([true, false])('asks before a system drag and again before a hover, and 
   if (allow) {
     expect(drag.isError).toBe(false)
     expect(hover.isError).toBe(false)
-    expect(native.request.mock.calls.map(([method, params]) => [method, params.useSystemInput])).toEqual([['drag', true], ['mouseMove', true]])
+    expect(native.request.mock.calls.map(([method, params]) => [method, params.useSystemInput]))
+      .toEqual([['activate', undefined], ['drag', true], ['activate', undefined], ['mouseMove', true]])
+    expect(native.request.mock.calls[0]?.[1]).toEqual({ appHandle: 'app-one' })
   } else {
     for (const result of [drag, hover]) expect(JSON.stringify(result.content)).toContain('SYSTEM_INPUT_DENIED')
     expect(native.request).not.toHaveBeenCalled()
@@ -1824,7 +1879,7 @@ it('revalidates window coordinates after the user answers', async () => {
     await f.execute('listWindows', { appHandle: 'app-one' })
     return f.approved
   })
-  const result = await f.execute('mouseMove', { appHandle: 'app-one', windowId: '7', x: 500, y: 500, relative: true, useSystemInput: true })
+  const result = await f.execute('mouseMove', { appHandle: 'app-one', windowId: '7', x: 500, y: 500, normalized: true, useSystemInput: true })
   expect(JSON.stringify(result.content)).toContain('STALE_SNAPSHOT')
   expect(native.request.mock.calls.map(([name]) => name)).toEqual(['listWindows', 'listWindows'])
 })
@@ -1923,17 +1978,108 @@ it('remembers control of each approved application and asks for every use of the
   expect(asked).toEqual([undefined])
 })
 
-it('allows only the explicitly requested physical move when approval is disabled', async () => {
-  const f = await hoverFixture(false)
-  for (const [target, expected] of [[hoverTarget, false], [physicalHover, true], [hoverTarget, false]] as const) {
-    expect((await f.execute('mouseMove', target)).isError).toBe(false)
-    expect(native.request).toHaveBeenLastCalledWith('mouseMove', { ...hoverTarget, useSystemInput: expected }, expect.any(AbortSignal), expect.any(String), undefined)
+it('implicitly activates the target application after each system-input approval and before the approved input', async () => {
+  const f = await hoverFixture()
+  const order: string[] = []
+  native.request.mockImplementation(async (method) => {
+    order.push(`native:${method}`)
+    return { dispatched: true }
+  })
+  f.ask.mockImplementationOnce(async () => {
+    order.push('ask')
+    return f.approved
+  })
+  const target = { appHandle: 'app-one', windowId: '7', mouseButton: 'left', direction: 'down', useSystemInput: true }
+  expect((await f.execute('toggleMouse', target)).isError).toBe(false)
+  expect(order).toEqual(['ask', 'native:activate', 'native:toggleMouse'])
+  expect(native.request).toHaveBeenNthCalledWith(1, 'activate', { appHandle: 'app-one' }, expect.any(AbortSignal))
+  // The next system input asks again, and the question can have taken the focus, so the target is activated again.
+  order.length = 0
+  f.ask.mockImplementationOnce(async () => {
+    order.push('ask')
+    return f.approved
+  })
+  expect((await f.execute('mouseMove', physicalHover)).isError).toBe(false)
+  expect(order).toEqual(['ask', 'native:activate', 'native:mouseMove'])
+})
+
+it.each(['AMBIGUOUS_WINDOW', 'FOREGROUND_DENIED', 'NATIVE_CLOSED', 'NATIVE_ERROR', 'SESSION_LOCKED', 'USER_ACTIVE', 'WINDOW_NOT_FOUND'] as const)(
+  'falls back to SYSTEM_INPUT_APPROVED with the activation error detail when post-approval activation fails with %s',
+  async (code) => {
+    const f = await hoverFixture()
+    const submitted: string[] = []
+    f.ctx.on('cua/operation-submit', ({ method }) => { submitted.push(method) })
+    native.request.mockRejectedValueOnce(new NativeError(code, 'activation failed'))
+    const first = await f.execute('mouseMove', physicalHover)
+    expect(first.isError).toBe(true)
+    const text = JSON.stringify(first.content)
+    expect(text).toContain('SYSTEM_INPUT_APPROVED')
+    expect(text).toContain(`${code}: activation failed`)
+    expect(native.request.mock.calls.map(([method]) => method)).toEqual(['activate'])
+    expect(submitted).toEqual([])
+    expect(text).toContain('asks the user again')
+    // The approval covered the failed call only, so a retry asks and activates again before it dispatches.
+    expect((await f.execute('mouseMove', physicalHover)).isError).toBe(false)
+    expect(f.ask).toHaveBeenCalledTimes(2)
+    expect(native.request.mock.calls.map(([method]) => method)).toEqual(['activate', 'activate', 'mouseMove'])
+    expect(submitted).toEqual(['mouseMove'])
+  },
+)
+
+it('propagates aborted and non-native activation errors and all post-activation dispatch errors unchanged', async () => {
+  const unexpectedFixture = await hoverFixture()
+  native.request.mockRejectedValueOnce(new Error('unexpected transport bug'))
+  const unexpected = await unexpectedFixture.execute('mouseMove', physicalHover)
+  expect(unexpected.isError).toBe(true)
+  expect(JSON.stringify(unexpected.content)).toContain('unexpected transport bug')
+  expect(JSON.stringify(unexpected.content)).not.toContain('SYSTEM_INPUT_APPROVED')
+
+  const abortedFixture = await hoverFixture()
+  const controller = new AbortController()
+  native.request.mockImplementationOnce(async () => {
+    controller.abort(new Error('cancelled during activate'))
+    throw new NativeError('FOREGROUND_DENIED', 'aborted')
+  })
+  const aborted = await abortedFixture.execute('mouseMove', physicalHover, controller.signal)
+  expect(aborted.isError).toBe(true)
+  expect(JSON.stringify(aborted.content)).not.toContain('SYSTEM_INPUT_APPROVED')
+
+  for (const code of ['FOREGROUND_REQUIRED', 'WINDOW_OBSCURED'] as const) {
+    const dispatchFixture = await hoverFixture()
+    native.request
+      .mockResolvedValueOnce({ dispatched: true })
+      .mockRejectedValueOnce(new NativeError(code, 'dispatch refused'))
+    const result = await dispatchFixture.execute('mouseMove', physicalHover)
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain(code)
+    expect(JSON.stringify(result.content)).not.toContain('SYSTEM_INPUT_APPROVED')
   }
-  expect(f.ask).not.toHaveBeenCalled()
+})
+
+it('asks for each physical move, and warns, in a profile that turned the approval off', async () => {
+  const f = await hoverFixture({ requireSystemInputApproval: false })
+  const warnings = f.ctx.logger.buffer.filter(message => message.type === 'warn').map(message => String(message.args[0]))
+  expect(warnings.filter(text => text.startsWith('requireSystemInputApproval: false no longer has an effect.'))).toHaveLength(1)
+  let asked = 0
+  for (const [target, system] of [[hoverTarget, false], [physicalHover, true], [physicalHover, true], [hoverTarget, false]] as const) {
+    expect((await f.execute('mouseMove', target)).isError).toBe(false)
+    expect(native.request).toHaveBeenLastCalledWith('mouseMove', { ...hoverTarget, useSystemInput: system }, expect.any(AbortSignal), expect.any(String), undefined)
+    if (system) asked++
+    expect(f.ask).toHaveBeenCalledTimes(asked)
+  }
+  f.ask.mockResolvedValue({ answers: [{ id: 'cua-system-input', selected: ['Deny'] }] })
+  native.request.mockClear()
+  expect(JSON.stringify((await f.execute('mouseMove', physicalHover)).content)).toContain('SYSTEM_INPUT_DENIED')
+  expect(native.request).not.toHaveBeenCalled()
+})
+
+it('does not warn about the approval of system input in a profile that keeps it', async () => {
+  const f = await setup()
+  expect(f.ctx.logger.buffer.filter(message => String(message.args[0]).includes('requireSystemInputApproval'))).toEqual([])
 })
 
 it.each([true, false])('rejects a delegated pointer move before asking or dispatching with approval=%s', async (approval) => {
-  const f = await hoverFixture(approval)
+  const f = await hoverFixture({ requireSystemInputApproval: approval })
   const { agent } = await f.ctx.agents.create({ sessionId: brandString<SessionId>('delegated-mouse-session'),
     meta: { origin: 'subagent', parentSession: f.handle.agent.id } })
   // This case starts with application access already granted to the child.
@@ -1966,8 +2112,8 @@ it.each([true, false])('uses the declared systemInput capability for a non-macOS
   expect((await f.execute('getCapabilities')).value).toMatchObject({ platform: 'fixture', systemInput })
   const sections = (await f.ctx.systemPrompt.assemble({ scope: f.handle.agent })).sections
   const guidance = sections.find(section => section.name === 'computer-use:dsh-cua')!.text
-  expect(guidance.includes('relative?: boolean, useSystemInput?: boolean')).toBe(systemInput)
-  expect(guidance.includes('When approval is enabled, each explicit system input asks the user,')).toBe(systemInput)
+  expect(guidance.includes('moveBy?: true, useSystemInput?: boolean')).toBe(systemInput)
+  expect(guidance.includes('Each explicit system input asks the user,')).toBe(systemInput)
   expect(JSON.stringify(f.ctx.tools.get('cua', f.handle.agent)!.parameters).includes('useSystemInput')).toBe(systemInput)
   await selectApplication(f)
   native.request.mockClear()
@@ -1981,6 +2127,11 @@ it.each([true, false])('uses the declared systemInput capability for a non-macOS
     expect(native.request).not.toHaveBeenCalled()
     expect(answer).not.toHaveBeenCalled()
   }
+  const motion = { appHandle: 'app-one', windowId: '7', x: 1, y: -2, moveBy: true }
+  expect((await f.execute('mouseMove', motion)).isError).toBe(false)
+  expect(answer).not.toHaveBeenCalled()
+  expect(native.request.mock.lastCall?.[1]).toEqual(systemInput ? { ...motion, useSystemInput: false } : motion)
+  native.request.mockClear()
   const physical = await f.execute('mouseMove', physicalHover)
   expect(physical.isError).toBe(!systemInput)
   expect(answer).toHaveBeenCalledTimes(systemInput ? 1 : 0)
@@ -1992,11 +2143,13 @@ it.each([true, false])('uses the declared systemInput capability for a non-macOS
 })
 
 it('keeps complete system moves available outside a turn without registering a persistent hold', async () => {
-  const f = await setup(undefined, undefined, { requireSystemInputApproval: false })
+  const f = await setup()
   await selectApplication(f)
+  approveSystemInput(f)
   native.request.mockClear()
   expect((await f.execute('mouseMove', physicalHover)).isError).toBe(false)
-  expect(native.request).toHaveBeenCalledExactlyOnceWith('mouseMove', physicalHover, expect.any(AbortSignal), expect.any(String), undefined)
+  expect(native.request.mock.calls.map(([method]) => method)).toEqual(['activate', 'mouseMove'])
+  expect(native.request).toHaveBeenLastCalledWith('mouseMove', physicalHover, expect.any(AbortSignal), expect.any(String), undefined)
   await f.handle.dispose()
   expect(native.cleanup).not.toHaveBeenCalled()
 })

@@ -45,6 +45,11 @@
   border: 0;
 }
 
+/* Outside the fieldset, so Retry works while the settings are read-only. */
+.loadFailure {
+  margin-bottom: 16px;
+}
+
 .options {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-memory-recall",
   "description": "Untrusted, attributed memory-index injection on agent/pre-step, over the memory storage read API",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

@@ -3,6 +3,7 @@
  * connector through the shared `plugins.detail.shell` Factory, or delegates to `connectors.custom` for creating or
  * editing an MCP server.
  */
+import { useRetryNotice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useEffect, type ReactNode } from 'react'
 import type {
   InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime,
@@ -48,6 +49,7 @@ export function ConnectorDetail(props: ConnectorDetailProps): ReactNode {
   const state = props.useConnectors(snapshot => snapshot)
   useEffect(() => { ensure() }, [ensure])
 
+  const feedback = useRetryNotice(state.status === 'error' ? t('loadFailed') : undefined, state.status === 'loading', retry)
   const customView = customViewOf(entryId)
   if (customView !== undefined) {
     return (
@@ -69,7 +71,10 @@ export function ConnectorDetail(props: ConnectorDetailProps): ReactNode {
         title,
         statusTag: t('notInstalled'),
         description: t(`${connector.id}.description`),
-        notice: state.status === 'error' ? { message: t('loadFailed'), actionLabel: t('retry'), onAction: retry } : undefined,
+        notice: feedback.message === undefined ? undefined : {
+          message: feedback.message, actionLabel: t('retry'), onAction: feedback.onRetry,
+          retryBusy: feedback.retryBusy, retryFailed: feedback.retryFailed,
+        },
         primaryAction: version === undefined ? undefined : {
           label: t('install'),
           ariaLabel: t('installTitle', { name: title }),

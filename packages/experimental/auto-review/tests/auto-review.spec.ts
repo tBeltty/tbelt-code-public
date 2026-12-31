@@ -1,3 +1,6 @@
+import { AuxiliaryModel } from '@deepseek-ai/dsh-auxiliary-model'
+import * as ModelSlot from '@deepseek-ai/dsh-auxiliary-model/slot'
+import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 import { prepareStoredSession, createLiveSession, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { executeToolFixture, executeModelToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
@@ -15,6 +18,7 @@ import LlmRuntime, {
   createToolResultMessage,
   createUserMessage,
   LlmAdapter,
+  ReasoningEffortId,
   type ToolCallId,
   type ContentBlock,
   type GenerateOptions,
@@ -43,6 +47,7 @@ import SubagentRuntime, {
 } from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-shell'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { TerminalSessionId, type TerminalSessionService } from '@deepseek-ai/dsh-terminal'
 import * as ToolSubagent from '@deepseek-ai/dsh-tool-subagent'
 import ToolRuntime, { RUN_CODE_NAME, TOOL_ABORTED_BEFORE_DISPATCH, projectToolSchema, type PreToolDecision, type ToolExecutionToken } from '@deepseek-ai/dsh-tools'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -294,6 +299,37 @@ async function until(predicate: () => boolean): Promise<void> {
 }
 
 describe('native review request', () => {
+  it.each([
+    { scenario: 'explicit reviewer', model: { provider: 'review', model: 'reviewer' }, reasoningEffort: 'high', allowed: true },
+    { scenario: 'shared reviewer', model: 'auxiliary', reasoningEffort: undefined, allowed: true },
+    { scenario: 'unavailable provider', model: { provider: 'missing', model: 'reviewer' }, reasoningEffort: 'high', allowed: false },
+    { scenario: 'unsupported primary model effort', model: 'primary', reasoningEffort: 'off', allowed: false },
+  ])('checks the $scenario before allowing a tool', async ({ model, reasoningEffort, allowed }) => {
+    const { ctx, adapter } = await harness([decisionChunks('{"risk":"low","decision":"allow"}')])
+    vi.spyOn(adapter, 'resolveModel').mockImplementation(async (provider, id) => ({
+      provider, id, name: 'Reviewer', reasoning: { efforts: [{ id: ReasoningEffortId('high'), name: 'High' }] },
+    }))
+    await ctx.plugin(AuxiliaryModel, { model: { provider: 'review', model: 'reviewer' }, reasoningEffort: 'high' })
+    await liveConfig(ctx, { ...ModelSlot, name: 'auxiliary-model-auto-review' }, { model, reasoningEffort })
+    const probe = registerProbe(ctx)
+    const { session, agent } = await autoSession(ctx, 'review-model')
+    appendHeader(session, [{ name: 'probe', description: 'probe', parameters: { type: 'object' } }])
+    const callId = brandString<ToolCallId>('reviewed')
+    appendAssistant(session, [{ type: 'tool-call', id: callId, name: 'probe', arguments: '{}' }])
+    appendNativeCall(session, callId, 'probe', '{}')
+    const result = await executeToolFixture(ctx, {
+      signal: new AbortController().signal, callId, name: 'probe', arguments: {}, agent,
+    })
+    if (!allowed) {
+      expect(result).toMatchObject({ isError: true, error: { info: { code: 'AUTO_REVIEW_FAILED' } } })
+      expect(probe.runs()).toBe(0)
+      expect(adapter.requests).toHaveLength(0)
+    } else {
+      expect(adapter.requests[0]).toMatchObject({ provider: 'review', model: 'reviewer', reasoningEffort: 'high', temperature: 0 })
+      expect(probe.runs()).toBe(1)
+    }
+  })
+
   it('uses the latest route and exactly the filtered logged input', async () => {
     const { ctx, adapter } = await harness([
       reasoningDecisionChunks('{"risk":"low","decision":"allow"}'),
@@ -1584,10 +1620,81 @@ describe('cancellation and integration teardown', () => {
     await auto.restart()
 
     expect(ctx[Context.root].fiber.state).toBe(FiberState.ACTIVE)
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
     expect(ctx.permissionPresets.names).toContain(AUTO_PRESET)
-    expect(session.snapshotEvents().filter(event => event.type === 'approval/policy').at(-1)?.data)
-      .toEqual({ policy: 'never' })
+    // Auto and workspace-write both ask, so the migration logs a policy only when the Session held another one.
+    expect(ctx.approval.overrideOf(session) ?? ctx.approval.config.policy ?? 'ask').toBe('ask')
+    expect(session.snapshotEvents().filter(event => event.type === 'sandbox/mode').at(-1)?.data)
+      .toEqual({ mode: 'workspace-write' })
+  })
+
+  it('asks after removal even when new Sessions start with Full access', async () => {
+    const { ctx, auto } = await harness([], { presets: PRESETS, defaultPreset: 'danger-full-access' })
+    const { session } = await autoSession(ctx, 'dispose-full-access-default')
+
+    await auto.dispose()
+
+    expect(ctx.permissionPresets.current(session)).toBe('read-only')
+  })
+
+  it('confines a Session that never asks and keeps its policy', async () => {
+    const { ctx, auto } = await harness([])
+    const { session } = await autoSession(ctx, 'dispose-unattended')
+    setApprovalPolicy(session, 'never')
+    expect(ctx.permissionPresets.current(session)).toBe(AUTO_PRESET)
+
+    await auto.dispose()
+
+    expect(ctx.approval.overrideOf(session)).toBe('never')
+    expect(session.snapshotEvents().filter(event => event.type === 'sandbox/mode').at(-1)?.data)
+      .toEqual({ mode: 'workspace-write' })
+    expect(session.snapshotEvents().filter(event => event.type === 'permission/preset').at(-1)?.data)
+      .toEqual({ preset: 'workspace-write' })
+  })
+
+  it.each(['root', 'isolated'] as const)('closes the persistent terminals of a Session, held in the %s realm, before it confines it', async (realm) => {
+    const { ctx, auto } = await harness([])
+    const { session, agent } = await autoSession(ctx, 'dispose-terminals')
+    const open = new Set([TerminalSessionId('pty-1'), TerminalSessionId('pty-2')])
+    const terminals = {
+      list: owner => owner === agent
+        ? [...open].map(sessionId => ({ sessionId, type: 'pty', status: { kind: 'running' } }))
+        : [],
+      kill: async (_owner, id) => {
+        expect(ctx.permissionPresets.current(session)).toBe(AUTO_PRESET)
+        return open.delete(id)
+      },
+    } satisfies Pick<TerminalSessionService, 'list' | 'kill'>
+    // Presets and bundles that ship terminals isolate the service from the root.
+    const provider = realm === 'root' ? ctx : ctx.isolate('terminals')
+    provider.provide('terminals', terminals as never)
+    vi.spyOn(ctx.agents, 'get').mockImplementation(id => id === session.id ? agent : undefined)
+
+    await auto.dispose()
+
+    expect([...open]).toEqual([])
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
+  })
+
+  it('leaves a Session asking, warns, and moves the others when one change is refused', async () => {
+    const { ctx, auto } = await harness([])
+    const refused = await autoSession(ctx, 'dispose-refused')
+    const moved = await autoSession(ctx, 'dispose-moved')
+    setApprovalPolicy(refused.session, 'never')
+    const set = ctx.permissionPresets.set.bind(ctx.permissionPresets)
+    vi.spyOn(ctx.permissionPresets, 'set').mockImplementation((session, name) => {
+      if (session === refused.session) throw new Error('a persistent terminal is open')
+      set(session, name)
+    })
+
+    await auto.dispose()
+
+    expect(ctx.approval.overrideOf(refused.session)).toBe('ask')
+    expect(ctx.permissionPresets.current(refused.session)).toBe('custom')
+    expect(ctx.logger.buffer.filter(message => message.type === 'warn').map((message): unknown => message.args)).toEqual([
+      [expect.stringContaining('asks for permission but keeps full file access'), 'dispose-refused', new Error('a persistent terminal is open')],
+    ])
+    expect(ctx.permissionPresets.current(moved.session)).toBe('workspace-write')
   })
 
   it.each(['allow', 'deny', 'failure'] as const)(
@@ -1717,7 +1824,7 @@ describe('cancellation and integration teardown', () => {
   })
 
   it.each(['allow', 'deny', 'failure'] as const)(
-    'migrates live sessions to Full access and cancels a late lifecycle %s before removal',
+    'moves live sessions to the preset that asks and cancels a late lifecycle %s before removal',
     async (outcome) => {
       const entered = Promise.withResolvers<undefined>()
       const release = Promise.withResolvers<undefined>()
@@ -1741,7 +1848,7 @@ describe('cancellation and integration teardown', () => {
 
       const disposal = auto.dispose()
       await until(() => adapter.requests[0]?.signal?.aborted === true)
-      expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+      expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
       expect(ctx.permissionPresets.names).toContain(AUTO_PRESET)
 
       const afterClose = await executeToolFixture(ctx, {
@@ -1782,7 +1889,7 @@ describe('cancellation and integration teardown', () => {
     let competingCall: ReturnType<typeof executeToolFixture> | undefined
     ctx.on('session/event', (session, event) => {
       if (session !== first.session || event.type !== 'permission/preset'
-        || event.data.preset !== 'danger-full-access') return
+        || event.data.preset !== 'workspace-write') return
       observedPreset = ctx.permissionPresets.current(second.session)
       try {
         ctx.permissionPresets.set(second.session, AUTO_PRESET)
@@ -1808,8 +1915,8 @@ describe('cancellation and integration teardown', () => {
     })
     expect(adapter.requests).toHaveLength(0)
     expect(probe.runs()).toBe(0)
-    expect(ctx.permissionPresets.current(first.session)).toBe('danger-full-access')
-    expect(ctx.permissionPresets.current(second.session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(first.session)).toBe('workspace-write')
+    expect(ctx.permissionPresets.current(second.session)).toBe('workspace-write')
     expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
   })
 
@@ -1837,8 +1944,8 @@ describe('cancellation and integration teardown', () => {
     await downstreamEntered.promise
 
     const disposal = auto.dispose()
-    await until(() => ctx.permissionPresets.current(session) === 'danger-full-access')
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    await until(() => ctx.permissionPresets.current(session) === 'workspace-write')
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
     releaseDownstream.resolve(undefined)
 
     await expect(pending).resolves.toMatchObject({
@@ -1881,12 +1988,12 @@ describe('cancellation and integration teardown', () => {
     const { session } = await autoSession(ctx, 'reinstall-after-dispose')
 
     await auto.dispose()
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
     expect(ctx.permissionPresets.names).not.toContain(AUTO_PRESET)
 
     const reinstalled = await ctx.plugin(AutoReview)
     expect(ctx.permissionPresets.names).toContain(AUTO_PRESET)
-    expect(ctx.permissionPresets.current(session)).toBe('danger-full-access')
+    expect(ctx.permissionPresets.current(session)).toBe('workspace-write')
     await reinstalled.dispose()
   })
 

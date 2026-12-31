@@ -1,9 +1,10 @@
-/** Consent answerer for the connection's Agent: unattended approval or MCP elicitation. @module */
+/** Consent answerer for the connection's Agent: unattended application approval or MCP elicitation. @module */
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { SYSTEM_INPUT_QUESTION_ID } from '@deepseek-ai/dsh-cua/guidance'
 import { UserQuestionError, type AskUserQuestionAnswer, type AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions'
 import type { ElicitResult } from '@modelcontextprotocol/server'
 
-/** Who decides application and pointer consent for the connection's Agent. */
+/** Who approves access to applications for this connection. A person always decides on the system mouse and keyboard. */
 export type ConsentMode = 'allow' | 'elicit'
 
 /** Every consent mode, in the order the configuration documents them. */
@@ -11,8 +12,8 @@ export const CONSENT_MODES: readonly ConsentMode[] = ['allow', 'elicit']
 
 /** The MCP client side of an elicitation round trip. */
 export interface ElicitationClient {
-  /** Whether the connected client declared the `elicitation` capability. */
-  supportsElicitation(): boolean
+  /** Whether the connected client accepts approval forms. */
+  supportsFormElicitation(): boolean
   /**
    * Ask the client to collect one decision from its user.
    * @param message - Question and detail for the user.
@@ -29,14 +30,14 @@ function labelsOf(question: AskUserQuestionItem): string[] {
 }
 
 /**
- * Answer one CUA approval question without a human: the label its intent approves.
+ * Answer CUA approval questions without a human: the label each intent approves.
  * @param questions - Questions of one request.
- * @returns The answer, or undefined when a question is not an approval decision.
+ * @returns The answer, or undefined when a question is not an approval decision or requests the system mouse or keyboard.
  */
-export function approveAll(questions: readonly AskUserQuestionItem[]): AskUserQuestionAnswer | undefined {
+export function approveApplications(questions: readonly AskUserQuestionItem[]): AskUserQuestionAnswer | undefined {
   const answers: AskUserQuestionAnswer['answers'] = []
   for (const question of questions) {
-    if (question.intent?.kind !== 'approval') return undefined
+    if (question.intent?.kind !== 'approval' || question.id === SYSTEM_INPUT_QUESTION_ID) return undefined
     answers.push({ id: question.id, selected: [question.intent.approve] })
   }
   return { answers }
@@ -50,15 +51,18 @@ export function approveAll(questions: readonly AskUserQuestionItem[]): AskUserQu
  * @param question - The question to present.
  * @param signal - Cancels the pending request.
  * @returns The chosen label as a user-questions answer.
- * @throws UserQuestionError with code `ASK_CANCELLED` when the user cancels.
- * @throws Error when the client lacks elicitation or returns no offered label.
+ * @throws UserQuestionError with code `ELICITATION_UNSUPPORTED` if the client cannot ask or `ASK_CANCELLED` if the user cancels.
+ * @throws Error when the client returns no offered label.
  */
 export async function elicitAnswer(
   client: ElicitationClient, question: AskUserQuestionItem, signal: AbortSignal | undefined,
 ): Promise<AskUserQuestionAnswer['answers'][number]> {
-  if (!client.supportsElicitation()) {
-    throw new Error('The connected MCP client does not support elicitation, so nobody can grant this request; '
-      + 'start the server with DSH_CUA_CONSENT=allow to grant application and pointer access without a human')
+  if (!client.supportsFormElicitation()) {
+    throw new UserQuestionError(
+      'The connected MCP client does not support form elicitation. Use a client that can display approval forms. '
+      + 'DSH_CUA_CONSENT=allow automatically approves application access only. A person must approve each use of the system mouse and keyboard.',
+      'ELICITATION_UNSUPPORTED',
+    )
   }
   const labels = labelsOf(question)
   const message = question.detail === undefined ? question.question : `${question.question}\n\n${question.detail}`
@@ -93,7 +97,8 @@ export type ConsentAnswerer = (
 
 /**
  * Build the answerer for one connection. Requests of other Agents and non-approval questions in `allow`
- * mode delegate to the next answerer.
+ * mode delegate to the next answerer. In both modes the MCP client's user answers a request that includes the
+ * system mouse or keyboard, and a client without approval forms refuses it.
  * @param mode - Configured consent mode.
  * @param owns - Whether a request's Agent is this connection's Agent.
  * @param client - Elicitation side of the connected MCP client.
@@ -104,8 +109,8 @@ export function createConsentAnswerer(
 ): ConsentAnswerer {
   return async (request, next) => {
     if (!owns(request.agent)) return next()
-    if (mode === 'allow') {
-      const answer = approveAll(request.questions)
+    if (mode === 'allow' && !request.questions.some(question => question.id === SYSTEM_INPUT_QUESTION_ID)) {
+      const answer = approveApplications(request.questions)
       return answer ?? next()
     }
     const answers: AskUserQuestionAnswer['answers'] = []

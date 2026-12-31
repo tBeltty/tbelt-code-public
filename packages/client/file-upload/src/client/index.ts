@@ -15,7 +15,7 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /** The upload service calls the generated `fileUploads` Remote for encoded uploads and refused messages. */
-export const inject = ['remote', 'remote.fileUploads']
+export const inject = ['remote', 'remote:fileUploads']
 
 /**
  * Provide the browser background-upload service.

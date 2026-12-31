@@ -92,7 +92,7 @@ function lastTurnEnd(agent: Agent) {
 describe('spend ledger', () => {
   it('prices a successful request from assistant/message', async () => {
     const { ctx } = await harness({ root: await newRoot() })
-    const agent = await ctx.agentLoop.create(SessionId('priced'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('priced'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     await ctx.spendBudget.whenSettled()
     const summary = ctx.spendBudget.summary(agent.session.id)
@@ -103,7 +103,7 @@ describe('spend ledger', () => {
 
   it('answers the Remote reads with settled spend', async () => {
     const { ctx } = await harness({ root: await newRoot(), monthlyLimitUsd: 50 })
-    const agent = await ctx.agentLoop.create(SessionId('remote-read'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('remote-read'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     // No whenSettled() here: the Remote reads wait for pending accounting themselves.
     await expect(ctx.spendBudget.settledSummary(agent.session.id)).resolves.toMatchObject({
@@ -118,7 +118,7 @@ describe('spend ledger', () => {
 
   it('prices a failed attempt from its stream usage and the request/context route', async () => {
     const { ctx } = await harness({ root: await newRoot(), script: ['error'] })
-    const agent = await ctx.agentLoop.create(SessionId('attempt'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('attempt'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     expect(agent.session.snapshotEvents().map(event => event.type)).toContain('assistant/attempt')
     expect(agent.session.snapshotEvents().map(event => event.type)).not.toContain('assistant/message')
@@ -128,7 +128,7 @@ describe('spend ledger', () => {
 
   it('counts a request on a route with no published price as unpriced and adds nothing', async () => {
     const { ctx } = await harness({ root: await newRoot(), pricing: undefined })
-    const agent = await ctx.agentLoop.create(SessionId('unpriced'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('unpriced'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     await ctx.spendBudget.whenSettled()
     const summary = ctx.spendBudget.summary(agent.session.id)
@@ -139,7 +139,7 @@ describe('spend ledger', () => {
   it('keeps every update when Sessions run concurrently', async () => {
     const { ctx } = await harness({ root: await newRoot() })
     const agents = await Promise.all(['a', 'b', 'c', 'd'].map(id =>
-      ctx.agentLoop.create(SessionId(`concurrent-${id}`), { provider: 'mock', model: 'm' })))
+      ctx.agents.create({ sessionId: SessionId(`concurrent-${id}`), agentOptions: { provider: 'mock', model: 'm' } }).then(handle => handle.agent)))
     await Promise.all(agents.map(async (agent) => {
       await runTurn(agent, 'one')
       await runTurn(agent, 'two')
@@ -153,7 +153,7 @@ describe('spend ledger', () => {
 
   it('charges a subagent Session to the top Session of its lineage', async () => {
     const { ctx } = await harness({ root: await newRoot() })
-    const parent = await ctx.agentLoop.create(SessionId('lineage-parent'), { provider: 'mock', model: 'm' })
+    const parent = (await ctx.agents.create({ sessionId: SessionId('lineage-parent'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     const child = await ctx.agents.create({
       sessionId: SessionId('lineage-child'),
       meta: { origin: 'subagent', parentSession: parent.session.id, delegationDepth: 1 },
@@ -172,7 +172,7 @@ describe('spend ledger', () => {
 
   it('changes a Session limit for a client, answers with the stored figures, and announces it', async () => {
     const { ctx } = await harness({ root: await newRoot() })
-    const agent = await ctx.agentLoop.create(SessionId('client-change'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('client-change'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     const limits: (number | undefined)[] = []
     ctx.on('spend-budget/session-limits-changed', () => { limits.push(ctx.spendBudget.summary(agent.session.id).session.limitUsd) })
@@ -201,7 +201,7 @@ describe('spend ledger', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(Date.UTC(2026, 0, 31, 23, 0, 0))
     const { ctx } = await harness({ root: await newRoot(), monthlyLimitUsd: 20 })
-    const agent = await ctx.agentLoop.create(SessionId('rollover'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('rollover'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     await ctx.spendBudget.whenSettled()
     expect(ctx.spendBudget.summary(agent.session.id)).toMatchObject({
@@ -224,7 +224,7 @@ describe('spend ledger', () => {
   it('keeps spend and limits across a remount', async () => {
     const root = await newRoot()
     const first = await harness({ root })
-    const agent = await first.ctx.agentLoop.create(SessionId('durable'), { provider: 'mock', model: 'm' })
+    const agent = (await first.ctx.agents.create({ sessionId: SessionId('durable'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     await first.ctx.spendBudget.setSessionLimit(agent.session.id, 50)
     await first.ctx.spendBudget.whenSettled()
@@ -256,7 +256,7 @@ describe('spend ledger', () => {
 
   it('counts a request as unpriced when the price lookup fails or the Session has no route', async () => {
     const { ctx, adapter } = await harness({ root: await newRoot(), script: ['error'] })
-    const agent = await ctx.agentLoop.create(SessionId('lookup-fails'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('lookup-fails'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     ctx.on('session/event', (_session, event) => {
       if (event.type === 'request/context') vi.spyOn(adapter, 'resolveModel').mockRejectedValue(new Error('catalog offline'))
     })
@@ -266,7 +266,7 @@ describe('spend ledger', () => {
 
     const attempt = agent.session.snapshotEvents().find(event => event.type === 'assistant/attempt')
     vi.restoreAllMocks()
-    const fresh = await ctx.agentLoop.create(SessionId('no-route'), { provider: 'mock', model: 'm' })
+    const fresh = (await ctx.agents.create({ sessionId: SessionId('no-route'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     fresh.session.append('assistant/attempt', attempt!.data)
     await ctx.spendBudget.whenSettled()
     expect(ctx.spendBudget.summary(fresh.session.id).session).toEqual({ spentUsd: 0, unpricedCalls: 1 })
@@ -280,7 +280,7 @@ describe('spend ledger', () => {
       levels: { default: LoggerLevel.WARN },
       export: (message) => { if (message.type === 'warn') warnings.push(message.args[0]) },
     })
-    const agent = await ctx.agentLoop.create(SessionId('unstored'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('unstored'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     // A file where the storage directory was makes every write fail.
     await rm(root, { recursive: true, force: true })
     await writeFile(root, '')
@@ -306,7 +306,7 @@ describe('spend ledger', () => {
 describe('spend guard', () => {
   it('fails the turn before any request once the session limit is reached, and clearing the limit does not send its message', async () => {
     const { ctx, adapter } = await harness({ root: await newRoot() })
-    const agent = await ctx.agentLoop.create(SessionId('guarded'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('guarded'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(agent)
     expect(adapter.requests).toBe(1)
     await ctx.spendBudget.setSessionLimit(agent.session.id, 10)
@@ -338,9 +338,9 @@ describe('spend guard', () => {
 
   it('refuses every Session once the monthly limit is reached', async () => {
     const { ctx, adapter } = await harness({ root: await newRoot(), monthlyLimitUsd: 18 })
-    const first = await ctx.agentLoop.create(SessionId('month-a'), { provider: 'mock', model: 'm' })
+    const first = (await ctx.agents.create({ sessionId: SessionId('month-a'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(first)
-    const second = await ctx.agentLoop.create(SessionId('month-b'), { provider: 'mock', model: 'm' })
+    const second = (await ctx.agents.create({ sessionId: SessionId('month-b'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await runTurn(second)
     expect(adapter.requests).toBe(1)
     const reason = lastTurnEnd(second)?.data.reason
@@ -351,7 +351,7 @@ describe('spend guard', () => {
 
   it('stops refusing after the plugin is disposed', async () => {
     const { ctx, adapter, dispose } = await harness({ root: await newRoot() })
-    const agent = await ctx.agentLoop.create(SessionId('disposed'), { provider: 'mock', model: 'm' })
+    const agent = (await ctx.agents.create({ sessionId: SessionId('disposed'), agentOptions: { provider: 'mock', model: 'm' } })).agent
     await ctx.spendBudget.setSessionLimit(agent.session.id, 0)
     const pre = await agentEvents(ctx, agent).waterfall('agent/pre-step', {
       messages: [], turn: 1, step: 1, signal: new AbortController().signal,

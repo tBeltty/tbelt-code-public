@@ -19,6 +19,13 @@
     "later": "Update later"
   },
   {
+    "title": "Background tasks are still running",
+    "detail": "Updating will stop the background tasks and restart the app. Continue?",
+    "version": "New version: 0.1.7-alpha.2",
+    "update": "Stop tasks and update",
+    "later": "Update later"
+  },
+  {
     "title": "Update ready",
     "detail": "Tasks in progress will keep running. Complete the update before using the app again.",
     "version": "New version: 0.1.7-alpha.2",

@@ -1,11 +1,21 @@
+import { readdirSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { strToU8 } from 'fflate'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ExportSourceError } from '../src/archive.ts'
 import type { DeepseekChatImportWorkspace } from '../src/importer.ts'
 import { UPLOAD_PATH } from '../src/protocol.ts'
 import { createUploadRoute } from '../src/upload.ts'
 import type { UploadRouteHandler } from '../src/upload.ts'
+import { fileBytes, isOpen } from './helpers/staged.ts'
 import type { DeepseekChatImportLine, DeepseekChatImportResult } from '../src/types.ts'
+
+/** One staging directory for the file; every staged file in it is unnamed, so imports never meet. */
+let STAGING = ''
+beforeAll(async () => { STAGING = await mkdtemp(join(tmpdir(), 'dsh-chat-import-staging-')) })
+afterAll(async () => { await rm(STAGING, { recursive: true, force: true }) })
 
 const WORKSPACE: DeepseekChatImportWorkspace = { id: 'w1', path: '/work', attachSession: () => Promise.resolve() }
 const RESULT: DeepseekChatImportResult = {
@@ -16,10 +26,13 @@ const SUCCESS: DeepseekChatImportLine = { type: 'outcome', outcome: { ok: true, 
 /** A route over a stand-in for the service's single import slot. */
 function route(overrides: Partial<UploadRouteHandler> = {}) {
   const imported: Uint8Array[] = []
+  /** Descriptors the imports received, and the names the staging directory held while each import ran. */
+  const staged: Array<{ readonly fd: number; readonly names: string[] }> = []
   const failures: unknown[] = []
   let held: AbortController | undefined
   const handler: UploadRouteHandler = {
     maxUploadBytes: 64,
+    stagingDirectory: STAGING,
     claim: () => {
       if (held !== undefined) return undefined
       const controller = new AbortController()
@@ -28,8 +41,9 @@ function route(overrides: Partial<UploadRouteHandler> = {}) {
     },
     connected: () => Promise.resolve(true),
     workspace: id => id === 'w1' ? WORKSPACE : undefined,
-    import: (archive, _workspace, onProgress) => {
-      imported.push(archive)
+    import: (archiveFd, _workspace, onProgress) => {
+      imported.push(fileBytes(archiveFd))
+      staged.push({ fd: archiveFd, names: readdirSync(STAGING) })
       onProgress(0, 1)
       onProgress(1, 1)
       return Promise.resolve(RESULT)
@@ -38,7 +52,7 @@ function route(overrides: Partial<UploadRouteHandler> = {}) {
     ...overrides,
   }
   return {
-    fetch: createUploadRoute(handler), imported, failures,
+    fetch: createUploadRoute(handler), imported, staged, failures,
     unload: () => { held?.abort(new Error('unloaded')) },
     busy: () => held !== undefined,
   }
@@ -78,8 +92,8 @@ const failure = (reason: string, message: string) => [{ type: 'outcome', outcome
 const text = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes)
 
 describe('createUploadRoute', () => {
-  it('imports the buffered body and streams progress lines before the outcome', async () => {
-    const { fetch, imported } = route()
+  it('imports the staged body and streams progress lines before the outcome', async () => {
+    const { fetch, imported, staged } = route()
     const response = await fetch(upload(stream([strToU8('abc'), strToU8('def')]), { workspaceId: 'w1' }))
     expect([response.headers.get('content-type'), response.headers.get('cache-control')])
       .toEqual(['application/x-ndjson; charset=utf-8', 'no-store, no-transform'])
@@ -87,6 +101,30 @@ describe('createUploadRoute', () => {
     expect(text(imported[0])).toBe('abcdef')
     await (await fetch(upload(null, { workspaceId: 'w1' }))).text()
     expect(imported[1]).toEqual(new Uint8Array())
+    // The staged file has no name while it is imported, and is closed once the import settled.
+    expect(staged.map(item => item.names)).toEqual([[], []])
+    expect(staged.map(item => isOpen(item.fd))).toEqual([false, false])
+  })
+
+  it('answers a staging directory it cannot write as a staging failure and frees the slot', async () => {
+    const blocked = join(STAGING, 'a-file')
+    await writeFile(blocked, 'not a directory')
+    const { fetch, busy, imported } = route({ stagingDirectory: join(blocked, 'staging') })
+    for (const body of ['abc', null]) {
+      expect(await lines(await fetch(upload(body, { workspaceId: 'w1' })))).toEqual([{
+        type: 'outcome',
+        outcome: { ok: false, error: { reason: 'staging-failed', message: expect.stringContaining('the archive could not be stored in the staging directory: ') as string } },
+      }])
+    }
+    expect([busy(), imported]).toEqual([false, []])
+    await rm(blocked)
+  })
+
+  it('closes the staged file when the import fails', async () => {
+    const fds: number[] = []
+    const { fetch } = route({ import: (archiveFd) => { fds.push(archiveFd); return Promise.reject(new ExportSourceError('missing-manifest', 'no manifest')) } })
+    await (await fetch(upload('x', { workspaceId: 'w1' }))).text()
+    expect(fds.map(isOpen)).toEqual([false])
   })
 
   it('validates the request before reading the body', async () => {
@@ -115,7 +153,7 @@ describe('createUploadRoute', () => {
     expect(imported).toHaveLength(1)
   })
 
-  it('fills one buffer sized from the declared length and grows it when the body is longer', async () => {
+  it('stages the whole body whether its declared length is short, long, exact, or unreadable', async () => {
     const { fetch, imported } = route()
     for (const [declared, chunks] of [['2', ['abc', 'defgh']], ['20', ['abc']], ['6', ['abc', 'def']], ['bogus', ['xy']]] as const) {
       await (await fetch(upload(stream(chunks.map(chunk => strToU8(chunk))), { workspaceId: 'w1', headers: { 'content-length': declared } }))).text()

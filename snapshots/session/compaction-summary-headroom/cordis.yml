@@ -1,4 +1,6 @@
-# Proactive compaction with a bounded message budget.
+# The trigger is 5,050 tokens, 64.34% of the 7,850-token window. The summary
+# cap follows the 1,800-token headroom, which the 2,800 tokens above the
+# trigger give a summary request in full.
 
 # Repo map and the memory and search_replace tools are outside this scenario's fixed token budget.
 - id: tool-search-replace
@@ -25,9 +27,9 @@
 
 - id: compaction-basic
   config:
-    thresholdRatio: 0.8
+    thresholdRatio: 0.6434
     headroomTokens: 1800
-    retainTokens: 20
+    quoteTokens: 20
 
 - insert:
     - id: compaction-working-directory

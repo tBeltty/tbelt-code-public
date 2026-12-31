@@ -13,10 +13,26 @@ const modelProvider = 'Desktop ships without a model provider and the user adds 
 const skillGuide = 'The skill-authoring guide is on in the Web and Desktop profiles only; the shared base keeps it off so SDK, headless and ACP skill catalogs stay unchanged.'
 const namedRoles = 'Desktop delegates to the inspector, coder and tester agent presets and offers user agent files to `subagent`; the `sdk` profile runs no preset registry. The `sdk-preset` profile has both.'
 const runAction = 'Desktop conversations show a Run action on shell blocks, and this section tells the model about it; the SDK has no conversation view.'
+const searchWarmup = 'The Web Host starts building the session search index in the background at startup; SDK processes start it at their first search, so short runs do no indexing work.'
 const sdkTransport = 'The SDK serves JSON-RPC over stdio instead of a Web server; the rows contribute no model context.'
+
+const computerUse = 'Desktop enables native Computer Use by default on macOS and Windows. SDK profiles connect to it separately through cua-mcp.'
+const nativeDesktop = process.platform === 'darwin' || process.platform === 'win32'
+const computerUseTool: readonly ParityException[] = nativeDesktop
+  ? [{ kind: 'tool', key: 'cua_run_code', side: 'desktop', reason: computerUse }]
+  : []
+const computerUseGuidance: readonly ParityException[] = nativeDesktop ? [
+  { kind: 'section', key: 'computer-use:dsh-cua', side: 'desktop', reason: computerUse },
+  { kind: 'skill', key: 'computer-use', side: 'desktop', reason: computerUse },
+] : []
+const computerUseBinding: readonly ParityException[] = nativeDesktop
+  ? [{ kind: 'section', key: 'tools:sdk/cua', side: 'desktop', reason: computerUse }]
+  : []
 
 /** Every accepted difference; an entry that no longer matches an observed difference fails the comparison. */
 export const parityExceptions: readonly ParityException[] = [
+  ...computerUseTool,
+  ...computerUseGuidance,
   { kind: 'tool', key: 'list_subagent_models', side: 'desktop', reason: modelSelection },
   { kind: 'schema', key: 'subagent:/parameters/properties/provider', reason: modelSelection },
   { kind: 'schema', key: 'subagent:/parameters/properties/model', reason: modelSelection },
@@ -58,6 +74,7 @@ export const parityExceptions: readonly ParityException[] = [
   { kind: 'config', key: 'sdk-jsonrpc-server', side: 'sdk', reason: sdkTransport },
   { kind: 'config', key: 'agent-preset-registry:/disabled', reason: presetRegistry },
   { kind: 'config', key: 'agent-preset-registry:/config', reason: presetRegistry },
+  { kind: 'config', key: 'session-search-sqlite:/config/warmup', reason: searchWarmup },
   { kind: 'config', key: 'connection:/config', reason: 'Desktop passes the trusted hosts of its Web server to the client connection; the SDK has no browser transport.' },
 ]
 
@@ -82,13 +99,13 @@ const catalogContext: readonly ParityException[] = [
  * entry here.
  */
 export const presetParityExceptions: Readonly<Record<string, readonly ParityException[]>> = {
-  standard: catalogContext,
+  standard: [...catalogContext, ...computerUseTool, ...computerUseGuidance],
   chat: [],
-  ptc: catalogContext,
-  minimal: [],
-  fast: catalogContext,
-  'audit-manual': catalogContext,
-  cordis: catalogContext,
+  ptc: [...catalogContext, ...computerUseBinding, ...computerUseGuidance],
+  minimal: computerUseTool,
+  fast: [...catalogContext, ...computerUseTool, ...computerUseGuidance],
+  'audit-manual': [...catalogContext, ...computerUseTool, ...computerUseGuidance],
+  cordis: [...catalogContext, ...computerUseTool, ...computerUseGuidance],
 }
 
 const browserTransport = 'Desktop serves a browser client over its Web server; the row carries that transport, the client module roster, or the client runtime. The SDK serves JSON-RPC over stdio.'
@@ -109,7 +126,7 @@ export const presetConfigParityExceptions: readonly ParityException[] = [
   { kind: 'config', key: 'sdk-jsonrpc-server', side: 'sdk', reason: sdkTransport },
   ...desktopOnlyRows(browserTransport, [
     'web-startup', 'webserver', 'authentication-token', 'api-remotes', 'cordis-client-runner', 'client-hmr', 'modules',
-    'script-realm', 'script-realm-iframe', 'locale', 'shortcuts', 'resources', 'remote-connection',
+    'script-realm', 'script-realm-iframe', 'locale', 'shortcuts', 'resources', 'input-trigger', 'client-commands', 'remote-connection',
   ]),
   ...desktopOnlyRows(browserApi, [
     'session-controller', 'job-controller', 'terminal-controller', 'workspace-files', 'settings-controller',
@@ -136,8 +153,6 @@ export const presetConfigParityExceptions: readonly ParityException[] = [
   { kind: 'config', key: 'workspace-dependencies:/config/source', reason: primaryRuntime },
   { kind: 'config', key: 'workspace-dependencies:/config/root', reason: primaryRuntime },
   { kind: 'config', key: 'skill-office:/config/pythonEnvironment', reason: primaryRuntime },
-  ...desktopOnlyRows(
-    'Computer use is a built-in Web and Desktop setting, off by default, whose rows load the native providers and window previews; the SDK reaches Computer use through the cua-mcp profile instead.',
-    ['ui-cua', 'cua-runtime'],
-  ),
+  ...desktopOnlyRows(computerUse, ['ui-cua', 'cua-runtime']),
+  { kind: 'config', key: 'session-search-sqlite:/config/warmup', reason: searchWarmup },
 ]

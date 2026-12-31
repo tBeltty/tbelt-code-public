@@ -25,7 +25,8 @@ import WorkingDirectoryService from '@deepseek-ai/dsh-working-directory'
 import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import type {} from '../src/archive.ts'
-import WorktreeService, { CREATED_RECORD, worktreeProjection } from '../src/index.ts'
+import WorktreeService from '../src/index.ts'
+import { CREATED_RECORD, worktreeProjection } from '../src/projection.ts'
 import { ENTERED_RECORD } from '../src/projection.ts'
 import type { WorktreeCleanup } from '../src/index.ts'
 import * as removal from '../src/removal.ts'
@@ -62,7 +63,7 @@ function agentFor(ctx: Context, session: Session): Agent {
   const agent: Agent = {
     id: session.id, session, options: {}, status: 'idle', ctx: scope.ctx, model: unsupportedModel(),
     inbox: unsupportedInbox(),
-    send() {}, followup() {}, steer() {}, inject() {}, cancel() {},
+    send() {}, followup() {}, steer() {}, inject() {}, wake() {}, cancel() {},
     whenIdle: async () => {}, runMaintenance: task => task(new AbortController().signal),
   }
   return agent
@@ -300,6 +301,18 @@ describe('archive-triggered worktree cleanup', () => {
     expect(await settled(f)).toMatchObject({ status: 'retained' })
     await f.ctx.workspaceRegistry.archiveSession(borrower.id)
     await access(f.worktree.path)
+  })
+
+  it('retains a checkout while a Workspace has a folder in it', async () => {
+    const f = await fixture()
+    const workspace = await f.ctx.workspaceRegistry.create(f.worktree.path)
+    await f.ctx.workspaceRegistry.archiveSession(f.session.id)
+    expect(await settled(f)).toMatchObject({ status: 'retained' })
+    await access(f.worktree.path)
+    await f.ctx.workspaceRegistry.unarchiveSession(f.session.id)
+    await f.ctx.workspaceRegistry.delete(workspace.id)
+    await f.ctx.workspaceRegistry.archiveSession(f.session.id)
+    expect(await settled(f)).toMatchObject({ status: 'removed' })
   })
 
   it('treats a subagent child beneath the archived Session as archived', async () => {

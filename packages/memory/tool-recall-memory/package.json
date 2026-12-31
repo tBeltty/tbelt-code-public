@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-tool-recall-memory",
   "description": "Model-facing recall_memory tool: on-demand, literal-keyword topic-file recall over the memory storage read API",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

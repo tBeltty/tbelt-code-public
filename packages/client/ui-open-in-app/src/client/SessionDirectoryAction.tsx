@@ -1,6 +1,6 @@
 /** The conversation header's "Open in your editor" control for the Session's own directory. */
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
+import { listedWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { NS } from './locales.ts'
@@ -16,6 +16,6 @@ export type SessionDirectoryActionProps =
  * @returns the control, or null while the Session has no local directory or no installed application can open it.
  */
 export function SessionDirectoryAction({ sessionId, useSessions, ...props }: SessionDirectoryActionProps): React.JSX.Element | null {
-  const directory = useSessions(state => selectSessionDirectory(state, sessionId))
+  const directory = useSessions(state => listedWorkingDirectory(state, sessionId))
   return directory === undefined ? null : <OpenInAppAction {...props} absolutePath={directory} />
 }

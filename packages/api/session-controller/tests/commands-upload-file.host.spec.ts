@@ -100,6 +100,7 @@ async function uploadHarness(
     ctx,
     steer: vi.fn((message: UserMessage) => { accept('next-step', message) }),
     followup,
+    wake: vi.fn(),
     cancel: vi.fn(),
   } satisfies Agent
   agent.ctx = createScope(ctx, agent).ctx
@@ -247,6 +248,42 @@ describe('Session file uploads', () => {
     expect((followup.mock.calls[0]?.[0] as UserMessage).content).toEqual([
       { type: 'file', attachment: receipt.file },
     ])
+  })
+
+  it('reports each kind of upload as an unfinished write until it settles', async () => {
+    const { ctx, uploads, agent, saveFile, saveImages } = await uploadHarness()
+    const writing = (): boolean => ctx.waterfall('connection/unfinished-write', () => false)
+    const received = Promise.withResolvers<undefined>()
+    const slow = (async function* (): AsyncIterable<Uint8Array> {
+      yield Uint8Array.of(1)
+      await received.promise
+    })()
+    expect(writing()).toBe(false)
+    const streamed = ctx.fileUploads.uploadStream({ sessionId: SESSION, data: slow })
+    const encoded = uploads.upload(agent, { data: 'AAAA' }, new AbortController().signal)
+    await encoded
+    // The stream still runs after the other upload settled.
+    expect(writing()).toBe(true)
+    received.resolve(undefined)
+    await streamed
+    expect(writing()).toBe(false)
+
+    const file = Promise.withResolvers<FileAttachmentRef>()
+    saveFile.mockReturnValueOnce(file.promise)
+    const failed = uploads.upload(agent, { data: 'AAAA' }, new AbortController().signal)
+    await vi.waitFor(() => { expect(saveFile).toHaveBeenCalledTimes(2) })
+    expect(writing()).toBe(true)
+    file.reject(new Error('disk offline'))
+    await expect(failed).rejects.toMatchObject({ code: 'gateway/internal' })
+    expect(writing()).toBe(false)
+
+    const image = Promise.withResolvers<readonly ImageAttachmentRef[]>()
+    saveImages.mockReturnValueOnce(image.promise)
+    const staged = uploads.uploadImageStream({ sessionId: SESSION, data: chunks([1]), mediaType: 'image/png' })
+    expect(writing()).toBe(true)
+    image.resolve([STAGED_IMAGE])
+    await staged
+    expect(writing()).toBe(false)
   })
 
   it('stages an uploaded image and admits its receipt as that image, which commands do not accept', async () => {

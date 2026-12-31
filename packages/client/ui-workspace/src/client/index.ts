@@ -33,11 +33,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the useSessionStatus root standard-hook merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import {
-  type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
-  type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
+  type ArchiveSessionInjected, type DirectoryFlowSlotName, type EditProjectDialogInjected, type ForkSessionInjected,
+  menuOpenStateFactory, type PinSessionInjected, type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
 } from './contract/slots.ts'
+import { EditProjectDialog } from './EditProjectDialog.tsx'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
@@ -133,12 +134,12 @@ const NS = 'workspace'
  * (loading/prefetch metadata, never apply sequencing) and neither owner
  * provides a waitable service. apply therefore depends on each slot
  * declaration through `slots.inject()` instead of assuming order.
- * `uiSession.sessionStatus` provides the `useSessionStatus` hook the browser rows render with, so the plugin unloads
+ * `uiSession:sessionStatus` provides the `useSessionStatus` hook the browser rows render with, so the plugin unloads
  * and reloads with it.
  */
 export const inject = ['contextMenus',
-  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
-  'uiSession', 'uiSession.sessionStatus',
+  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote:directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+  'uiSession', 'uiSession:sessionStatus',
 ]
 
 /**
@@ -161,8 +162,15 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   let toastSeq = 0
   const notify = (toast: RowToast): void => { rowToast.set({ ...toast, seq: ++toastSeq }) }
   const shortcutControls = createWorkspaceShortcutControls()
+  // The Edit workspace dialog answers one request at a time; a later request replaces an open one.
+  const editProjectRequest = createSnapshotStore<WorkspaceId | null>(null)
+  const requestProjectEdit = (workspaceId: WorkspaceId): void => {
+    if (!ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()) return
+    editProjectRequest.set(workspaceId)
+  }
   const uiWorkspace = new UiWorkspaceService(
-    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit, shortcutControls.search,
+    ctx, ctx.remote.directoryPicker, workspaces, sessions, viewInstance.actions, notify, config.recentViewLimit,
+    shortcutControls.search, requestProjectEdit,
   )
   ctx.slots.provideRoot({
     hooks: { workspaces: workspaces.list },
@@ -174,11 +182,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   ctx.effect(() => ctx.locale.register(NS, { en, es, el, fr }), 'ui-workspace: dictionaries')
 
-  const searchSessions: WorkspaceBrowserInjected['searchSessions'] = async (query, signal) => {
-    const result = await sessions.search(query, signal)
-    if (!result.ok) throw new Error(result.error.message)
-    return result.value
-  }
+  const searchSessions: WorkspaceBrowserInjected['searchSessions'] = (request, signal) => sessions.searchStream(request, signal)
 
   // Stable per-surface occupancy sources (the renderer's hook cache keys by
   // source identity): true while the surface's directory-flow hole is filled.
@@ -198,6 +202,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   }
   const pickerFlowSource = flowSource('conversation.hero.workspace.directoryFlow')
   const factoryFlowSource = flowSource('workspace.picker.directoryFlow')
+  const dialogsFlowSource = flowSource('workspace.dialogs.directoryFlow')
   const openSession: WorkspaceBrowserInjected['open'] = (sessionId) => {
     uiWorkspace.openSession(sessionId)
   }
@@ -327,8 +332,23 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     const workspace = workspaces.list.getSnapshot().items.find(row => row.workspaceId === workspaceId)
     const endpoint = action === 'worktree' ? 'session/create' : `workspace/${action}`
     if (workspace === undefined || !ctx.remoteAccess.source('workspace', workspaceId, endpoint).getSnapshot()) return
-    workspaceActionRequest.set({ action, workspaceId, displayTitle, storedTitle: workspace.title })
+    workspaceActionRequest.set({ action, workspaceId, displayTitle })
   }
+  const editProjectInjected = (): EditProjectDialogInjected => ({
+    hooks: {
+      editProjectRequest, directoryFlow: dialogsFlowSource, hostInfo,
+      environments: workspaces.environments, unavailableDirectories: workspaces.unavailableDirectories,
+    },
+    settleEditProject: () => { editProjectRequest.set(null) },
+    checkFolders: (resources) => { void workspaces.checkResources(resources) },
+    saveProject: async ({ workspaceId, defaultEnvironmentId }, change) => {
+      if (change.title !== undefined) await workspaces.rename(workspaceId, change.title)
+      if (change.resources === undefined) return
+      await workspaces.updateEnvironment(defaultEnvironmentId, change.resources)
+      // A blank Session stays in the folder it was created in, so the New Session page moves to the main folder.
+      uiWorkspace.realignBlank(workspaceId)
+    },
+  })
   ctx.slots.inject('contextMenu.icon', function* () {
     for (const [key, Icon] of Object.entries({
       'workspace.rename': IconEditOutlineRegular, 'workspace.delete': IconTrashOutlineRegular,
@@ -340,10 +360,10 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)
   })
   ctx.effect(() => ctx.contextMenus.register({
-    id: 'workspace.rename', target: 'workspace', order: 100,
-    resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()
-      ? [{ id: 'rename', label: ctx.locale.bind(NS)('rename'), icon: { key: 'workspace.rename' }, run: () => { requestWorkspaceAction(workspaceId, displayTitle, 'rename') } }] : [],
-  }), 'workspace: rename menu action')
+    id: 'workspace.edit', target: 'workspace', order: 100,
+    resolve: ({ workspaceId }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()
+      ? [{ id: 'edit', label: ctx.locale.bind(NS)('project.edit'), icon: { key: 'workspace.rename' }, run: () => { requestProjectEdit(workspaceId) } }] : [],
+  }), 'workspace: edit project menu action')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.worktree', target: 'workspace', order: 200,
     resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'session/create').getSnapshot()
@@ -397,7 +417,6 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
     notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
-    renameWorkspace: async (workspaceId, title) => { await workspaces.rename(workspaceId, title) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
     createWorktreeWorkspace: async workspaceId => (await workspaces.createWorktree(workspaceId)).workspace,
     inspectWorktree: workspaceId => workspaces.inspectWorktree(workspaceId),
@@ -412,7 +431,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
     hooks: { workspaceActionRequest, contextMenuOpener: ctx.contextMenus.opener, directoryFlow: browserFlowSource, hostInfo,
-      headerActionCount, workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+      headerActionCount,
+      searchRetryMs: config.searchRetryMs, searchRetryMaxMs: config.searchRetryMaxMs,
+      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
@@ -464,6 +485,10 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },
     }, RowActionToast)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.edit-project', locale: NS, inject: editProjectInjected,
+      children: { 'workspace.dialogs.directoryFlow': { kind: 'single', scope: 'root' } },
+    }, EditProjectDialog)
   })
   ctx.slots.inject('conversation.hero.workspace', () => ctx.slots.register(
     {

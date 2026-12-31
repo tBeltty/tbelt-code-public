@@ -61,7 +61,7 @@ async function runTurn(agent: Agent, text = 'go'): Promise<void> {
 it('refuses a model step past the monthly limit with a visible turn failure and sends only the next message after a higher limit', { timeout: 60_000 }, async () => {
   profile = createSpendProfile(SPEND_ROW)
   const booted = await start()
-  const agent = await booted.ctx.agentLoop.create(SessionId('composition'), { provider: 'mock', model: 'm' })
+  const agent = (await booted.ctx.agents.create({ sessionId: SessionId('composition'), agentOptions: { provider: 'mock', model: 'm' } })).agent
   expect(booted.ctx.spendBudget.summary(agent.session.id).monthly).toEqual({ spentUsd: 0, unpricedCalls: 0 })
   await booted.ctx.spendBudget.setMonthlyLimit(10)
   expect(readFileSync(profile.patchPath, 'utf8')).toContain('monthlyLimitUsd: 10')
@@ -111,7 +111,7 @@ it('refuses a model step past the monthly limit with a visible turn failure and 
 it('keeps a refused message out of the queue after a higher limit and after a restart', { timeout: 60_000 }, async () => {
   profile = createSpendProfile(SPEND_ROW)
   const booted = await start()
-  const agent = await booted.ctx.agentLoop.create(SessionId('refused'), { provider: 'mock', model: 'm' })
+  const agent = (await booted.ctx.agents.create({ sessionId: SessionId('refused'), agentOptions: { provider: 'mock', model: 'm' } })).agent
   await booted.ctx.spendBudget.setMonthlyLimit(10)
   await runTurn(agent, 'first')
   await runTurn(agent, 'over the limit')

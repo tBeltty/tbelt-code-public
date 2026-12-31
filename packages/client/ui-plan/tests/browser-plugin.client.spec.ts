@@ -22,7 +22,7 @@ import { PlanPreview, PlanTitle, type PlanPreviewInjected } from '../src/client/
 import {
   PlanCommentChip, PlanReviewDecision, type PlanCommentChipInjected, type PlanReviewDecisionInjected,
 } from '../src/client/PlanCommentControls.tsx'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { submittedPlan } from '../src/client/plan.ts'
 import type { PlanChipInjected } from '../src/client/index.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -50,7 +50,7 @@ function providePreview(ctx: Context) {
   ctx.provide('resources', { register: vi.fn(() => removeResources) })
   ctx.provide('sidebarRightTabs', { register: registerType })
   ctx.provide('sidebarRight', { openResourceIn, openResource, mounted, openTabs })
-  ctx.provide('remote.session', {})
+  ctx.provide('remote:session', {})
   const prefixes = new ComposerMessagePrefixRegistry()
   ctx.provide('conversation', { prefixes })
   return {
@@ -82,7 +82,7 @@ async function bench() {
     Promise.resolve({ ok: true, value: { commandId: 'c1', result: { kind: 'success' as const } } }))
   const commandsRemote = { execute }
   ctx.provide('remote', { commands: commandsRemote })
-  ctx.provide('remote.commands', commandsRemote)
+  ctx.provide('remote:commands', commandsRemote)
   ctx.provide('locale', new LocaleRuntime(ctx))
   return { ctx, slots, execute, ...preview }
 }
@@ -128,7 +128,7 @@ describe('ui-plan browser apply', () => {
       autoFullscreen: () => false,
       openWithFocus: (_sessionId, open) => { open() },
       closeWithFocus: (_sessionId, _paneId, close) => { close() },
-    })
+    }, () => () => {})
     const release = adopt(parent, store)
     store.actions.open(parent)
     show(parent)
@@ -207,7 +207,7 @@ describe('ui-plan browser apply', () => {
   })
 
   it('declares every service it binds', () => {
-    expect(inject).toEqual(['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs'])
+    expect(inject).toEqual(['slots', 'remote', 'remote:commands', 'remote:session', 'sessions', 'locale', 'conversation', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs'])
   })
 
   it('node-half apply is an intentional no-op', () => {
@@ -219,7 +219,7 @@ describe('ui-plan browser apply', () => {
     providePreview(ctx)
     await ctx.plugin(SlotRegistry).await()
     ctx.provide('remote', { commands: {} })
-    ctx.provide('remote.commands', {})
+    ctx.provide('remote:commands', {})
     ctx.provide('locale', new LocaleRuntime(ctx))
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()

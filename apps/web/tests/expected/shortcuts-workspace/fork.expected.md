@@ -1,4 +1,5 @@
 - text: Workspaces
+- button "Search sessions"
 - button "View options"
 - button "Add workspace"
 - tree "Sessions":

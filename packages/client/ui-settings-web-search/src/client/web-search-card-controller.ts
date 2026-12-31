@@ -67,6 +67,10 @@ export type WebSearchKeyStatus =
 export interface WebSearchCardState extends SettingsFormShell {
   /** Providers the Host lists, in its order. */
   providers: WebSearchProviderOption[]
+  /** Whether the last read of the provider list or of its key states failed; what an earlier read returned stays listed. */
+  providersFailed: boolean
+  /** Whether a retry of those reads is pending. */
+  providersRetrying: boolean
   /** The staged or stored provider choice; empty while none is pinned. */
   provider: SettingsFieldState
   /** Whether free search is the choice, or serves searches because nothing is pinned and no listed provider has a key. */
@@ -83,6 +87,8 @@ export interface WebSearchCardFace extends SettingsFormActions {
     /** Page snapshot bound by the renderer as useWebSearchCard. */
     webSearchCard: SnapshotStore<WebSearchCardState>
   }
+  /** Read the provider list and its key states again; ignored while a retry is pending. */
+  retryProviders: () => void
 }
 
 /** Bridges the `web` scope, the provider list, and the credentials domain onto the page. */
@@ -92,12 +98,15 @@ export class WebSearchCardController {
   private providers: WebSearchProviderOption[] = []
   /** Whether the Host has reported which listed providers have a key. */
   private keysRead = false
+  private listFailed = false
+  private keysFailed = false
+  private retrying = false
   private keyStatus: WebSearchKeyStatus = { kind: 'idle' }
 
   /**
    * @param scope - the bound settings scope for the `web` namespace.
-   * @param ctx - the page plugin's context, whose `remote.web` lists providers
-   * and checks keys, and whose `remote.credentials` stores and describes them.
+   * @param ctx - the page plugin's context, whose `remote:web` lists providers
+   * and checks keys, and whose `remote:credentials` stores and describes them.
    */
   constructor(scope: SettingsFormScope<WebSearchSettings>, private readonly ctx: ClientContext) {
     this.form = new SettingsFormModel(
@@ -114,6 +123,8 @@ export class WebSearchCardController {
     return {
       ...this.form.shell(),
       providers: this.providers,
+      providersFailed: this.listFailed || this.keysFailed,
+      providersRetrying: this.retrying,
       provider,
       free: provider.text === FREE_SEARCH
         || (provider.text === '' && this.keysRead && this.providers.every(option => !option.configured)),
@@ -133,17 +144,39 @@ export class WebSearchCardController {
   /** Ask the Host which providers take a key, then which keys exist. */
   private async readProviders(): Promise<void> {
     const response = await this.ctx.remote.web.searchProviders()
-    if (!response.ok) return
-    this.providers = response.value.map(info => ({ ...info, configured: false, writable: true }))
+    this.listFailed = !response.ok
+    if (response.ok) {
+      this.providers = response.value.map((info) => {
+        const known = this.providers.find(provider => provider.credentialRef === info.credentialRef)
+        return { ...info, configured: known?.configured ?? false, writable: known?.writable ?? true }
+      })
+    }
     this.publish()
-    await this.readCredentials()
+    if (response.ok) await this.readCredentials()
+  }
+
+  /** Repeat the reads behind the list after one of them failed. */
+  private async retryProviders(): Promise<void> {
+    if (this.retrying) return
+    this.retrying = true
+    this.publish()
+    await this.readProviders()
+    this.retrying = false
+    this.publish()
   }
 
   /** Re-read every listed provider's key state. */
   private async readCredentials(): Promise<void> {
-    if (this.providers.length === 0) return
+    if (this.providers.length === 0) {
+      this.keysFailed = false
+      return
+    }
     const response = await this.ctx.remote.credentials.describe(this.providers.map(provider => provider.credentialRef))
-    if (!response.ok) return
+    this.keysFailed = !response.ok
+    if (!response.ok) {
+      this.publish()
+      return
+    }
     this.providers = this.providers.map((provider) => {
       const view = response.value[provider.credentialRef]
       // An unknown reference stays writable: the Host is what refuses, rather
@@ -180,6 +213,7 @@ export class WebSearchCardController {
         if (field === PROVIDER_FIELD && text !== this.form.field(PROVIDER_FIELD).text) actions.edit(API_KEY_FIELD, '')
         actions.edit(field, text)
       },
+      retryProviders: () => { void this.retryProviders() },
       save: () => { void this.save() },
       discard: () => {
         this.keyStatus = { kind: 'idle' }

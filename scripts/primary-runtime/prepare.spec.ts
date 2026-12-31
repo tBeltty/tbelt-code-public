@@ -153,6 +153,7 @@ it('keeps carrier pnpm versions aligned with the shared payload build', () => {
 it.each([
   ['darwin', 'arm64', ['reflink', 'reflink-darwin-arm64'], ['.bin', '@reflink', 'any-cpu', 'not-windows', 'semver']],
   ['darwin', 'x64', ['reflink', 'reflink-darwin-x64'], ['.bin', '@reflink', 'any-cpu', 'not-windows', 'semver']],
+  ['win32', 'arm64', ['reflink', 'reflink-win32-arm64-msvc'], ['.bin', '@reflink', 'any-cpu', 'not-darwin', 'semver']],
   ['win32', 'x64', ['reflink', 'reflink-win32-x64-msvc'], ['.bin', '@reflink', 'any-cpu', 'not-darwin', 'semver']],
 ] as const)('keeps only pnpm-bundled packages that %s/%s admits', async (platform, arch, reflink, top) => {
   const root = await mkdtemp(join(tmpdir(), 'primary-pnpm-natives-'))
@@ -162,6 +163,7 @@ it.each([
       'semver': {}, '@reflink/reflink': {}, 'any-cpu': { cpu: ['any'] },
       '@reflink/reflink-darwin-arm64': { os: ['darwin'], cpu: ['arm64'] },
       '@reflink/reflink-darwin-x64': { os: ['darwin'], cpu: ['x64'] },
+      '@reflink/reflink-win32-arm64-msvc': { os: ['win32'], cpu: ['arm64'] },
       '@reflink/reflink-win32-x64-msvc': { os: ['win32'], cpu: ['x64'] },
       'not-windows': { os: ['!win32'] },
       'not-darwin': { os: ['!darwin'] },

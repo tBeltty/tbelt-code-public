@@ -40,8 +40,8 @@ internal sealed record InputGapConfig(InputGapPolicy? Show, InputGapPolicy Activ
         if (method is "activate" or "launchApp") return Activate;
         if (method == "show") return Show;
         if (method is "sendKeyEvent" or "toggleMouse" && parameters.GetProperty("direction").GetString() == "up") return null;
-        // Scrolling always uses SendInput. Text and paste post messages to the window and wait for the same gap.
-        if (method is "typeText" or "paste" or "scroll") return UseSystemInput;
+        // Text and paste post messages to the window and wait for the gap of system input.
+        if (method is "typeText" or "paste") return UseSystemInput;
         return parameters.TryGetProperty("useSystemInput", out var input) && input.GetBoolean() ? UseSystemInput : null;
     }
 }

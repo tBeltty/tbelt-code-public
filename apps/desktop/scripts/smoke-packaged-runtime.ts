@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
+import { resolveMacOSReleaseSigning } from './desktop-release-environment.mjs'
+import { verifyMacOSCuaHelper } from './macos-cua-helper.ts'
 import { verifyWindowsCode } from './windows-runtime-signature.mjs'
 import { smokePreparedRuntime } from './smoke-prepared-runtime.ts'
 import { resolveDesktopPackageTarget } from './package-target.ts'
@@ -31,8 +33,13 @@ const windows = target === 'win-x64'
 if (values.unsigned && !windows) throw new Error('desktop smoke: unsigned artifacts require Windows')
 const artifacts = values.unsigned ? paths.unsignedArtifacts : paths.artifacts
 const { application, resources, executable } = packagedPaths()
-const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
-  resolveDesktopPackageTarget(target))
+const { platform, arch } = resolveDesktopPackageTarget(target)
+const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version, { platform, arch })
 // An unsigned release is built into the release artifacts directory but carries no Authenticode signatures.
 if (windows && !values.unsigned && !values['unsigned-release']) await verifyWindowsCode(application)
+if (platform === 'darwin') {
+  const signing = values['unsigned-release'] ? undefined : resolveMacOSReleaseSigning(process.env)
+  const helper = verifyMacOSCuaHelper(join(resources, 'app.asar.unpacked', 'dsh'), arch, signing)
+  console.log(`desktop smoke: Computer Use helper verified (${signing?.kind ?? 'ad-hoc'} signing) at ${helper}`)
+}
 await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)

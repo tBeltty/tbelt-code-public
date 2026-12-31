@@ -1,3 +1,1 @@
 - button "Persistent terminals"
-- status
-- switch "Enable Persistent terminals"

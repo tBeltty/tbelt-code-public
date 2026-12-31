@@ -35,6 +35,7 @@ class RosterOnlyJobRegistry extends JobRegistry {
   readAt(): never { throw new Error('unsupported') }
   kill(): never { throw new Error('unsupported') }
   wait(): never { throw new Error('unsupported') }
+  detach(): never { throw new Error('unsupported') }
   remove(): never { throw new Error('unsupported') }
   attachController(): () => void { return () => {} }
 }
@@ -71,6 +72,14 @@ describe('Desktop Host quit inspection', () => {
     else owner.inbox[kind].push({ queued: true })
     agents.push(owner)
     expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
+  })
+
+  it('counts an import or another unfinished write', async () => {
+    let importing = true
+    ctx.on('connection/unfinished-write', next => importing || next())
+    expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
+    importing = false
+    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
   })
 
   it('counts an armed schedule family in any loaded session and stops at the first one', async () => {

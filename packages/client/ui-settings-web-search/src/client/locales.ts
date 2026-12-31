@@ -5,6 +5,7 @@ import type { SettingsFormLabels } from '@deepseek-ai/dsh-client-ui-primitives/c
 /** Locale keys the page renders. */
 export type WebSearchSettingsLocaleKey =
   | 'title' | 'description'
+  | 'providersFailed' | 'retry'
   | 'provider' | 'providerHint' | 'providerFreeHint' | 'providerNeedsKey' | 'openPage' | 'moved'
   | 'providerFree' | 'providerExa' | 'providerPerplexity' | 'providerBrave' | 'providerTavily'
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'apiKeyPlaceholder' | 'apiKeyReplace' | 'apiKeyKeep'
@@ -15,6 +16,8 @@ export type WebSearchSettingsLocaleKey =
 export const en = {
   title: 'Web search',
   description: 'Search works without setup. Choose a provider and add its key to use it instead.',
+  providersFailed: 'Could not load all search options.',
+  retry: 'Retry',
   provider: 'Search provider',
   providerHint: 'The agent searches only with the option you choose.',
   providerFree: 'Free, no key',
@@ -66,6 +69,8 @@ export function formLabels(t: (key: WebSearchSettingsLocaleKey) => string): Sett
 export const es = {
   title: 'Búsqueda web',
   description: 'La búsqueda funciona sin configurar nada. Elige un proveedor y añade su clave para usarlo en su lugar.',
+  providersFailed: 'No se pudieron cargar todas las opciones de búsqueda.',
+  retry: 'Reintentar',
   provider: 'Proveedor de búsqueda',
   providerHint: 'El agente busca solo con la opción que elijas.',
   providerFree: 'Gratis, sin clave',
@@ -100,6 +105,8 @@ export const es = {
 export const el = {
   title: 'Αναζήτηση στο διαδίκτυο',
   description: 'Η αναζήτηση λειτουργεί χωρίς ρύθμιση. Επιλέξτε έναν πάροχο και προσθέστε το κλειδί του για να τον χρησιμοποιείτε αντί γι’ αυτήν.',
+  providersFailed: 'Δεν ήταν δυνατή η φόρτωση όλων των επιλογών αναζήτησης.',
+  retry: 'Επανάληψη',
   provider: 'Πάροχος αναζήτησης',
   providerHint: 'Ο πράκτορας αναζητά μόνο με την επιλογή σας.',
   providerFree: 'Δωρεάν, χωρίς κλειδί',
@@ -134,6 +141,8 @@ export const el = {
 export const fr = {
   title: 'Recherche web',
   description: 'La recherche fonctionne sans configuration. Choisissez un fournisseur et ajoutez sa clé pour l’utiliser à la place.',
+  providersFailed: 'Impossible de charger toutes les options de recherche.',
+  retry: 'Réessayer',
   provider: 'Fournisseur de recherche',
   providerHint: 'L’agent recherche uniquement avec l’option choisie.',
   providerFree: 'Gratuit, sans clé',

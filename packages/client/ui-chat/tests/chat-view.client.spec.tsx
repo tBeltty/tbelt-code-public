@@ -9,7 +9,7 @@ import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { GlobalStandardProps, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { useEffect, useMemo } from 'react'
+import { StrictMode, useEffect, useMemo } from 'react'
 import { useMarkdownDelegate, type MarkdownDelegateFenceInfo, type MarkdownMenuTarget } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   AssistantMessageNode, ChatFlowHookContext, ChatFlowOwnerProps, ChatFlowSlotProps,
@@ -566,6 +566,7 @@ function makeHarness(
     ...allowAllAccess,
     useProjection: (key: string) => {
       const inbox = useTestSession(snapshot => snapshot.testInbox)
+      if (key === 'workingDirectory') return undefined
       return key === 'inbox' ? inbox : outlineValue
     },
     useInput: (() => { throw new Error('unused') }),
@@ -3906,7 +3907,7 @@ describe('ChatView', () => {
     expect(h.loadOlder).not.toHaveBeenCalled()
   })
 
-  it('disables fork when the indexed Turn has a later steering Node', () => {
+  it('keeps fork enabled at the Turn end when the indexed Turn has a later steering Node', () => {
     const base = chatSnapshotFixture({
       nodes: [user(1, 'question'), assistant(2, 'answer')],
       turnEnds: new Map([[1, 4]]),
@@ -3923,6 +3924,20 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     expect(view.getByText('change direction')).toBeTruthy()
     expect(chat.locations.getTurn(1)).toContain(later.key)
+    const branch = view.getByRole('button', { name: 'Crear una conversación nueva desde aquí' })
+    expect(branch.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(branch)
+    expect(h.forkAt.mock.calls).toEqual([[4]])
+  })
+
+  it('disables fork and reveals the unavailable reason on an interrupted Turn', () => {
+    const chat = chatSnapshotFixture({
+      nodes: [user(1, 'question'), assistant(2, 'answer')],
+      turnEnds: new Map([[1, 4]]),
+      turnEndReasons: new Map([[1, { kind: 'interrupted' }]]),
+    })
+    const h = makeHarness({}, {}, chat)
+    const view = render(<h.ChatView {...h.props} />)
     const branch = view.getByRole('button', { name: 'Crear una conversación nueva desde aquí' })
     expect(branch.getAttribute('aria-disabled')).toBe('true')
     fireEvent.pointerDown(branch, { pointerType: 'touch' })
@@ -3969,7 +3984,7 @@ describe('ChatView', () => {
     expect(none.userActionOwners).toEqual([])
   })
 
-  it('keeps final content actions but disables branch when Tool and interrupted Think follow it', () => {
+  it('keeps final content actions and branches at the Turn end when Tool and interrupted Think follow it', () => {
     const interruptedThink: AssistantMessageNode = {
       kind: 'assistant', seq: 4.1, time: 4_100, turn: 1, step: 2,
       blocks: [{ kind: 'reasoning', text: 'bad path' }], interrupted: true,
@@ -3982,9 +3997,9 @@ describe('ChatView', () => {
     expect(view.getAllByRole('button', { name: 'Copiar' })).toHaveLength(2)
     const buttons = view.getAllByRole('button', { name: 'Crear una conversación nueva desde aquí' })
     expect(buttons).toHaveLength(1)
-    expect(buttons[0]!.getAttribute('aria-disabled')).toBe('true')
+    expect(buttons[0]!.getAttribute('aria-disabled')).toBeNull()
     fireEvent.click(buttons[0]!)
-    expect(h.forkAt).not.toHaveBeenCalled()
+    expect(h.forkAt.mock.calls).toEqual([[5]])
   })
 
   it('omits the Turn Tail branch action when the Session access snapshot excludes session/fork', () => {
@@ -4479,9 +4494,6 @@ describe('ChatView', () => {
     const backButton = view.getByLabelText('Volver al final')
     expect(backButton).toBeTruthy()
     expect(view.container.querySelector('[data-chat-following-tail]')).toBeNull()
-    // A host scrollport keeps its scroll anchoring while the reader is away from the tail.
-    expect(view.container.querySelector('[data-conversation-scroll-anchor]')).toBeNull()
-    expect(view.container.querySelector('[data-conversation-overscroll="none"]')).not.toBeNull()
     // Streaming growth must NOT drag a scrolled-away reader down.
     act(() => {
       h.setChat({ partial: { turn: 1, step: 1, blocks: [{ kind: 'text', text: 'grow' }] } })
@@ -4490,7 +4502,6 @@ describe('ChatView', () => {
     fireEvent.click(backButton)
     expect(scroller.scrollTop).toBe(700)
     expect(view.container.querySelector('[data-chat-following-tail]')).not.toBeNull()
-    expect(view.container.querySelector('[data-conversation-scroll-anchor="none"]')).not.toBeNull()
     // At the bottom again: follow re-arms and the button unmounts.
     expect(view.queryByLabelText('Volver al final')).toBeNull()
   })
@@ -4864,6 +4875,31 @@ describe('ChatView', () => {
       expect(host.scrollTop).toBe(1500)
     } finally {
       host.remove()
+    }
+  })
+
+  it('marks only the closest scrollport, for as long as it needs each mark', () => {
+    const outer = document.createElement('div')
+    const host = document.createElement('div')
+    for (const element of [outer, host]) element.setAttribute('data-conversation-scroll', '')
+    outer.append(host)
+    document.body.append(outer)
+    installScrollMetrics(host, 2000, 500)
+    const marks = (element: HTMLElement) => ['overscroll', 'scroll-anchor'].map(name => element.getAttribute(`data-conversation-${name}`))
+    try {
+      const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
+      const view = render(<StrictMode><h.ChatView {...h.props} /></StrictMode>, { container: host })
+      expect(marks(host)).toEqual(['none', 'none'])
+      // The scrollport keeps its scroll anchoring while the reader is away from the tail.
+      readerScroll(host, 100)
+      expect(marks(host)).toEqual(['none', null])
+      fireEvent.click(view.getByLabelText('Volver al final'))
+      expect(marks(host)).toEqual(['none', 'none'])
+      expect(marks(outer)).toEqual([null, null])
+      view.unmount()
+      expect(marks(host)).toEqual([null, null])
+    } finally {
+      outer.remove()
     }
   })
 

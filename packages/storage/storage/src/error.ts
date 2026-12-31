@@ -11,6 +11,8 @@ export type StorageErrorCode =
   | 'duplicate-mount'
   | 'version-mismatch'
   | 'malformed-medium'
+  | 'migration-copy-failed'
+  | 'medium-changed'
   | 'unknown-state'
   | 'closed'
 

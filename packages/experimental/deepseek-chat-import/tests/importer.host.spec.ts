@@ -3,14 +3,17 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
 import { AttachmentId } from '@deepseek-ai/dsh-attachment'
 import type { FileAttachmentRef, ImageAttachmentRef, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { importDeepseekChatExport } from '../src/importer.ts'
 import type { DeepseekChatImportDependencies, DeepseekChatImportLimits, DeepseekChatImportWorkspace } from '../src/importer.ts'
 import type { ExportSessionFile } from '../src/format.ts'
+import { archiveFile } from './helpers/staged.ts'
 import { damagedZip } from './helpers/zip.ts'
 
 /** Entry names each `ExportArchive.read` call receives. */
@@ -94,33 +97,30 @@ function zip(entries: Entries): Uint8Array {
 interface Stored {
   header: SessionHeader
   events: SessionEvent[]
-  flushed: boolean
-  closed: boolean
+  /** Whether the Agent created on the data was disposed, which releases the data. */
+  disposed: boolean
 }
+
+/** One in-memory `sessionData` provider; each harness creates its own ids on it. */
+const dataCtx = new Context()
+await dataCtx.plugin(MemorySessionDataService)
+afterAll(() => dataCtx.fiber.dispose())
 
 function harness(overrides: Partial<DeepseekChatImportDependencies> = {}) {
   const stored: Stored[] = []
   const attached: string[] = []
-  const cached: string[] = []
   const warnings: string[] = []
   const progress: Array<[number, number]> = []
   let next = 0
   const deps: DeepseekChatImportDependencies = {
-    persistence: {
-      create: (header) => {
-        const record: Stored = { header, events: [], flushed: false, closed: false }
+    sessionData: dataCtx.sessionData,
+    agents: {
+      createFromData: async (data) => {
+        const record: Stored = { header: data.header, events: [...data.snapshotEvents()], disposed: false }
         stored.push(record)
-        return Promise.resolve({
-          append: (events) => { record.events.push(...events); return Promise.resolve() },
-          flush: () => { record.flushed = true; return Promise.resolve() },
-          close: () => { record.closed = true; return Promise.resolve() },
-        })
+        await data.flush()
+        return { dispose: () => { record.disposed = true; return data.close() } }
       },
-    },
-    cacheProjections: (id) => {
-      expect(stored.find(record => record.header.id === id)).toMatchObject({ flushed: true, closed: true })
-      cached.push(id)
-      return Promise.resolve()
     },
     workspaceRegistered: () => true,
     createId: () => `id-${++next}`,
@@ -131,15 +131,16 @@ function harness(overrides: Partial<DeepseekChatImportDependencies> = {}) {
     id: 'workspace-1', path: WORKSPACE_PATH,
     attachSession: (id: SessionId) => { attached.push(id); return Promise.resolve() },
   })
-  const run = (
+  const run = async (
     archive: Uint8Array,
     limits: Partial<DeepseekChatImportLimits> = {},
     signal = new AbortController().signal,
     target = workspace(),
   ) => importDeepseekChatExport(deps, {
-    archive, workspace: target, limits: { ...LIMITS, ...limits }, onProgress: (done, total) => { progress.push([done, total]) },
+    archiveFd: await archiveFile(archive), workspace: target, limits: { ...LIMITS, ...limits },
+    onProgress: (done, total) => { progress.push([done, total]) },
   }, signal)
-  return { run, workspace, stored, attached, cached, warnings, progress }
+  return { deps, run, workspace, stored, attached, warnings, progress }
 }
 
 const titleOf = (record: Stored | undefined): unknown => {
@@ -149,7 +150,7 @@ const titleOf = (record: Stored | undefined): unknown => {
 
 describe('importDeepseekChatExport', () => {
   it('imports the conversations the index selects in update order and reports progress', async () => {
-    const { run, stored, attached, cached, warnings, progress } = harness()
+    const { run, stored, attached, warnings, progress } = harness()
     const result = await run(zip(exportEntries([
       chat('oldest', 1_000), chat('newest', 9_000), chat('middle', 5_000), chat('tie-b', 3_000), chat('tie-a', 3_000),
     ])), { maxSessions: 4 })
@@ -164,13 +165,12 @@ describe('importDeepseekChatExport', () => {
     })
     expect(progress).toEqual([[0, 4], [1, 4], [2, 4], [3, 4], [4, 4]])
     expect(attached).toEqual(ids)
-    expect(cached).toEqual(ids)
     expect(warnings).toEqual([])
     for (const record of stored) {
       expect(record.header).toEqual({
         version: SESSION_FORMAT_VERSION, id: record.header.id, createdAt: record.events[0]?.time, cwd: WORKSPACE_PATH, isSeeded: false,
       })
-      expect(record).toMatchObject({ flushed: true, closed: true })
+      expect(record.disposed).toBe(true)
       expect(record.events.map(event => event.type)).not.toContain('session/end-seed')
     }
     expect(stored[0]?.header.createdAt).toBe(BASE + 8_990)
@@ -364,29 +364,38 @@ describe('importDeepseekChatExport', () => {
     expect(gone.stored).toEqual([])
   })
 
-  it('continues after a storage failure and closes the handle', async () => {
-    const close = vi.fn(() => Promise.resolve())
+  it('reports an import the Agent factory refuses', async () => {
     const { run } = harness({
-      persistence: { create: () => Promise.resolve({ append: () => Promise.reject(new Error('append failed')), flush: () => Promise.resolve(), close }) },
-      warn: () => {},
+      agents: { async createFromData(data) {
+        await data.close()
+        throw new Error('factory closed')
+      } },
     })
     const result = await run(zip(exportEntries([chat('only', 1_000)])))
-    expect(result).toMatchObject({ sessionIds: [], skipped: [{ conversationId: 'only', title: 'title only', reason: 'append failed' }] })
-    expect(close).toHaveBeenCalledOnce()
+    expect(result).toMatchObject({ sessionIds: [], skipped: [{ conversationId: 'only', title: 'title only', reason: 'factory closed' }] })
+  })
+
+  it('hands the stored data to the Agent registry and forwards the import signal to both services', async () => {
+    const create = vi.spyOn(dataCtx.sessionData, 'create')
+    onTestFinished(() => { create.mockRestore() })
+    const { run, deps } = harness()
+    const start = vi.spyOn(deps.agents, 'createFromData')
+    const signal = new AbortController().signal
+    const result = await run(zip(exportEntries([chat('only', 1_000)])), {}, signal)
+    expect(result.skipped).toEqual([])
+    const options = create.mock.calls[0]?.[1]
+    expect(options && 'signal' in options && options.signal).toBe(signal)
+    expect(start.mock.calls[0]?.[0]).toBe(await create.mock.results[0]?.value)
+    expect(start.mock.calls[0]?.[1].signal).toBe(signal)
   })
 
   it('normalizes titles', async () => {
-    const { run, stored } = harness()
-    const untitled = chat('untitled', 1_000, null)
-    await run(zip(exportEntries([untitled, chat('long', 2_000, `Line one\nline two ${'x'.repeat(100)}`)])), { maxTitleBytes: 20 })
+    const { deps, stored, workspace } = harness()
+    await importDeepseekChatExport(deps, {
+      archiveFd: await archiveFile(zip(exportEntries([chat('untitled', 1_000, null), chat('long', 2_000, `Line one\nline two ${'x'.repeat(100)}`)]))),
+      workspace: workspace(), limits: { ...LIMITS, maxTitleBytes: 20 }, onProgress: () => {},
+    }, new AbortController().signal)
     expect(stored.map(titleOf)).toEqual([undefined, 'Line one line two xx'])
-  })
-
-  it('keeps a stored conversation and warns when its list title cannot be cached', async () => {
-    const { run, attached, warnings } = harness({ cacheProjections: () => Promise.reject(new Error('disk full')) })
-    expect(await run(zip(exportEntries([chat('only', 1_000)])))).toMatchObject({ skipped: [], conversationCount: 1 })
-    expect(attached).toHaveLength(1)
-    expect(warnings).toEqual([`deepseek-chat-import: Session ${attached[0]} shows no title until it is opened: disk full`])
   })
 
   it('rejects archives it cannot import before writing anything', async () => {
@@ -425,7 +434,11 @@ describe('importDeepseekChatExport', () => {
     await expect(run(archive, {}, controller.signal, aborting)).rejects.toThrow('closed')
     expect(stored).toHaveLength(1)
     const restart = new AbortController()
-    const failing = harness({ persistence: { create: () => { restart.abort(new Error('aborted write')); return Promise.reject(new Error('write failed')) } } })
+    const failing = harness({ agents: { async createFromData(data) {
+      restart.abort(new Error('aborted write'))
+      await data.close()
+      throw new Error('write failed')
+    } } })
     await expect(failing.run(archive, {}, restart.signal)).rejects.toThrow('aborted write')
     expect(failing.attached).toEqual([])
     await expect(run(archive, {}, AbortSignal.abort(new Error('before start')))).rejects.toThrow('before start')
@@ -462,7 +475,7 @@ describe('importDeepseekChatExport', () => {
 
   it('reports a non-Error storage rejection', async () => {
     // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- a non-Error rejection still names its value
-    const { run } = harness({ persistence: { create: () => Promise.reject('quota') }, warn: () => {} })
+    const { run } = harness({ sessionData: { create: () => Promise.reject('quota') }, warn: () => {} })
     const result = await run(zip(exportEntries([chat('only', 1_000)])))
     expect(result.skipped).toEqual([{ conversationId: 'only', title: 'title only', reason: 'quota' }])
   })
@@ -797,8 +810,8 @@ describe('image attachments', () => {
     expect(stored).toHaveLength(1)
     expect(saveImage).toHaveBeenCalledTimes(8)
     // Only the manifest and the index are read by name: the images arrive in
-    // the streaming image pass, so the number of central-directory scans does
-    // not grow with the number of archive entries or images.
+    // the streaming image pass, so the number of by-name reads does not grow
+    // with the number of archive entries or images.
     expect(archiveReads).toEqual(['manifest.json', 'chat_session_index.json'])
   })
 

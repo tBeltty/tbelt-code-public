@@ -57,7 +57,6 @@ const ROW_OPTIONS: Readonly<Record<string, readonly OptionKeys[]>> = {
   'display/transcript-view': [titled(CHAT, 'settings.transcript.'), titled(CHAT, 'settings.collapse.'), titled(CHAT, 'settings.foldedReplies.')],
   'display/performance-usage': [titled(CHAT, 'settings.performance.')],
   'display/action-cards': [titled('actionCards', 'settings.')],
-  'display/new-file-preview': [{ ns: 'sidebarSourcePreview', title: 'settings.title' }],
   'display/developer-tools': [titled(SETTINGS, 'developerTools.')],
   'display/keep-awake': [titled(SETTINGS, 'attention.keepAwake.')],
   'interaction/composer-enter': [titled('conversation', 'settings.enter.')],
@@ -81,6 +80,7 @@ const SECTION_OPTIONS: Readonly<Record<string, readonly OptionKeys[]>> = {
   ],
   'agent-presets': [
     { ns: 'settings.agentPreset', title: 'nav', description: ['sectionIntro'] },
+    { ns: 'settings.agentPreset', title: 'chatSwitch', description: ['chatSwitchHint'] },
     { ns: 'settings.agentPreset', title: 'agentFilesTitle', description: ['agentFilesIntro'] },
   ],
   'spending': [

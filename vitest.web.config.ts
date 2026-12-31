@@ -2,6 +2,7 @@ import tsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import WebSnapshotSequencer from './scripts/web-snapshot-sequencer.ts'
 import { webSnapshotProjects } from './scripts/web-snapshot-projects.ts'
+import { ciResultsReporters } from './scripts/ci-results/vitest-reporter.ts'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 
 // Web browser lane: real host entry points, built-client interaction snapshots,
@@ -24,6 +25,7 @@ export default defineConfig({
     standardDecoratorPlugin(),
   ],
   test: {
+    ...ciResultsReporters('web'),
     execArgv: vitestExecArgv,
     setupFiles: [
       './scripts/test-proxy-environment.ts', './scripts/replay-network-setup.ts', './apps/web/tests/support/replay-browser-network.ts',

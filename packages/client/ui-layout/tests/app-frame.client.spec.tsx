@@ -251,6 +251,30 @@ describe('AppFrame', () => {
     expect(getByTestId('rightbar-content')).toBeTruthy()
   })
 
+  it('publishes Windows menu clearance only during collapse and sidebar width only to the right column', () => {
+    const root = document.documentElement
+    root.setAttribute('data-windows-titlebar', '')
+    try {
+      const { frame, instance, unmount } = mountFrame()
+      const right = frame.querySelector<HTMLElement>('[data-rightbar-col]')!
+      const width = '--dsh-windows-sidebar-width'
+      const collapsed = () => root.hasAttribute('data-windows-sidebar-collapsed')
+      expect(frame.style.getPropertyValue(width)).toBe('')
+      expect(right.style.getPropertyValue(width)).toBe('280px')
+      expect(collapsed()).toBe(false)
+      act(() => { instance.actions.toggleSidebar() })
+      expect(right.style.getPropertyValue(width)).toBe('0px')
+      expect(collapsed()).toBe(true)
+      act(() => { instance.actions.toggleSidebar() })
+      expect(collapsed()).toBe(false)
+      act(() => { instance.actions.toggleSidebar() })
+      unmount()
+      expect(collapsed()).toBe(false)
+    } finally {
+      root.removeAttribute('data-windows-titlebar')
+    }
+  })
+
   it.each([[undefined, 1920], ['darwin', 1920], ['win32', 1920], ['win32', 390]] as const)('gives a closed sidebar no width and keeps it mounted but inert (%s, %ipx)', (platform, width) => {
     if (platform !== undefined) document.documentElement.dataset.platform = platform
     if (platform === 'win32') document.documentElement.setAttribute('data-windows-titlebar', '')
@@ -270,6 +294,7 @@ describe('AppFrame', () => {
 
   it('keeps both strip seats mounted ahead of the columns and reports the sidebar state', () => {
     const { frame, instance, slotCalls, getByTestId } = mountFrame()
+    const right = frame.querySelector<HTMLElement>('[data-rightbar-col]')!
     const strip = frame.querySelector('[data-window-drag]')!
     const seats = [getByTestId('shell.leading-content'), getByTestId('shell.trailing-content')]
     const leading = () => slotCalls.findLast(call => call.key === 'shell.leading')!.props
@@ -277,10 +302,11 @@ describe('AppFrame', () => {
     // Tab reaches the strip before the sidebar.
     expect(strip.compareDocumentPosition(getByTestId('sidebar-content')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(leading()).toEqual({ collapsed: false })
-    expect(frame.style.getPropertyValue('--dsh-frame-sidebar-width')).toBe('280px')
+    expect(right.style.getPropertyValue('--dsh-frame-sidebar-width')).toBe('280px')
+    expect(frame.style.getPropertyValue('--dsh-frame-sidebar-width')).toBe('')
     act(() => { instance.actions.toggleSidebar() })
     expect(leading()).toEqual({ collapsed: true })
-    expect(frame.style.getPropertyValue('--dsh-frame-sidebar-width')).toBe('0px')
+    expect(right.style.getPropertyValue('--dsh-frame-sidebar-width')).toBe('0px')
     expect([getByTestId('shell.leading-content'), getByTestId('shell.trailing-content')]).toEqual(seats)
   })
 

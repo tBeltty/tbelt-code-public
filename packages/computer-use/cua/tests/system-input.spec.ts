@@ -30,7 +30,7 @@ async function setup(sessionId: string) {
   const { agent } = await ctx.agents.create({ sessionId: brandString<SessionId>(sessionId) })
   const answer = vi.fn<() => Promise<AskUserQuestionAnswer>>().mockResolvedValue(answered('Allow once'))
   ctx.on('user-questions/request', answer)
-  const control = new SystemInputControl(ctx, true, 30_000)
+  const control = new SystemInputControl(ctx, 30_000)
   const input = async (request: CuaOperation) => {
     const route = control.resolve(agent, request)
     await route.prepare?.(new AbortController().signal)

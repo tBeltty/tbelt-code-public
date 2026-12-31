@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { runInContext } from 'node:vm'
 import { JSDOM } from 'jsdom'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { resolveDesktopLocale } from '../src/locale.ts'
+import { desktopUpdateWarning, resolveDesktopLocale } from '../src/locale.ts'
 import type { UpdateDialogApi, UpdateDialogView } from '../src/update-dialog.ts'
 import type { MandatoryUpdateApi, MandatoryUpdateView } from '../src/mandatory-update-window.ts'
 
@@ -163,7 +163,7 @@ it('uses the same modal for download, verification, inspected confirmation and t
   expect(p.element('status').textContent).toBe('Verificando los archivos de la actualización…')
   expect(p.element('update').hidden).toBe(true)
   p.publish({ ...p.initial, update: { phase: 'installing', version: '1.0.1-nightly.1' },
-    confirmation: { active: false, version: '1.0.1-nightly.1', revision: 1 } })
+    confirmation: { warning: undefined, version: '1.0.1-nightly.1', revision: 1 } })
   expect(p.document.activeElement?.id).not.toBe('update')
   expect(p.element('update').textContent).toBe('Instalar y reiniciar')
   expect((p.element('update') as HTMLButtonElement).disabled).toBe(false)
@@ -228,8 +228,9 @@ it.each(['en', 'es'])('records mandatory update guidance and actions across its 
   p.run()
   await expect.poll(() => p.element('title').textContent).toBe(locale.messages.mandatoryTitle)
   const states: MandatoryUpdateView[] = [base,
-    { ...base, update: { ...base.update, phase: 'ready' }, confirmation: { active: false, version: '0.1.7-alpha.2', revision: 1 } },
-    { ...base, update: { ...base.update, phase: 'ready' }, confirmation: { active: true, version: '0.1.7-alpha.2', revision: 1 } },
+    { ...base, update: { ...base.update, phase: 'ready' }, confirmation: { warning: undefined, version: '0.1.7-alpha.2', revision: 1 } },
+    { ...base, update: { ...base.update, phase: 'ready' }, confirmation: { warning: desktopUpdateWarning(locale.messages, 'session'), version: '0.1.7-alpha.2', revision: 1 } },
+    { ...base, update: { ...base.update, phase: 'ready' }, confirmation: { warning: desktopUpdateWarning(locale.messages, 'background'), version: '0.1.7-alpha.2', revision: 1 } },
     { ...base, update: { ...base.update, phase: 'ready' }, deferred: true },
     { ...base, update: { ...base.update, phase: 'installing' }, restart: 'stopping-tasks' },
     { ...base, update: { ...base.update, phase: 'error', failedOperation: 'install' } },

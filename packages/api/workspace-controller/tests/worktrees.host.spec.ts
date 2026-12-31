@@ -60,7 +60,7 @@ async function harness(withWorktrees = true) {
   git(repo, 'add', '-A')
   git(repo, 'commit', '-q', '-m', 'initial')
   const { workspace } = await controller.create({ path: repo })
-  return { controller, root, repo, workspace }
+  return { ctx, controller, root, repo, workspace }
 }
 
 async function failureOf(promise: Promise<unknown>): Promise<RemoteError> {
@@ -124,6 +124,49 @@ describe('worktree commands', () => {
 
     await expect(controller.removeWorktree({ workspaceId, force: true })).resolves.toMatchObject({ deleted: true })
     expect(existsSync(created.workspace.path)).toBe(false)
+  })
+
+  it('keeps a worktree another Workspace has a folder in, names that Workspace, and removes it once unused', async () => {
+    const { controller, root, workspace } = await harness()
+    const created = await controller.createWorktree({ workspaceId: workspace.workspaceId, name: 'shared' })
+    const { workspaceId, path } = created.workspace
+    const notes = join(root, 'notes')
+    mkdirSync(notes)
+    const { workspace: other } = await controller.create({ path: notes })
+    const environmentId = other.defaultEnvironmentId
+    await controller.updateEnvironment({ environmentId, resources: [{ kind: 'dir', path: notes }, { kind: 'dir', path }] })
+
+    await expect(controller.inspectWorktree({ workspaceId })).resolves.toEqual({
+      linked: true, branch: 'shared', uncommitted: [], usedBy: [other.workspaceId],
+    })
+    for (const force of [false, true]) {
+      const refusal = await failureOf(controller.removeWorktree({ workspaceId, force }))
+      expect(refusal.code).toBe('workspace/worktree-in-use')
+      expect(refusal.message).toContain('"notes"')
+      expect(refusal.details).toEqual({ workspaceId, usedBy: [other.workspaceId] })
+    }
+    expect(existsSync(path)).toBe(true)
+
+    await controller.updateEnvironment({ environmentId, resources: [{ kind: 'dir', path: notes }] })
+    await expect(controller.removeWorktree({ workspaceId })).resolves.toMatchObject({ deleted: true })
+    expect(existsSync(path)).toBe(false)
+  })
+
+  it('reports creations and removals as unfinished writes until they settle', async () => {
+    const { ctx, controller, workspace } = await harness()
+    const writing = () => ctx.waterfall('connection/unfinished-write', () => false)
+    expect(writing()).toBe(false)
+    const creating = controller.createWorktree({ workspaceId: workspace.workspaceId, name: 'slow' })
+    expect(writing()).toBe(true)
+    const { workspaceId } = (await creating).workspace
+    expect(writing()).toBe(false)
+    const removing = controller.removeWorktree({ workspaceId })
+    expect(writing()).toBe(true)
+    await removing
+    const refused = failureOf(controller.removeWorktree({ workspaceId }))
+    expect(writing()).toBe(true)
+    expect((await refused).code).toBe('workspace/not-found')
+    expect(writing()).toBe(false)
   })
 
   it('reports a primary checkout and a plain directory as not linked', async () => {

@@ -17,6 +17,7 @@ declare module '@deepseek-ai/dsh-llm/types' {
 import type {} from '@deepseek-ai/dsh-tool-registry-ptc/types'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { Context, FiberState } from '@deepseek-ai/cordis'
+import { AuxiliaryModel, type AuxiliarySlot } from '@deepseek-ai/dsh-auxiliary-model'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-instructions'
 import {
@@ -30,10 +31,11 @@ import {
   type ToolSchema,
 } from '@deepseek-ai/dsh-llm'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
-import { AUTO_PRESET } from '@deepseek-ai/dsh-permission-presets'
+import { AUTO_PRESET, type PermissionPresetService } from '@deepseek-ai/dsh-permission-presets'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-subagent'
-import type {} from '@deepseek-ai/dsh-user-approval'
+import type { TerminalSessionService } from '@deepseek-ai/dsh-terminal'
+import { setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 import {
   RUN_CODE_NAME,
   type PreToolDecision,
@@ -671,9 +673,10 @@ async function readDecision(stream: AsyncIterable<StreamChunk>): Promise<AutoRev
   return parseDecision(final.text)
 }
 
-/** Review one frozen pending action with the fixed policy and current LLM route. */
+/** Review one frozen pending action with the fixed policy and selected review model. */
 async function classifyRisk(
   ctx: Context,
+  slot: AuxiliarySlot,
   agent: Agent,
   exec: ToolExecution,
   signal: AbortSignal,
@@ -681,20 +684,20 @@ async function classifyRisk(
 ): Promise<AutoReviewDecision> {
   const cwd = await ctx.workingDirectory.ensure(agent, signal)
   const snapshot = snapshotAutoReview(agent, exec, cwd, shown)
+  const { route, configure } = await slot.resolve({ provider: snapshot.provider, model: snapshot.model }, signal)
+  const prepared = await ctx.llm.prepareCall({ ...route, temperature: 0 }, signal, configure)
   shown.set(snapshot.pending.key, snapshot.pending.schema)
-  // This review prompt is sent only through ctx.llm.stream and never enters a Session log.
+  // The review prompt stays outside the Session log.
   // The Session id also supplies provider routing and request-extension identity.
   const options: GenerateOptions = deepFreeze({
-    provider: snapshot.provider,
-    model: snapshot.model,
+    ...prepared.config,
     system: REVIEW_POLICY,
     messages: reviewMessages(snapshot),
-    temperature: 0,
     sessionId: agent.session.id,
     purpose: 'auto-review',
     signal,
   })
-  return readDecision(ctx.llm.stream(options))
+  return readDecision(prepared.stream(options))
 }
 
 /** Materialize the fixed model-facing final Auto denial plus optional UI detail. */
@@ -733,10 +736,53 @@ function failed(exec: ToolExecution, error: unknown): PreToolDecision {
   }
 }
 
+/**
+ * Every live terminal registry. Presets and bundles isolate theirs, so `ctx.get('terminals')` does not see them.
+ * @param ctx - any context of the application.
+ * @returns the registries of all isolation realms.
+ */
+function terminalRegistries(ctx: Context): TerminalSessionService[] {
+  const store = ctx.reflect.store
+  return Object.getOwnPropertySymbols(store).flatMap((key) => {
+    const impl = store[key]
+    return impl?.name === 'terminals' ? [impl.value as TerminalSessionService] : []
+  })
+}
+
+/**
+ * Move one live Session from Auto to the preset that asks. Its persistent terminals started without a sandbox and
+ * block the sandbox change, so they are closed first. A Session that never asks, such as a delegated child, keeps
+ * the `never` policy under the confined sandbox. When the change is refused, the Session is left asking.
+ */
+async function withdrawAuto(ctx: Context, permissionPresets: PermissionPresetService, session: Session): Promise<void> {
+  const unattended = ctx.approval.overrideOf(session) === 'never'
+  const agent = ctx.get('agents')?.get(session.id)
+  if (agent !== undefined) {
+    // A terminal that does not close refuses the sandbox change below, which reports it.
+    await Promise.allSettled(terminalRegistries(ctx).flatMap(terminals =>
+      terminals.list(agent).map(({ sessionId }) => terminals.kill(agent, sessionId, 'Auto review was removed'))))
+  }
+  try {
+    permissionPresets.set(session, permissionPresets.askingPreset)
+    if (unattended) setApprovalPolicy(session, 'never')
+  } catch (error: unknown) {
+    setApprovalPolicy(session, 'ask')
+    ctx.logger.warn(
+      'auto-review: Session %s asks for permission but keeps full file access; choose a permission preset for it: %s', session.id, error,
+    )
+  }
+}
+
 /** Install the Auto preset and its review gate; preserve Session selection on application shutdown. */
 export function apply(ctx: Context): void {
   // Retain the injected service while this context drains on disposal.
   const permissionPresets = ctx.permissionPresets
+  const slot = AuxiliaryModel.bindSlot(ctx, {
+    id: 'auto-review', defaultModel: 'primary', defaultEffort: 'inherit', notice: 'fullAccess',
+    label: {
+      en: 'Auto review', es: 'Revisión automática', el: 'Αυτόματη αναθεώρηση', fr: 'Vérification automatique',
+    },
+  })
   let accepting = true
   const active = new Set<Promise<void>>()
   const shownBySession = new WeakMap<Session, ShownSchemas>()
@@ -764,7 +810,7 @@ export function apply(ctx: Context): void {
           shown = new Map()
           shownBySession.set(agent.session, shown)
         }
-        const review = await classifyRisk(ctx, agent, exec, signal, shown).then(
+        const review = await classifyRisk(ctx, slot, agent, exec, signal, shown).then(
           decision => ({ ok: true as const, decision }),
           (error: unknown) => ({ ok: false as const, error }),
         )
@@ -795,7 +841,7 @@ export function apply(ctx: Context): void {
         if (ctx[Context.root].fiber.state === FiberState.ACTIVE) {
           for (const session of ctx.sessions.list()) {
             if (permissionPresets.current(session) !== AUTO_PRESET) continue
-            permissionPresets.set(session, 'danger-full-access')
+            await withdrawAuto(ctx, permissionPresets, session)
           }
         }
       } finally {

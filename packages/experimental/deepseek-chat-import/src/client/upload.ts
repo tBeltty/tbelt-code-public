@@ -232,7 +232,7 @@ function sendWithXhr(
 /** Failure categories the Host may report; a decoded line claiming another one is invalid. */
 const FAILURE_REASONS: ReadonlySet<string> = new Set<DeepseekChatImportFailureReason>([
   'too-large', 'unreadable-archive', 'missing-manifest', 'missing-index', 'unsupported-version', 'no-conversations', 'workspace-not-found',
-  'busy', 'connection-required',
+  'busy', 'connection-required', 'staging-failed',
 ])
 
 /** A decoded JSON object; arrays and primitives are not line values. */

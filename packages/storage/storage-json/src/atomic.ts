@@ -15,12 +15,12 @@ import { randomUUID } from 'node:crypto'
  * @param data - Full new file content.
  * @returns resolution after the replacement is crash-durable.
  */
-export async function writeAtomic(path: string, data: string): Promise<void> {
+export async function writeAtomic(path: string, data: string | Uint8Array): Promise<void> {
   const tmp = join(dirname(path), `.${randomUUID()}.tmp`)
   try {
     const handle = await open(tmp, 'wx', 0o600)
     try {
-      await handle.writeFile(data, 'utf8')
+      await handle.writeFile(data)
       await handle.sync()
     } finally {
       await handle.close()

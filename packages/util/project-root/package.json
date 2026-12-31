@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-project-root",
   "description": "Upward marker-directory search that locates a project root from a working directory",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

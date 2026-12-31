@@ -12,7 +12,8 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
 import * as uiPrimitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import './control-row-dom.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
-import { AttachmentId } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
@@ -98,6 +99,8 @@ interface BenchOptions {
   nextStep?: InboxState['next-step']
   /** The hub's steer-all face (empty-draft accelerated Enter). */
   steerQueue?: () => void
+  /** Queue-resume handler injected into the composer bar. */
+  resumeQueue?: () => Promise<void>
   variant?: 'hero' | 'composer'
   occurrence?: 'main' | 'embedded'
   registerFileIntake?: ComposerFileIntake
@@ -173,12 +176,13 @@ function bench(over?: BenchOptions) {
   if (over?.attachments !== undefined) shell.addAttachments(over.attachments.map(attachment => attachment.id))
   const stop = vi.fn()
   const retry = vi.fn()
+  const resumeQueue = over?.resumeQueue ?? vi.fn(() => Promise.resolve())
   const removeAttachment = vi.fn((id: DraftAttachmentId) => { shell.removeAttachment(id) })
   const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
   const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
   const stopShortcut = createSnapshotStore<readonly string[]>(['Esc', 'Esc'])
   const slotCalls: { key: string; owner: unknown }[] = []
-  const renderSlot = ((key: string, owner: object) => {
+  const renderSlot = ((key: string, owner: object, options?: { fallback?: React.ReactNode }) => {
     slotCalls.push({ key, owner })
     if (key === 'conversation.input.overlay') return over?.overlay ?? null
     if (key === 'conversation.input.left') return over?.leftItems ?? null
@@ -188,7 +192,7 @@ function bench(over?: BenchOptions) {
     if (key === 'conversation.input.permission') return over?.permissionEntry ?? null
     if (key === 'conversation.input.model') return over?.modelEntry ?? null
     if (key === 'conversation.input.activity') return over?.activityEntry?.(owner as InputActivityOwnerProps) ?? null
-    return null
+    return options?.fallback ?? null
   }) as never
   const props: InputBarProps = {
     usePanelInfo: selector => selector({ activePanelId: null }),
@@ -234,6 +238,7 @@ function bench(over?: BenchOptions) {
     useBusyEnter: bindSnapshotSelector(busyEnter),
     usePasteToFileChars: bindSnapshotSelector(createSnapshotStore(over?.pasteToFileChars ?? 8000)),
     retry,
+    resumeQueue,
     useStopShortcut: bindSnapshotSelector(stopShortcut),
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
@@ -271,7 +276,9 @@ function bench(over?: BenchOptions) {
     ? over?.fileUploads?.[attachment.id]?.status !== 'ready'
     : over?.fileUploads?.[attachment.id] !== undefined && over.fileUploads[attachment.id]?.status !== 'ready')
   const plainMessageDraft = sendableDraft && !uploadsPending && !(over?.draft?.trimStart().startsWith('/') ?? false)
-  const primaryLabel = primaryStops
+  const primaryResumesQueue = over?.running !== true && steeringAvailable && !sendableDraft && !composerLocked
+    && (over?.queue?.length ?? 0) > 0 && !(over?.deniedEndpoints ?? []).includes('session/resumeQueue')
+  const labelWithoutResume = primaryStops
     ? 'Detener la generación'
     : over?.retryableFailure !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
       && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
@@ -279,11 +286,12 @@ function bench(over?: BenchOptions) {
       : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
         ? (over.busyEnter === 'steer' ? 'Dirigir con el mensaje' : 'Poner el mensaje en cola')
         : 'Enviar mensaje'
+  const primaryLabel = primaryResumesQueue ? 'Reanudar la cola' : labelWithoutResume
   const button = view.container.querySelector<HTMLButtonElement>(`button[aria-label="${primaryLabel}"]`)!
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="Detener la generación"]')
   return {
     view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
-    menuLauncher, busyEnter, stopShortcut, retry,
+    menuLauncher, busyEnter, stopShortcut, retry, resumeQueue,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
     get inputDisabled() { return textarea.getAttribute('aria-disabled') === 'true' },
@@ -312,6 +320,60 @@ it.each([
 ])('keeps the continue action unavailable with %j', (options) => {
   const b = bench({ ...options, retryableFailure: 2 as SessionSeq })
   expect(b.view.queryByRole('button', { name: 'Continuar generando' })).toBeNull()
+})
+
+it('switches the empty idle primary button to Resume queue while queued rows exist', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  const resumeQueue = vi.fn(() => pending.promise)
+  const b = bench({ queue: [row('q1'), row('q2')], resumeQueue })
+  expect(b.button.disabled).toBe(false)
+  expect(b.button.getAttribute('aria-label')).toBe('Reanudar la cola')
+  fireEvent.click(b.button)
+  expect(resumeQueue).toHaveBeenCalledOnce()
+  expect(b.button.disabled).toBe(true)
+  expect(b.sink).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await vi.waitFor(() => { expect(b.button.disabled).toBe(false) })
+  await act(async () => { b.shell.setDraft('A new instruction') })
+  const send = b.view.getByRole('button', { name: 'Enviar mensaje' })
+  fireEvent.click(send)
+  await vi.waitFor(() => { expect(b.sink).toHaveBeenCalledOnce() })
+  expect(b.sink.mock.calls[0]?.[0]).toBe('A new instruction')
+  expect(resumeQueue).toHaveBeenCalledOnce()
+})
+
+it('shows a toast and re-enables the button when resuming the queue fails', async () => {
+  const deferred = Promise.withResolvers<undefined>()
+  const failing = bench({
+    queue: [row('q1')],
+    resumeQueue: vi.fn(() => deferred.promise),
+  })
+  fireEvent.click(failing.button)
+  expect(failing.button.disabled).toBe(true)
+  deferred.reject(new Error('offline'))
+  await vi.waitFor(() => {
+    expect(failing.view.getByText('No se pudo reanudar la cola. Inténtalo de nuevo.')).toBeTruthy()
+    expect(failing.button.disabled).toBe(false)
+  })
+  failing.view.unmount()
+})
+
+it('keeps the primary button visible for queue resume when session/prompt is denied but session/resumeQueue is allowed', () => {
+  const b = bench({ queue: [row('q1')], deniedEndpoints: ['session/prompt'] })
+  expect(b.button.getAttribute('aria-label')).toBe('Reanudar la cola')
+  expect(b.button.disabled).toBe(false)
+})
+
+it.each([
+  { running: true },
+  { draft: 'typed' },
+  { attachments: [{ kind: 'image' as const, id: 'image' as DraftAttachmentId, file: new File([], 'x.png'), previewUrl: 'blob:test' }] },
+  { blocked: { reason: 'Select a model' } },
+  { subagent: { address: { mode: 'one-shot' as const, parentSessionId: 'parent' as SessionId, childSessionId: SID } } },
+  { deniedEndpoints: ['session/resumeQueue'] },
+])('keeps the queue-resume primary action unavailable with %j', (options) => {
+  const b = bench({ ...options, queue: [row('q1')] })
+  expect(b.view.queryByRole('button', { name: 'Reanudar la cola' })).toBeNull()
 })
 
 function attachmentOwner(slotCalls: readonly { key: string; owner: unknown }[]): ComposerAttachmentsOwnerProps {
@@ -623,7 +685,7 @@ describe('long pasted text', () => {
 
   it.each([
     ['a plain file', new File(['a'], 'a.txt')],
-    ['a file the Host stores', { name: 'a.txt', size: 1, stored: { attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`), name: 'a.txt', bytes: 1 } }],
+    ['a file the Host stores', { name: 'a.txt', size: 1, stored: { attachmentId: brandString<AttachmentId>(`sha256:${'a'.repeat(64)}`), name: 'a.txt', bytes: 1 } }],
   ])('ignores reinsertion for %s', (_name, file) => {
     const id = 'plain-1' as DraftAttachmentId
     const view = bench({ attachments: [{ kind: 'file', id, file }] })
@@ -1530,7 +1592,7 @@ describe('running and lock semantics', () => {
     cleanup()
     // A draft would make the primary action the busy Send, which the snapshot excludes.
     const drafted = bench({ running: true, deniedEndpoints: ['session/prompt'], draft: '排到下一轮' })
-    expect(drafted.view.container.querySelector('button[aria-label="排队发送"]')).toBeNull()
+    expect(drafted.view.container.querySelector('button[aria-label="Poner el mensaje en cola"]')).toBeNull()
   })
 
   it('an idle composer whose access excludes prompting offers no Send', () => {

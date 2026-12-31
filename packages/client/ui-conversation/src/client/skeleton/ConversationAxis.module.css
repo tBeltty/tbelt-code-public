@@ -12,4 +12,6 @@
   --dsh-composer-side-clearance: 12px;
   /* 56px: the clearance and the text's 16px inset on both sides. */
   --dsh-chat-content-width-resolved: var(--dsh-chat-user-width, clamp(320px, calc(100cqi - 56px), 820px));
+  /* The bubble cap's floor: 320px, or the reader's own width up to 640px. */
+  --dsh-chat-content-width-min: clamp(320px, var(--dsh-chat-user-width, 320px), 640px);
 }

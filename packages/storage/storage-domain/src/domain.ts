@@ -5,6 +5,7 @@
  * @module @deepseek-ai/dsh-storage-domain/src/domain
  */
 
+import { isDeepStrictEqual } from 'node:util'
 import type { Context } from '@deepseek-ai/cordis'
 import { StorageError, type KvUnit } from '@deepseek-ai/dsh-storage'
 import { DomainError } from './error.ts'
@@ -131,12 +132,23 @@ export interface Domain<S extends DomainSpec> {
   close(): Promise<void>
 }
 
+/** Validated content of a domain: one entry per declared table, and the global value (`undefined` when none is declared). */
+export interface DomainContent {
+  readonly tables: ReadonlyMap<string, Map<string, unknown>>
+  readonly global: unknown
+}
+
 /** Internal boundary handing table handles their domain-owned write machinery. */
 interface TableHost {
   readonly domainName: string
   readonly unit: KvUnit
-  /** Queue one job on the domain's single write chain. */
-  enqueue<T>(job: () => Promise<T>): Promise<T>
+  /**
+   * Queue one job on the domain's single write chain.
+   * @param job - Changes memory only after its unit write; it runs again after the unit's medium changed.
+   * @param overwrites - Reads what the job replaces with a value its caller already computed. The job rejects with
+   * `medium-changed` instead of running again when another program changed that value.
+   */
+  enqueue<T>(job: () => Promise<T>, overwrites?: () => unknown): Promise<T>
   /** Throw `closed` after teardown, or the recorded `unknown-state` while quarantined. */
   assertReadable(): void
   /** Emit `domain/changed` for one durably landed write. */
@@ -172,11 +184,11 @@ export class DomainImpl {
    * @param ctx - Context that carries `domain/changed` emissions.
    * @param spec - The domain declaration.
    * @param unit - The opened backend unit; this instance owns its lifecycle.
-   * @param records - Validated records from the unit's `loadAll`, one entry
+   * @param content - Validated content of the unit's `loadAll`, one entry
    * per declared table (empty maps included) — the facility builds it from
-   * the spec, so the entry set IS the table set.
-   * @param globalValue - Validated stored global, or the spec's `initial`
-   * when the medium held none; `undefined` when the spec declares no global.
+   * the spec, so the entry set IS the table set. Its global is the spec's
+   * `initial` when the medium held none.
+   * @param reload - Reads and validates the unit again after another program changed its medium.
    * @param onClosed - Facility hook run once after teardown completes; frees
    * the domain name for a later open.
    */
@@ -184,23 +196,23 @@ export class DomainImpl {
     private readonly ctx: Context,
     spec: DomainSpec,
     private readonly unit: KvUnit,
-    records: Map<string, Map<string, unknown>>,
-    globalValue: unknown,
+    private readonly content: DomainContent,
+    private readonly reload: () => Promise<DomainContent>,
     private readonly onClosed: () => void,
   ) {
     this.name = spec.name
     const host: TableHost = {
       domainName: spec.name,
       unit,
-      enqueue: job => this.enqueue(job),
+      enqueue: (job, overwrites) => this.enqueue(job, overwrites),
       assertReadable: () => { this.assertReadable() },
       emitChanged: (change) => { this.emitChanged(change) },
     }
-    for (const [table, tableRecords] of records) {
+    for (const [table, tableRecords] of content.tables) {
       this.tables.set(table, new KvTableImpl(host, table, tableRecords))
     }
     if (spec.global !== undefined) {
-      this.globalValue = globalValue
+      this.globalValue = content.global
       this.globalHandle = {
         get: () => {
           this.assertReadable()
@@ -210,7 +222,7 @@ export class DomainImpl {
           await this.unit.setGlobal(value)
           this.globalValue = value
           this.emitChanged({ domain: this.name, table: '', key: '', operation: 'put', value })
-        }),
+        }, () => this.globalValue),
       }
     }
   }
@@ -279,7 +291,34 @@ export class DomainImpl {
     }
   }
 
-  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+  /**
+   * Take the content that another program saved before this domain first replaced a file of an older version, and
+   * announce each difference. Memory stays as it was when that content cannot be read or is not valid.
+   */
+  private async takeChangedContent(): Promise<void> {
+    const next = await this.reload()
+    const changes: DomainChanged[] = []
+    for (const [table, records] of this.content.tables) {
+      const stored = next.tables.get(table) as Map<string, unknown>
+      for (const key of [...records.keys()]) {
+        if (stored.has(key)) continue
+        records.delete(key)
+        changes.push({ domain: this.name, table, key, operation: 'deleted' })
+      }
+      for (const [key, value] of stored) {
+        if (records.has(key) && isDeepStrictEqual(records.get(key), value)) continue
+        records.set(key, value)
+        changes.push({ domain: this.name, table, key, operation: 'put', value })
+      }
+    }
+    if (this.globalHandle !== undefined && !isDeepStrictEqual(this.globalValue, next.global)) {
+      this.globalValue = next.global
+      changes.push({ domain: this.name, table: '', key: '', operation: 'put', value: next.global })
+    }
+    for (const change of changes) this.emitChanged(change)
+  }
+
+  private enqueue<T>(job: () => Promise<T>, overwrites?: () => unknown): Promise<T> {
     if (this.disposing) {
       return Promise.reject(new DomainError('closed', `domain '${this.name}' is closed`))
     }
@@ -287,11 +326,16 @@ export class DomainImpl {
       // A poisoned unit makes in-memory state unverifiable: reject before the
       // job runs, including jobs queued before the failure surfaced.
       if (this.failure !== undefined) throw this.failure
-      try {
-        return await job()
-      } catch (error: unknown) {
-        if (error instanceof StorageError && error.code === 'unknown-state') this.failure = error
-        throw error
+      for (;;) {
+        const replaced = overwrites?.()
+        try {
+          return await job()
+        } catch (error: unknown) {
+          if (error instanceof StorageError && error.code === 'unknown-state') this.failure = error
+          if (!(error instanceof StorageError && error.code === 'medium-changed')) throw error
+          await this.takeChangedContent()
+          if (!isDeepStrictEqual(overwrites?.(), replaced)) throw error
+        }
       }
     }
     const result = this.chain.then(run)
@@ -341,7 +385,7 @@ class KvTableImpl<K extends string, V> implements KvTable<K, V> {
       await this.host.unit.putRecord(this.tableName, key, value)
       this.records.set(key, value)
       this.emitPut(key, value)
-    })
+    }, () => this.records.get(key))
   }
 
   delete(key: K): Promise<boolean> {

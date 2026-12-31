@@ -18,7 +18,7 @@ import {
 } from './scaffold.ts'
 import {
   EN_BROWSER_LOCALE, connectFreshWorkspace, experimentalBundleDescription, newEnglishPage, openSettings,
-  PLUGIN_TOGGLE_SETTLE_MS, revealNavigationDrawer, saveFailureShot,
+  PLUGIN_TOGGLE_SETTLE_MS, revealNavigationDrawer, saveFailureShot, settleResponsiveLayout,
 } from './support.ts'
 
 const cuaSupported = process.platform === 'darwin' || process.platform === 'win32'
@@ -128,29 +128,54 @@ describe('web e2e: plugin manager', () => {
         const shell = element.parentElement
         const field = element.querySelector('[class*="searchField"]')
         const row = element.querySelector('[class*="entryRow"]')
-        if (!shell || !field || !row) throw new Error('Plugin sidebar content is missing')
+        const firstGroup = element.querySelector('[data-mine-group]')
+        const list = firstGroup?.parentElement
+        if (!shell || !field?.parentElement || !row || !firstGroup || !list) throw new Error('Plugin sidebar content is missing')
         const bounds = shell.getBoundingClientRect()
         const end = bounds.right - Number.parseFloat(getComputedStyle(shell).borderRightWidth)
         const fieldBounds = field.getBoundingClientRect()
+        const searchHeader = field.parentElement.getBoundingClientRect()
         const rowBounds = row.getBoundingClientRect()
         return {
           searchStart: fieldBounds.left - bounds.left, searchEnd: end - fieldBounds.right,
+          searchAbove: fieldBounds.top - searchHeader.top, searchBelow: searchHeader.bottom - fieldBounds.bottom,
           rowStart: rowBounds.left - bounds.left, rowEnd: end - rowBounds.right,
           rowHeight: rowBounds.height,
-          width: fieldBounds.width, scrolls: element.scrollHeight > element.clientHeight,
+          listTop: list.getBoundingClientRect().top - fieldBounds.bottom,
+          firstGap: firstGroup.getBoundingClientRect().top - fieldBounds.bottom,
+          width: fieldBounds.width, scrolls: list.scrollHeight > list.clientHeight,
         }
       })
       const scrolling = await geometry()
       expect(scrolling.scrolls).toBe(true)
       expect(scrolling.rowHeight).toBe(34)
+      expect(scrolling.searchAbove).toBe(14)
+      expect(scrolling.searchBelow).toBe(14)
+      expect(scrolling.listTop).toBe(14)
+      expect(scrolling.firstGap).toBe(24)
       expect(scrolling.searchStart).toBeCloseTo(scrolling.searchEnd, 1)
       expect(scrolling.rowStart).toBeCloseTo(scrolling.rowEnd, 1)
       await navigation.hover()
       expect(await geometry()).toEqual(scrolling)
+      const searchTop = () => search.evaluate(element => element.getBoundingClientRect().top)
+      const dividerVisible = () => navigation.evaluate(element =>
+        [...element.children].some(child => getComputedStyle(child, '::after').content !== 'none'))
+      const desktopSearchTop = await searchTop()
+      expect(await dividerVisible()).toBe(false)
       await probe.mouse.wheel(0, 200)
-      await expect.poll(() => navigation.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      const list = navigation.locator('[data-mine-group]').first().locator('..')
+      await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(10)
+      await expect.poll(dividerVisible).toBe(true)
+      expect((await geometry()).listTop).toBe(14)
+      expect(await navigation.evaluate(element => element.scrollTop)).toBe(0)
+      expect(await searchTop()).toBeCloseTo(desktopSearchTop, 0)
+      await list.evaluate((element) => { element.scrollTop = 0 })
+      await expect.poll(dividerVisible).toBe(false)
+      await list.evaluate((element) => { element.scrollTop = 100 })
+      await expect.poll(dividerVisible).toBe(true)
       await search.fill('fixture')
       await expect.poll(async () => (await geometry()).scrolls).toBe(false)
+      await expect.poll(dividerVisible).toBe(false)
       const filtered = await geometry()
       expect(filtered.searchStart).toBeCloseTo(filtered.searchEnd, 1)
       expect(filtered.rowStart).toBeCloseTo(filtered.rowEnd, 1)
@@ -159,7 +184,17 @@ describe('web e2e: plugin manager', () => {
       await expect.poll(async () => (await geometry()).scrolls).toBe(true)
       expect((await geometry()).width).toBe(scrolling.width)
       const searchHeight = await search.evaluate(element => element.parentElement?.getBoundingClientRect().height)
-      await probe.setViewportSize({ width: 390, height: 900 })
+      await probe.setViewportSize({ width: 390, height: 480 })
+      await settleResponsiveLayout(probe)
+      const body = probe.locator('[data-plugin-body]')
+      const mobileSearchTop = await searchTop()
+      await expect.poll(dividerVisible).toBe(false)
+      await body.evaluate((element) => { element.scrollTop = 160 })
+      expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      await expect.poll(dividerVisible).toBe(true)
+      expect(Math.abs(await searchTop() - mobileSearchTop)).toBeLessThanOrEqual(1)
+      await body.evaluate((element) => { element.scrollTop = 0 })
+      await expect.poll(dividerVisible).toBe(false)
       await navigation.locator('button[class*="entry"]').first().click()
       const back = probe.getByRole('button', { name: 'Back to plugins', exact: true })
       await back.waitFor()
@@ -919,6 +954,63 @@ describe('web e2e: plugin manager', () => {
     ].join('\n'), MODE)
   })
 
+  it('keeps an incomplete inventory below the sidebar groups and reports failed retries by toast', async () => {
+    const probe = await browser.newPage({ viewport: { width: 1280, height: 860 }, locale: EN_BROWSER_LOCALE })
+    const spy = vi.spyOn(scaffold.ctx.pluginManager, 'listBundles').mockRejectedValue(new Error('Inventory unavailable'))
+    try {
+      await probe.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+      await probe.getByRole('navigation', { name: 'Global panels' }).getByRole('button', { name: 'Plugins', exact: true }).click()
+      const panel = probe.locator('[data-plugin-panel]')
+      const list = panel.locator('[data-plugin-scroll-list]')
+      const error = list.getByRole('alert')
+      await error.waitFor()
+      expect(await error.textContent()).toBe('Could not load all plugins')
+      expect(await list.evaluate(element => element.lastElementChild?.contains(element.querySelector('[role="alert"]')))).toBe(true)
+      const retry = list.getByRole('button', { name: 'Retry', exact: true })
+      await retry.scrollIntoViewIfNeeded()
+      const notice = list.locator(':scope > :last-child')
+      expect(await notice.locator('svg').count()).toBe(0)
+      expect(await error.evaluate(element => getComputedStyle(element).fontSize)).toBe('12px')
+      expect(await error.evaluate(element => element.clientHeight <= parseFloat(getComputedStyle(element).lineHeight))).toBe(true)
+      const width = await retry.evaluate(button => button.getBoundingClientRect().width)
+      const release = Promise.withResolvers<undefined>()
+      spy.mockImplementationOnce(async () => {
+        await release.promise
+        throw new Error('Inventory still unavailable')
+      })
+      try {
+        await retry.click()
+        await retry.locator('[data-state="ongoing"]').waitFor()
+        expect(await retry.isDisabled()).toBe(true)
+        expect(await retry.evaluate(button => button.getBoundingClientRect().width)).toBe(width)
+      } finally {
+        release.resolve(undefined)
+      }
+      const toast = probe.locator('body > [role="alert"]').getByText('Refresh failed. Please try again.', { exact: true })
+      await toast.waitFor()
+      await error.waitFor()
+      expect(await retry.isEnabled()).toBe(true)
+      expect(await toast.count()).toBe(1)
+      expect(await panel.getByText('Refresh failed. Please try again.', { exact: true }).count()).toBe(0)
+      await probe.setViewportSize({ width: 390, height: 844 })
+      const drawer = probe.locator('[data-sidebar-drawer]')
+      await drawer.waitFor()
+      if (await drawer.getAttribute('data-sidebar-collapsed') === null) await probe.keyboard.press('Escape')
+      await expect.poll(() => drawer.getAttribute('data-sidebar-collapsed')).not.toBeNull()
+      await retry.click({ trial: true })
+      expect(await list.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+      await toast.waitFor({ state: 'hidden' })
+      spy.mockRestore()
+      await retry.click()
+      await list.getByRole('button', { name: '@fixture/bundle', exact: true }).waitFor()
+      await error.waitFor({ state: 'detached' })
+      expect(await toast.count()).toBe(0)
+    } finally {
+      spy.mockRestore()
+      await probe.close()
+    }
+  })
+
   it('delays refresh hints and keeps cards through manual refresh, failure, and retry', async () => {
     const context = await browser.newContext({ viewport: { width: 1680, height: 1000 }, locale: EN_BROWSER_LOCALE })
     const listBundles = scaffold.ctx.pluginManager.listBundles.bind(scaffold.ctx.pluginManager)
@@ -1125,13 +1217,63 @@ describe('web e2e: plugin manager', () => {
     const toggle = panel.locator('[data-plugin-detail="@fixture/missing-bundle"]').getByRole('switch', { name: 'Enable @fixture/missing-bundle', exact: true })
     expect(await toggle.getAttribute('aria-checked')).toBe('true')
     expect(await toggle.isDisabled()).toBe(false)
-    await panel.getByText(/cannot resolve profile bundle/).waitFor({ timeout: 10_000 })
+    const notice = panel.locator('[data-package-error="operation-error"]')
+    await notice.getByText('Could not read or parse this plugin', { exact: true }).waitFor({ timeout: 10_000 })
+    expect(await notice.locator('details').getAttribute('open')).toBeNull()
+    expect(await notice.getByText(/cannot resolve profile bundle/).isVisible()).toBe(false)
     expect((await scaffold.ctx.pluginManager.listBundles()).find(row => row.name === '@fixture/missing-bundle'))
       .toMatchObject({ enabled: true, installed: false, removable: true, error: { code: 'operation-error' }, rows: [] })
     await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'missing-bundle.expected.md'),
       await captureStableAria(page, '[data-plugin-detail]', scaffold.workspaceCwd, {
         replacements: [[JSON.stringify(join(scaffold.harnessHome, 'profiles', 'scaffold')).slice(1, -1), '{{home}}/profiles/scaffold']],
       }), MODE)
+    const disclosure = notice.locator('summary')
+    await disclosure.focus()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => notice.locator('details').getAttribute('open')).toBe('')
+    await notice.getByText(/cannot resolve profile bundle/).waitFor()
+    await compareOrRefreshGolden(join(SNAPSHOT_DIR, 'missing-bundle-expanded.expected.md'),
+      await captureStableAria(page, '[data-plugin-detail]', scaffold.workspaceCwd, {
+        replacements: [[JSON.stringify(join(scaffold.harnessHome, 'profiles', 'scaffold')).slice(1, -1), '{{home}}/profiles/scaffold']],
+      }), MODE)
+    const viewport = page.viewportSize()
+    const sidebarCollapsed = await page.locator('[data-sidebar-collapsed]').count() > 0
+    try {
+      for (const [scheme, width] of [['light', 1680], ['dark', 1680], ['dark', 390], ['light', 390]] as const) {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.setViewportSize({ width, height: 850 })
+        if (width === 390) {
+          const drawer = page.locator('[data-sidebar-drawer]')
+          await drawer.waitFor()
+          if (await drawer.getAttribute('data-sidebar-collapsed') === null) await page.keyboard.press('Escape')
+          await expect.poll(() => drawer.getAttribute('data-sidebar-collapsed')).not.toBeNull()
+          await expect.poll(() => drawer.evaluate(element => element.getAnimations({ subtree: true })
+            .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+            .every(animation => animation.playState !== 'running'))).toBe(true)
+        }
+        await expect.poll(() => notice.isVisible()).toBe(true)
+        const geometry = await notice.evaluate((element) => {
+          const bounds = element.getBoundingClientRect()
+          const details = element.querySelector('details') as HTMLDetailsElement
+          return { left: bounds.left, right: bounds.right, viewport: innerWidth,
+            width: details.clientWidth, scrollWidth: details.scrollWidth }
+        })
+        expect(geometry.left).toBeGreaterThanOrEqual(0)
+        expect(geometry.right).toBeLessThanOrEqual(geometry.viewport)
+        expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width)
+        if (MODE === 'refresh') await page.screenshot({ path: fileURLToPath(new URL(
+          `../../../.artifacts/plugin-error-${scheme}-${width}.png`, import.meta.url,
+        )) })
+      }
+    } finally {
+      await page.emulateMedia({ colorScheme: null })
+      if (viewport !== null) await page.setViewportSize(viewport)
+      await expect.poll(async () => await page.locator('[data-sidebar-collapsed]').count() > 0).toBe(sidebarCollapsed)
+    }
+    await disclosure.focus()
+    await page.keyboard.press('Space')
+    await expect.poll(() => notice.locator('details').getAttribute('open')).toBeNull()
+    expect(await notice.getByText(/cannot resolve profile bundle/).isVisible()).toBe(false)
     await toggle.click()
     await expect.poll(async () => (JSON.parse(await homeFile('profiles', 'scaffold', 'package.json')) as {
       dsh: { profile: { bundles: string[] } }
@@ -1141,18 +1283,18 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('lists the installed bundles with their switches and leaves the installation\'s own to Settings', async () => {
+  it('lists installed bundles as navigation without quick switches', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-plugin-manager-list'))
     const panel = await openPluginsPanel()
 
     await panel.getByRole('button', { name: '@fixture/bundle', exact: true }).waitFor({ timeout: 20_000 })
     const card = panel.locator('[data-plugin-package="@fixture/bundle"]')
-    const toggle = card.getByRole('switch', { name: 'Enable @fixture/bundle' })
-    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    expect(await card.getByRole('switch').count()).toBe(0)
     const open = card.getByRole('button', { name: '@fixture/bundle', exact: true })
     await open.hover()
     const hoverRadius = await open.evaluate(element => getComputedStyle(element).borderRadius)
-    await toggle.focus()
+    await open.focus()
+    await page.keyboard.press('Tab')
     await page.keyboard.press('Shift+Tab')
     expect(await open.evaluate(element => element.matches(':focus-visible'))).toBe(true)
     const focusRing = await open.evaluate((element) => {
@@ -1172,8 +1314,8 @@ describe('web e2e: plugin manager', () => {
     expect(await panel.locator('[data-mine-group="installed"] [data-plugin-package]').count()).toBe(2)
     expect(await panel.locator('[data-mine-group="builtin"] [data-plugin-item]').count()).toBe(cuaSupported ? 5 : 4)
     expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-inspector"]').count()).toBe(0)
-    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]').getByRole('switch', { name: 'Enable Voice input', exact: true }).getAttribute('aria-checked')).toBe('false')
-    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-plugin-market-bundle"]').getByRole('switch', { name: 'Enable Custom plugin indexes', exact: true }).getAttribute('aria-checked')).toBe('false')
+    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]').getByRole('switch').count()).toBe(0)
+    expect(await panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-plugin-market-bundle"]').getByRole('switch').count()).toBe(0)
     expect(await panel.getByRole('switch', { name: 'Enable Developer tools', exact: true }).count()).toBe(0)
     expect(await panel.getByText(/Cordis|Chrome DevTools/).count()).toBe(0)
     // A bundle the installation ships but the profile runs no row of stays out of both lists: the
@@ -1186,7 +1328,7 @@ describe('web e2e: plugin manager', () => {
     await panel.getByText(experimentalBundleDescription('inspector-profile', 'en'), { exact: true }).waitFor()
     const bundles = await scaffold.ctx.pluginManager.listBundles()
     expect(bundles.some(bundle => bundle.name === '@deepseek-ai/dsh-experimental-terminal-bundle')).toBe(true)
-    expect(await experimental.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-terminal-bundle"]').getByRole('switch', { name: 'Enable Persistent terminals', exact: true }).getAttribute('aria-checked')).toBe('false')
+    expect(await experimental.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-terminal-bundle"]').getByRole('switch').count()).toBe(0)
     await compareOrRefreshGolden(TERMINAL_EXPECTED, await captureStableAria(
       page, '[data-mine-group="experimental"] [data-plugin-package="@deepseek-ai/dsh-experimental-terminal-bundle"]', scaffold.workspaceCwd,
     ), MODE)
@@ -1230,9 +1372,26 @@ describe('web e2e: plugin manager', () => {
     await panel.getByRole('button', { name: '@fixture/bundle', exact: true }).click()
     await panel.locator('[data-plugin-row]', { hasText: 'fixture-row' }).waitFor({ timeout: 10_000 })
     expect(await panel.getByRole('switch', { name: 'Enable component @fixture/bundle' }).count()).toBe(0)
-    await panel.getByRole('button', { name: 'Uninstall @fixture/bundle' }).waitFor({ timeout: 5_000 })
+    await panel.getByRole('button', { name: 'More', exact: true }).waitFor({ timeout: 5_000 })
+    const more = panel.getByRole('button', { name: 'More', exact: true })
+    await more.click()
+    const uninstall = page.getByRole('menuitem', { name: 'Uninstall', exact: true })
+    await uninstall.waitFor()
+    expect(await more.getAttribute('aria-expanded')).toBe('true')
+    await page.keyboard.press('Escape')
+    await expect.poll(() => more.getAttribute('aria-expanded')).toBe('false')
+    await more.click()
+    await uninstall.waitFor()
+    if (MODE === 'refresh') await page.screenshot({ path: fileURLToPath(new URL('../../../.artifacts/plugin-more-uninstall.png', import.meta.url)) })
+    await uninstall.click()
+    const confirm = page.getByRole('dialog', { name: 'Uninstall "@fixture/bundle"?', exact: true })
+    await confirm.waitFor()
+    await confirm.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden' })
+    expect(await panel.locator('[data-plugin-package="@fixture/bundle"]').count()).toBe(1)
+
     await panel.getByRole('button', { name: 'Subagent', exact: true }).click()
-    await expect.poll(() => panel.getByRole('button', { name: 'Uninstall @fixture/bundle' }).count(), { timeout: 5_000 }).toBe(0)
+    await expect.poll(() => panel.getByRole('button', { name: 'More', exact: true }).count(), { timeout: 5_000 }).toBe(0)
     await panel.getByRole('button', { name: '@fixture/bundle', exact: true }).click()
 
     const snapshot = await captureStableAria(
@@ -1241,6 +1400,54 @@ describe('web e2e: plugin manager', () => {
     await compareOrRefreshGolden(MANAGER_EXPECTED, snapshot, MODE)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
+
+  it('keeps More and its uninstall menu usable in dark and narrow detail views', async () => {
+    const viewport = page.viewportSize()
+    const sidebarCollapsed = await page.locator('[data-sidebar-collapsed]').count() > 0
+    const theme = async (label: 'Light' | 'Dark') => {
+      await openSettings(page, 'Appearance')
+      const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+      await settings.getByRole('button', { name: label, exact: true }).click()
+      await closeSettings()
+    }
+    onTestFinished(async () => {
+      if (viewport !== null) await page.setViewportSize(viewport)
+      await settleResponsiveLayout(page)
+      expect(await page.locator('[data-sidebar-collapsed]').count() > 0).toBe(sidebarCollapsed)
+      // The product starts dark, and later tests share this page.
+      await theme('Dark')
+    })
+    await theme('Dark')
+    const panel = await openPluginsPanel()
+    await panel.getByRole('button', { name: '@fixture/bundle', exact: true }).click()
+    for (const width of [1680, 390]) {
+      await page.setViewportSize({ width, height: 850 })
+      if (width === 390) {
+        const drawer = page.locator('[data-sidebar-drawer]')
+        await drawer.waitFor()
+        if (await drawer.getAttribute('data-sidebar-collapsed') === null) await page.keyboard.press('Escape')
+        await expect.poll(() => drawer.getAttribute('data-sidebar-collapsed')).not.toBeNull()
+        await expect.poll(() => drawer.evaluate(element => element.getAnimations({ subtree: true })
+          .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+          .every(animation => animation.playState !== 'running'))).toBe(true)
+      }
+      const more = panel.getByRole('button', { name: 'More', exact: true })
+      await more.click()
+      const menu = page.getByRole('menu')
+      await menu.waitFor()
+      const trigger = await more.boundingBox()
+      const bounds = await menu.boundingBox()
+      expect((trigger?.x ?? -1) >= 0 && (trigger?.x ?? 0) + (trigger?.width ?? 0) <= width).toBe(true)
+      expect(bounds?.y).toBeGreaterThanOrEqual((trigger?.y ?? 0) + (trigger?.height ?? 0) - 1)
+      expect(bounds).not.toBeNull()
+      expect((bounds?.x ?? -1) >= 0 && (bounds?.x ?? 0) + (bounds?.width ?? 0) <= width).toBe(true)
+      expect(await menu.getByRole('menuitem', { name: 'Uninstall', exact: true }).count()).toBe(1)
+      if (MODE === 'refresh') await page.screenshot({ path: fileURLToPath(new URL(`../../../.artifacts/plugin-more-dark-${width}.png`, import.meta.url)) })
+      await panel.getByRole('heading', { level: 1, name: 'Plugins', exact: true }).click()
+      await menu.waitFor({ state: 'detached' })
+      expect(await more.getAttribute('aria-expanded')).toBe('false')
+    }
+  })
 
   it('authenticates Timeline edits and withdraws the channel when the plugin unloads', async () => {
     const timeline = await launchWebScaffold({
@@ -1387,8 +1594,8 @@ describe('web e2e: plugin manager', () => {
     await card.waitFor()
     expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled).toBe(true)
     expect(readProfileManifest('dsh', profileDir).dependencies).toEqual(before)
-    await card.hover()
-    await card.getByRole('switch', { name: 'Enable Session search', exact: true }).click()
+    await card.getByRole('button').first().click()
+    await panel.locator(`[data-plugin-detail="${name}"]`).getByRole('switch', { name: 'Enable Session search', exact: true }).click()
     await card.waitFor({ state: 'hidden' })
     expect((await scaffold.ctx.pluginManager.listBundles()).find(bundle => bundle.name === name)?.enabled).toBe(false)
     expect(tripwire.pageErrors).toEqual([])
@@ -1499,17 +1706,24 @@ describe('web e2e: plugin manager', () => {
 
   it('keeps the off-state switch thumb light', async () => {
     // The off-state thumb must stay light so an operable toggle cannot read as
-    // disabled, whose only other difference is reduced opacity.
+    // disabled, whose only other difference is reduced opacity. The plugin pages
+    // draw a labeled button, so a General settings row shows the shared switch.
+    await openSettings(page)
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const show = (name: string) => settings.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+    const toggle = settings.getByRole('switch', { name: 'Show coding view', exact: true })
+    await show('General')
+    expect(await toggle.getAttribute('aria-checked')).toBe('true')
+    await toggle.click()
+    await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
+    // Dark comes last because the tests after this one share the page in its default theme.
     for (const [theme, label] of [['light', 'Light'], ['dark', 'Dark']] as const) {
-      await openSettings(page, 'Appearance')
-      const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+      await show('Appearance')
       await settings.getByRole('button', { name: label, exact: true }).click()
       await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(theme === 'dark')
-      const panel = await openPluginsPanel()
-      await panel.getByRole('button', { name: '@fixture/bundle', exact: true }).click()
-      const toggle = panel.locator('[data-plugin-package="@fixture/bundle"]').getByRole('switch', { name: 'Enable @fixture/bundle', exact: true })
-      await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('false')
-      const appearance = await toggle.evaluate((element) => {
+      await show('General')
+      await expect.poll(() => toggle.isEnabled()).toBe(true)
+      await expect.poll(() => toggle.evaluate((element) => {
         const thumb = element.firstElementChild
         if (thumb === null) throw new Error('Switch thumb is missing')
         return {
@@ -1518,19 +1732,15 @@ describe('web e2e: plugin manager', () => {
           thumb: getComputedStyle(thumb).backgroundColor,
           opacity: getComputedStyle(element).opacity,
         }
-      })
-      expect(appearance).toEqual({
+      })).toEqual({
         width: 36,
         height: 20,
         thumb: theme === 'dark' ? 'rgb(168, 168, 168)' : 'rgb(255, 255, 255)',
         opacity: '1',
       })
     }
-    // Leave the shared page in the default theme for the tests after this one.
-    await openSettings(page, 'Appearance')
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
-    await settings.getByRole('button', { name: 'Dark', exact: true }).click()
-    await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
+    await toggle.click()
+    await expect.poll(() => toggle.getAttribute('aria-checked')).toBe('true')
     await closeSettings()
   })
 
@@ -1554,12 +1764,13 @@ describe('web e2e: plugin manager', () => {
     }
     await checkImage('[data-plugin-package="@fixture/bundle"]', fixtureIcon, 'Third-party bundle card')
     const team = panel.locator('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]')
-    expect(await team.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    expect(await team.getByRole('switch').count()).toBe(0)
     await checkImage('[data-plugin-package="@deepseek-ai/dsh-experimental-voice-input-bundle"]', voiceIcon, 'Disabled Voice Input card')
     try {
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         expect(await team.locator('img').evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(36)
+        expect(await team.locator('img').evaluate(node => getComputedStyle(node.parentElement!).opacity)).toBe('0.65')
         if (MODE === 'refresh') {
           const path = fileURLToPath(new URL(`../../../.artifacts/plugin-icons-${process.pid}-${colorScheme}.png`, import.meta.url))
           await page.screenshot({ path })
@@ -2182,7 +2393,8 @@ describe('web e2e: plugin manager', () => {
       const detail = panel.locator('[data-plugin-detail="@fixture/bundle"]')
       await detail.waitFor({ timeout: 10_000 })
       const nav = panel.getByRole('navigation', { name: 'Plugin navigation', exact: true })
-      const targetScroll = await nav.evaluate((element) => {
+      const scrollList = nav.locator('[data-mine-group]').first().locator('..')
+      const targetScroll = await scrollList.evaluate((element) => {
         element.scrollTop = Math.min(180, Math.max(0, element.scrollHeight - element.clientHeight))
         element.dispatchEvent(new Event('scroll'))
         return element.scrollTop
@@ -2214,7 +2426,7 @@ describe('web e2e: plugin manager', () => {
       expect(await experimental.locator('button[aria-expanded]').getAttribute('aria-expanded')).toBe('true')
       await expect.poll(async () => Math.round((await shell.boundingBox())!.width)).toBe(280)
       if (targetScroll > 0) {
-        await expect.poll(() => nav.evaluate(element => element.scrollTop)).toBe(targetScroll)
+        await expect.poll(() => scrollList.evaluate(element => element.scrollTop)).toBe(targetScroll)
       }
 
       // Upgrade @fixture/bundle while a mid-update removal event arrives: detail stays on @fixture/bundle at 2.0.0.
@@ -2237,7 +2449,7 @@ describe('web e2e: plugin manager', () => {
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(SNAPSHOT_DIR, [
       'terminal.expected.md', 'manager.expected.md', 'manager-with-cua.expected.md', 'live-enabled.expected.md', 'live-enabled-with-cua.expected.md',
-      'missing-bundle.expected.md', 'exports.expected.md', 'exports-es.expected.md', 'icons.expected.md', 'loading.expected.md', 'refresh.expected.md',
+      'missing-bundle.expected.md', 'missing-bundle-expanded.expected.md', 'exports.expected.md', 'exports-es.expected.md', 'icons.expected.md', 'loading.expected.md', 'refresh.expected.md',
       'ime-enter.expected.md', 'header-responsive.expected.md', 'preview.expected.md',
       'touch-tooltips.expected.md', 'forge-preview.expected.md', 'timeline-tracking.expected.md', 'empty-landing.expected.md',
       'version-source-spacing.expected.md', 'version-scroll.expected.md', 'source-information.expected.md', 'builtin-spacing.expected.md', 'catalog-enable-now.expected.md',

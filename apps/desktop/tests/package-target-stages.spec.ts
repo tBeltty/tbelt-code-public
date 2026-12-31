@@ -1,5 +1,8 @@
-import { writeFileSync } from 'node:fs'
-import { afterEach, expect, it, vi } from 'vitest'
+import { rmSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { packageTarget, parseDesktopPackageInvocation } from '../scripts/package-target.ts'
 import { withMacOSNotarizationProxy } from '../scripts/macos-notarization-proxy.ts'
 import { packageMacOSArtifacts } from '../scripts/package-macos.ts'
@@ -21,6 +24,7 @@ vi.mock('../scripts/windows-signature-cache-directory.mjs', () => ({
 }))
 
 const buildHelper = '--dir packages/computer-use/cua-windows run build:native:x64'
+const buildMacHelper = '--dir packages/computer-use/cua-macos run build:native'
 
 // Keep the real orchestration and manifest reads; this suite owns no release directories or subprocesses.
 vi.mock('node:fs', async importOriginal => ({
@@ -33,6 +37,16 @@ afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks() })
 const environment = { DSH_DESKTOP_APP_ID: 'com.example.test', DSH_DESKTOP_AUTO_UPDATE_ENV: 'test',
   DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com', DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
   DSH_DESKTOP_WINDOWS_TOKEN_PIN: 'fixture-pin', DSH_DESKTOP_WINDOWS_SIGNATURE_CACHE_CONCURRENCY: '2' }
+
+/** Local signing settings whose requirement names the fixture application. */
+async function localSigning() {
+  const directory = await mkdtemp(join(tmpdir(), 'desktop-stages-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const requirement = join(directory, 'requirement.txt')
+  await writeFile(requirement, `identifier "com.example.test" and certificate leaf = H"${'ab'.repeat(20)}"\n`)
+  return { ...environment, DSH_DESKTOP_MACOS_SIGNING: 'local', DSH_DESKTOP_MACOS_DESIGNATED_REQUIREMENT_FILE: requirement,
+    CSC_KEYCHAIN: join(directory, 'signing.keychain-db') }
+}
 
 function supervisor(failure?: string) {
   vi.stubEnv('npm_execpath', 'fixture-pnpm.cjs')
@@ -115,6 +129,9 @@ it('checks the assembled macOS runtime before notarizing and recording the relea
   await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), environment, run)
   expect(packageMacOSArtifacts).toHaveBeenCalledOnce()
   expect(stages.some(stage => stage.startsWith('--dir packages/computer-use/cua-windows '))).toBe(false)
+  // A Developer ID helper is notarized and staged before packaging, so this run must neither build nor clear it.
+  expect(stages.some(stage => stage.startsWith(buildMacHelper))).toBe(false)
+  expect(vi.mocked(rmSync).mock.calls.some(([path]) => String(path).includes('cua-macos'))).toBe(false)
   expect(writeFileSync).toHaveBeenCalledOnce()
 })
 
@@ -137,13 +154,41 @@ it('checks macOS directory packages without writing a release record', async () 
 
 it('packages a locally signed macOS release in one run without notarization and records it', async () => {
   const { run, stages } = supervisor()
-  await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), { ...environment, DSH_DESKTOP_MACOS_SIGNING: 'local' }, run)
+  await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), await localSigning(), run)
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts')
   expect(stages.filter(stage => stage.startsWith('exec electron-builder '))).toHaveLength(1)
   expect(stages.some(stage => stage.includes('--config.mac.notarize=false'))).toBe(false)
   expect(packageMacOSArtifacts).not.toHaveBeenCalled()
   expect(withMacOSNotarizationProxy).not.toHaveBeenCalled()
   expect(writeFileSync).toHaveBeenCalledOnce()
+})
+
+it('builds the macOS helper with the local release certificate from an empty folder, before packing its provider', async () => {
+  const { run, stages } = supervisor()
+  const signing = await localSigning()
+  vi.mocked(rmSync).mockImplementation((path) => { if (String(path).includes('cua-macos')) stages.push(`clear ${String(path)}`) })
+  onTestFinished(() => { vi.mocked(rmSync).mockReset() })
+  await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), signing, run)
+  expect(run.run.mock.calls[0]![0]).toBe('run build:official')
+  expect(run.run.mock.calls[0]![3].env).toHaveProperty('DSH_SKIP_CUA_HELPER_BUILD', '1')
+  const built = stages.indexOf(`${buildMacHelper} --arch arm64 --identity ${'AB'.repeat(20)} --keychain ${signing.CSC_KEYCHAIN}`)
+  expect(built).toBeGreaterThan(stages.indexOf('run build:official'))
+  expect(stages[built - 1]).toContain(join('packages/computer-use/cua-macos/native/bin/darwin-arm64'))
+  expect(stages[built + 1]).toMatch(/^run release:pack/u)
+  for (const call of run.run.mock.calls.slice(1)) expect(call[3].env).not.toHaveProperty('DSH_SKIP_CUA_HELPER_BUILD')
+})
+
+it('ad-hoc signs the helper of an unsigned macOS release', async () => {
+  const { run, stages } = supervisor()
+  await packageTarget(parseDesktopPackageInvocation(['mac-x64', '--unsigned-release'], 'darwin', 'x64'), environment, run)
+  expect(stages).toContain(`${buildMacHelper} --arch x86_64`)
+})
+
+it.each([undefined, 'relative.keychain-db'])('refuses local signing without an absolute keychain (%s)', async (keychain) => {
+  const { run, stages } = supervisor()
+  await expect(packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), { ...await localSigning(), CSC_KEYCHAIN: keychain }, run))
+    .rejects.toThrow('CSC_KEYCHAIN')
+  expect(stages).toEqual([])
 })
 
 it.each([undefined, '2'])('passes macOS pack concurrency %s only to workspace packing and download routing only to download stages', async (concurrency) => {

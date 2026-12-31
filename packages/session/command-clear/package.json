@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-command-clear",
   "description": "Human-facing /clear command that resets a session's context via the shadow/replace surface mechanism",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

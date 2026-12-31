@@ -117,7 +117,7 @@ Options:
 
 Examples:
   dsh --profile cua-mcp                          serve one MCP client until it closes stdin
-  DSH_CUA_CONSENT=allow dsh --profile cua-mcp    grant application access without a human
+  DSH_CUA_CONSENT=allow dsh --profile cua-mcp    automatically approve app access; system mouse and keyboard still ask
   DSH_CUA_WORKSPACE=/work dsh --profile cua-mcp  start programs in /work and let them write there
 
 ```

@@ -7,12 +7,12 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   ConversationLocationDataSource, ConversationLocationDataStore, ConversationTimelineSnapshot, ConversationTurnDataMap,
   TurnLocation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, makeTranslate, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
 import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { ArtifactsButton } from '../src/client/ArtifactsButton.tsx'
 import { ArtifactsTab, type ArtifactsTabProps } from '../src/client/ArtifactsTab.tsx'
@@ -98,7 +98,7 @@ function source(turns: readonly ArtifactTurn[]): ObservableSnapshot<readonly Art
   return { getSnapshot: () => turns, subscribe: () => () => {} }
 }
 
-function tabProps(turns: readonly ArtifactTurn[], locale: typeof en = en) {
+function tabProps(turns: readonly ArtifactTurn[], locale: typeof en = en, execHost?: { id: string; cwd: string }) {
   const controller = new PresentedOpenController()
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const summaries = new ChangesSummaryStore()
@@ -106,15 +106,14 @@ function tabProps(turns: readonly ArtifactTurn[], locale: typeof en = en) {
     turn: 2, cwd: '/workspace', files: [{ path: 'src/a.ts', display: 'src/a.ts', added: 3, deleted: 1 }], total: 1, added: 3, deleted: 1,
   } })
   const diffs = new ChangesDiffStore()
-  const sessions: SessionListState = {
-    ids: [], byId: { session: { cwd: '/work' } } as never, phase: 'ready', projectionsBySession: {},
-  }
+  const session: SessionSnapshot = { ...sessionSnapshot(SessionId('session')), cwd: '/work' }
   const openResource = vi.fn()
   const openPresented = vi.fn<PresentedOpenController['open']>().mockResolvedValue({ kind: 'skipped' })
   const openChangesReview = vi.fn()
   const props = {
     sessionId: SessionId('session'),
-    useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
+    useSession: <T,>(select: (state: SessionSnapshot) => T): T => select(session),
+    useProjection: (key: string) => key === 'workingDirectoryHost' ? execHost : undefined,
     useTabInfo: () => ({ tab: { actions: { openResource } } }),
     useContextMenu: contextMenuHook(vi.fn()),
     artifacts: () => source(turns),
@@ -141,9 +140,9 @@ function tabProps(turns: readonly ArtifactTurn[], locale: typeof en = en) {
 }
 
 function renderTab(
-  turns: readonly ArtifactTurn[], locale: typeof en = en,
+  turns: readonly ArtifactTurn[], locale: typeof en = en, execHost?: { id: string; cwd: string },
 ): ReturnType<typeof tabProps> & { view: ReturnType<typeof render> } {
-  const setup = tabProps(turns, locale)
+  const setup = tabProps(turns, locale, execHost)
   return { ...setup, view: render(<ArtifactsTab {...setup.props} />) }
 }
 
@@ -166,6 +165,14 @@ describe('Artifacts page', () => {
     expect(openResource).toHaveBeenCalledExactlyOnceWith('dsh-resource://file/session/session//work/out/report.md')
     fireEvent.click(view.getAllByRole('button', { name: 'Native file action' })[1] as HTMLElement)
     expect(openPresented).toHaveBeenCalledWith('session', 4, 0, 'open', undefined)
+  })
+
+  it('opens a remote Session file on its execution host', () => {
+    const { view, openResource } = renderTab(
+      [{ turn: 1, changes: null, presented: [{ path: 'out/report.md', seq: 4, index: 0 }] }], en, { id: 'build', cwd: '/remote' },
+    )
+    fireEvent.click(view.getByRole('button', { name: 'Preview out/report.md in sidebar' }))
+    expect(openResource).toHaveBeenCalledExactlyOnceWith('dsh-resource://file/session/session//remote/out/report.md?host=build')
   })
 
   it('never lists code changes, even when the developer-tools setting would show them', () => {

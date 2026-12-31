@@ -25,20 +25,20 @@ id: 2026-12-22-llm-failure-spend-limits
 baseline: false
 changes:
   - root: "event:assistant/attempt"
-    previous: "2026-09-16-session-format-v4"
-    after: "86371358ce8c4511991a16a929e4a9d139dc373a939b606c74028531b050306e"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "344fc3fec3b455b0ee38a24ad46e0f058c334583850d2a628295459165219402"
     decision: same-version
   - root: "event:assistant/message"
-    previous: "2026-09-16-session-format-v4"
-    after: "9eaad30b7ce356126190ae02cf8ac4fc6bdb6b36d952f1de042e64b9b11c7f34"
+    previous: "2026-12-16-browser-screenshot-css-viewport"
+    after: "0e3342c68c6b82e41b4adccd3bfa8110af524726d1375433ebe81e956e0b0934"
     decision: same-version
   - root: "event:llm/retry"
-    previous: "2026-09-14-image-offload"
-    after: "4d635553a17c2d0e748347391caa579a1893a8fd8b20d721f4b1bc71ee61fa1d"
+    previous: "2026-12-21-response-identifiers"
+    after: "d68df1bd7ee4c3eb59a5fdc44d46d918623e8fd675e6fba61d71351d68ca14e8"
     decision: same-version
   - root: "event:turn/end"
-    previous: "2026-09-16-session-format-v4"
-    after: "8be02e5abb0197aff95b477fcfdea115167ccd8ef5df8e2375225c9580e27272"
+    previous: "2026-12-21-response-identifiers"
+    after: "37f0598184a572735ad01144e151df56585494ba2c664c1d7a2ad8df3ae1f2de"
     decision: same-version
 ```
 

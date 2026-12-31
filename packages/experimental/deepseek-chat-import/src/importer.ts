@@ -1,21 +1,20 @@
 /**
- * Import of a complete DeepSeek chat export held in memory into a
+ * Import of a complete DeepSeek chat export in a staged file into a
  * caller-chosen Workspace, one conversation at a time.
  *
- * `chat_session_index.json` selects the conversations to import. One streaming
- * pass then stores the images of every chosen conversation and a second
- * converts and writes each chosen conversation as its entry arrives. Nothing
- * is inflated for a conversation the index did not choose.
+ * `chat_session_index.json` selects the conversations to import. One pass
+ * over the archive then stores the images of every chosen conversation and a
+ * second converts and writes each chosen conversation as its entry is read.
+ * Nothing is read for a conversation the index did not choose.
  */
 
 import { stat } from 'node:fs/promises'
 import { extname } from 'node:path'
-import type { ImageAttachmentRef, ImageMediaType, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
+import type { AttachmentStore, ImageAttachmentRef, ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { HarnessError } from '@deepseek-ai/dsh-error'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import type { SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
-import type { SessionHandle } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
 import { validateSessionLog } from '@deepseek-ai/dsh-session-store'
 import { convertConversation, ExportConversationError, selectBranch } from './conversation.ts'
 import type { ConvertConversationOptions, ConvertedConversation } from './conversation.ts'
@@ -38,18 +37,17 @@ const IMAGE_ENTRY = /^chat_sessions\/([^/]+)_files\/[^/]+$/u
 
 /** Services and inputs one import uses. */
 export interface DeepseekChatImportDependencies {
-  /** Durable store receiving each imported Session; a `SessionPersistence` satisfies it. */
-  readonly persistence: {
-    create(header: SessionHeader, options: { signal: AbortSignal }): Promise<Pick<SessionHandle, 'append' | 'flush' | 'close'>>
+  /** Session data service (`ctx.sessionData`) creating each imported Session's data. */
+  readonly sessionData: Pick<SessionDataService, 'create'>
+  /** The registry takes ownership of the imported data on entry, including when startup fails. */
+  readonly agents: {
+    createFromData(
+      data: SessionData,
+      options: { readonly signal: AbortSignal },
+    ): Promise<{ dispose(): Promise<void> }>
   }
-  /**
-   * Store the list values of one written Session, so its title shows before anyone opens it.
-   * A rejection is reported through {@link DeepseekChatImportDependencies.warn} and keeps the Session.
-   * @param id - the stored Session.
-   */
-  readonly cacheProjections: (id: SessionId) => Promise<void>
-  /** Optional image store; without it, exported images become synthetic file cards. */
-  readonly attachments?: { saveImage(input: SaveImageAttachment): Promise<ImageAttachmentRef> } | undefined
+  /** Optional image store (`ctx.attachments`); without it, exported images become synthetic file cards. */
+  readonly attachments?: Pick<AttachmentStore, 'saveImage'> | undefined
   /**
    * Whether the target Workspace is still registered; checked before each write.
    * @param workspaceId - id of the target Workspace.
@@ -62,11 +60,11 @@ export interface DeepseekChatImportDependencies {
   readonly warn: (message: string) => void
 }
 
-/** The Workspace receiving the imported Sessions; a registry `Workspace` satisfies it. */
+/** The Workspace receiving the imported Sessions. */
 export interface DeepseekChatImportWorkspace {
   /** Workspace id reported in the result. */
   readonly id: string
-  /** Canonical existing directory, used as every imported Session's working directory. */
+  /** Main folder of the Workspace's default environment, used as every imported Session's working directory. */
   readonly path: string
   /**
    * Record one stored Session as a member.
@@ -87,8 +85,8 @@ export interface DeepseekChatImportLimits {
 
 /** One import request. */
 export interface DeepseekChatImportRequest {
-  /** Complete export ZIP bytes. */
-  readonly archive: Uint8Array
+  /** Descriptor of the export ZIP file, open for reading; the caller closes it after the import settles. */
+  readonly archiveFd: number
   /** Workspace receiving the Sessions. */
   readonly workspace: DeepseekChatImportWorkspace
   /** Session count and size limits. */
@@ -138,17 +136,16 @@ interface MetadataReasons {
  *
  * Failures detected before the passes (an unreadable archive, a missing or
  * unreadable manifest or index, an oversized manifest or index entry, no
- * conversation) write nothing; an archive whose structure breaks during a pass
- * fails with `unreadable-archive` after the Sessions delivered before the break
- * were written. One streaming pass stores the images of every chosen
+ * conversation) write nothing; an entry that cannot be read during a pass is
+ * one skipped conversation or one image reported as not stored. One pass
+ * stores the images of every chosen
  * conversation before any conversation is parsed; a second converts each chosen
- * conversation as its entry arrives and looks the stored references up. Each
+ * conversation as its entry is read and looks the stored references up. Each
  * converted conversation is seed-validated with `validateSessionLog` before it is
  * written; a conversation that fails is reported in `skipped`, the next older
  * conversation the index lists takes its place, and the others continue. That
- * replacement is read by name, so `ExportArchive.read` re-parses the central
- * directory once for it and a further image pass collects its images; neither
- * cost grows with the number of images.
+ * replacement is read by name and a further image pass collects its images, so
+ * its cost does not grow with the number of images.
  * @param deps - storage, Workspace, and id services.
  * @param request - archive bytes, target Workspace, limits, and progress callback.
  * @param signal - cancellation, checked between steps; written Sessions remain.
@@ -161,7 +158,7 @@ export async function importDeepseekChatExport(
   signal: AbortSignal,
 ): Promise<DeepseekChatImportResult> {
   const { limits, workspace } = request
-  const archive = await openExportArchive(request.archive, limits.maxEntryBytes, signal)
+  const archive = await openExportArchive(request.archiveFd, limits.maxEntryBytes, signal)
   const skipped: DeepseekChatImportSkip[] = []
   const report = (item: DeepseekChatImportSkip): void => {
     skipped.push(item)
@@ -289,8 +286,7 @@ export async function importDeepseekChatExport(
   /**
    * Read one ranked conversation by name, collect the images it references
    * with one image pass, and write it. This path serves the conversations a
-   * failure pulled in after the conversation pass; `read` re-parses the central
-   * directory once for the conversation file.
+   * failure pulled in after the conversation pass.
    */
   async function attemptRow(row: RankedRow, rank: number): Promise<boolean> {
     await assertWorkspace()
@@ -317,9 +313,9 @@ export async function importDeepseekChatExport(
 }
 
 /**
- * Store the images of the chosen conversations in one streaming pass, keyed by
+ * Store the images of the chosen conversations in one pass, keyed by
  * entry name. Only `chat_sessions/{id}_files/…` entries whose id is one of
- * `conversations` are inflated, one at a time; a conversation entry is skipped.
+ * `conversations` are read, one at a time; a conversation entry is skipped.
  * Each handled entry records either the stored reference or why it was not
  * stored, so the conversation pass can warn with that reason.
  * @param deps - services, for the attachment store.
@@ -342,7 +338,7 @@ async function storeImages(
       const conversation = imageConversationIdOf(entry.name)
       if (conversation === undefined || !conversations.has(conversation)) return false
       if (imageMediaTypeOf(entry.name) !== undefined) return true
-      // The entry is never inflated; the conversation pass reports the type
+      // The entry is never read; the conversation pass reports the type
       // only if the selected branch references it.
       stored.set(entry.name, { stored: false, reason: 'unsupported image type' })
       return false
@@ -372,7 +368,7 @@ async function storeImages(
 /**
  * Convert one conversation with the references the image pass stored. That pass
  * runs before this conversion, so an image whose conversation later fails
- * conversion or `validateSessionLog` seed validation is already stored without a
+ * conversion or seed validation is already stored without a
  * referencing event; neither `SessionPersistence` nor the attachment store
  * offers a removal.
  * @param deps - services, for the attachment service and diagnostics.
@@ -394,7 +390,7 @@ function convertWithStoredImages(
 }
 
 /**
- * Read one metadata entry the import needs before the streaming pass.
+ * Read one metadata entry the import needs before the first pass.
  * @param archive - open archive.
  * @param name - entry name to read.
  * @param reasons - failure category when the entry is absent or unreadable.
@@ -555,9 +551,8 @@ async function attachSession(workspace: DeepseekChatImportWorkspace, id: Session
     await workspace.attachSession(id)
   } catch (error) {
     // SessionPersistence offers no removal, so the stored Session stays outside the Workspace.
-    throw new HarnessError(
-      `stored as Session ${id} but not added to the workspace: ${errorText(error)}`, 'DEEPSEEK_IMPORT_NOT_IN_WORKSPACE', { cause: error },
-    )
+    throw new ExportConversationError(
+      `stored as Session ${id} but not added to the workspace: ${errorText(error)}`, 'CHAT_IMPORT_ATTACH_FAILED', { cause: error })
   }
 }
 
@@ -569,20 +564,12 @@ async function writeSession(
 ): Promise<SessionId> {
   const id = brandString<SessionId>(deps.createId())
   const header: SessionHeader = { version: SESSION_FORMAT_VERSION, id, createdAt: conversion.createdAt, cwd, isSeeded: false }
+  // Run the seed validation of a live Session before storing the log.
   validateSessionLog(header, conversion.events)
   signal.throwIfAborted()
-  const handle = await deps.persistence.create(header, { signal })
-  try {
-    await handle.append(conversion.events)
-    await handle.flush()
-  } finally {
-    await handle.close()
-  }
-  try {
-    await deps.cacheProjections(id)
-  } catch (error) {
-    deps.warn(`deepseek-chat-import: Session ${id} shows no title until it is opened: ${errorText(error)}`)
-  }
+  const data = await deps.sessionData.create(header, { seed: conversion.events, signal })
+  const handle = await deps.agents.createFromData(data, { signal })
+  await handle.dispose()
   return id
 }
 

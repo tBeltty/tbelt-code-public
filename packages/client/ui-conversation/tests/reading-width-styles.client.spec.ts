@@ -16,6 +16,10 @@ describe('conversation reading width', () => {
     )
   })
 
+  it('keeps the bubble cap at the 320px minimum until the reader sets a width', () => {
+    expect(axis).toContain('--dsh-chat-content-width-min: clamp(320px, var(--dsh-chat-user-width, 320px), 640px);')
+  })
+
   it('measures the conversation in CSS, so the width is ready when a reading position is restored', () => {
     expect(axis).toContain('.root { container-type: inline-size; }')
     expect(read('ConversationMainPanel.tsx')).toContain('clsx(css.root, axis.root)')

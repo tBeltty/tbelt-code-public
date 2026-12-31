@@ -36,6 +36,7 @@ import {
   resolveDesktopTargetBuildPaths,
 } from './desktop-build-paths.mjs'
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
+import { verifyMacOSCuaHelper } from './macos-cua-helper.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
 
@@ -160,6 +161,7 @@ async function main(): Promise<void> {
       throw new Error(`desktop runtime: missing required LibreOffice engine ${officeEngine}`)
     }
     if (target.platform === 'win32') verifyWindowsCuaHelper(DSH_OUTPUT_ROOT, target.arch)
+    if (target.platform === 'darwin') verifyMacOSCuaHelper(DSH_OUTPUT_ROOT, target.arch)
     // An unsigned release is ad-hoc signed as a whole by electron-builder.
     if (process.platform === 'darwin' && process.env.DSH_DESKTOP_UNSIGNED !== 'release') {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'sign:dsh-native', () => signMacOSRuntime(DSH_OUTPUT_ROOT, resolveDesktopAppId(process.env), resolveMacOSReleaseSigning(process.env), target.arch, join(BUILD_PATHS.root, 'signature-cache')))

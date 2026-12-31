@@ -83,6 +83,52 @@ internal static class AccessibilityActions
         return () => context.Ax(() => { range.SetValue(number); return true; });
     }
 
+    /// <summary>Elements read to find what a scroll acts on, before it uses the innermost scrollable one found so far.</summary>
+    private const int MaximumScrollSearch = 2000;
+
+    /// <summary>Finds the control at the point that scrolls through accessibility, and returns the step that scrolls it.
+    /// Neither moves the pointer, changes focus or sends input. When no control there scrolls, the operation is refused
+    /// with SYSTEM_INPUT_REQUIRED.</summary>
+    internal static Action ResolveScroll(WindowState window, WindowGeometry geometry, double x, double y, int deltaX, int deltaY,
+        RequestContext context)
+    {
+        static NativeFailure SystemInputRequired() => new("SYSTEM_INPUT_REQUIRED",
+            "The control at this point does not scroll through accessibility, so nothing was scrolled. Only the system mouse can scroll it. "
+            + "Use another action, such as a scroll bar or a key. If system input is available and the task needs this scroll, "
+            + "repeat it with useSystemInput: true, which asks the user.");
+        static ScrollAmount Amount(int delta, int line) => ScrollTarget.Direction(delta, line) switch
+        {
+            < 0 => ScrollAmount.SmallDecrement, > 0 => ScrollAmount.SmallIncrement, _ => ScrollAmount.NoAmount,
+        };
+        var point = WindowState.Point(geometry, x, y);
+        var cache = new CacheRequest { AutomationElementMode = AutomationElementMode.Full, TreeScope = TreeScope.Element };
+        cache.Add(AutomationElement.BoundingRectangleProperty);
+        cache.Add(ScrollPattern.HorizontallyScrollableProperty);
+        cache.Add(ScrollPattern.VerticallyScrollableProperty);
+        var root = context.Ax(() => AutomationElement.FromHandle(window.Handle).GetUpdatedCache(cache));
+        var target = ScrollTarget.Find(root,
+            element => context.Ax(() => TreeWalker.ControlViewWalker.GetFirstChild(element, cache)),
+            element => context.Ax(() => TreeWalker.ControlViewWalker.GetNextSibling(element, cache)),
+            element => element.GetCachedPropertyValue(AutomationElement.BoundingRectangleProperty) is System.Windows.Rect { IsEmpty: false } bounds
+                && bounds.Contains(point.X, point.Y),
+            element => (deltaX == 0 || element.GetCachedPropertyValue(ScrollPattern.HorizontallyScrollableProperty) is true)
+                && (deltaY == 0 || element.GetCachedPropertyValue(ScrollPattern.VerticallyScrollableProperty) is true),
+            MaximumScrollSearch) ?? throw SystemInputRequired();
+        var pattern = Pattern<ScrollPattern>(target, ScrollPattern.Pattern, context);
+        return () =>
+        {
+            for (var line = 0; line < Math.Max(Math.Abs(deltaX), Math.Abs(deltaY)); line++)
+            {
+                try { context.Ax(() => { pattern.Scroll(Amount(deltaX, line), Amount(deltaY, line)); return true; }); }
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException && error is not ElementNotEnabledException)
+                {
+                    if (line == 0) throw SystemInputRequired();
+                    throw new NativeFailure("UNSUPPORTED", "The control stopped before the requested distance; read fresh state before further input");
+                }
+            }
+        };
+    }
+
     /// <summary>Finds the requested text and changes nothing; the returned step selects it.</summary>
     internal static Action ResolveSelectText(ElementReference reference, string text, string? prefix, string? suffix,
         string selectionType, RequestContext context)

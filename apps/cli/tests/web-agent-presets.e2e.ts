@@ -125,6 +125,8 @@ async function bootWeb(
     // Fixed Session IDs must stay inside this boot's temporary profile root.
     { id: 'session-persistence-jsonl', config: { root: join(profileHome, 'sessions') } },
     { id: 'attachment-local', config: { dshHome: profileHome } },
+    // The session search index defaults to a file under the real $DSH_HOME cache.
+    { id: 'session-search-sqlite', config: { indexPath: join(profileHome, 'cache', 'session-search', 'index.sqlite'), warmup: false } },
     // Host rows with side effects outside this process: a bound port, a served
     // asset tree, a telemetry exporter. `api-gateway` and `directory-picker`
     // stay ENABLED on purpose — the api-proxy is the host row that injects
@@ -299,6 +301,12 @@ describe('the shipped Web composition', () => {
     ])
     expect(listed.every(preset => !('path' in preset))).toBe(true)
     expect(ctx.agentPresets.defaultId).toBe('standard')
+  })
+
+  it('mounts progress updates only in Standard, PTC, and Creator', () => {
+    const presets = ctx.agentPresets.inspectCompositions()
+      .filter(({ modules }) => modules.some(row => row.moduleName === '@deepseek-ai/dsh-progress-updates'))
+    expect(presets.map(preset => preset.id).sort()).toEqual(['cordis', 'ptc', 'standard'])
   })
 
   it.each(['standard', 'cordis', 'ptc'] as const)('keeps interruption disabled in %s with Team mode off or on', async (preset) => {
@@ -772,7 +780,7 @@ describe('the shipped Web composition', () => {
         const persona = async (agent: Agent) => (await ctx.systemPrompt.assemble({ scope: agent })).sections
           .filter(section => section.name.startsWith('deployment:persona-'))
         const { sections } = await ctx.systemPrompt.assemble({ scope: handle.agent })
-        expect(sections.some(section => section.name === 'behavior:progress-updates')).toBe(false)
+        expect(sections.some(section => section.name === 'behavior:progress-updates')).toBe(true)
         const cordisPersona = await persona(handle.agent)
         expect(cordisPersona.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
         const standardPersona = await persona(standard.agent)
@@ -1384,15 +1392,16 @@ describe('a forked session', () => {
     })
     const projection = await ctx.sessionProjections.register(agentPresetProjectionDefinition)
     const inherited = projection.stateOf(parent.agent.session) ?? undefined
-    const child = await ctx.agents.create({
-      sessionId: brandString<SessionId>('preset-fork-child'),
-      seed: [],
-      inheritedEventCount: SessionLogOffset(0),
-      meta: {
+    const data = await ctx.sessionData.create(
+      brandString<SessionId>('preset-fork-child'),
+      {
         parentSession: brandString<SessionId>('preset-fork-parent'),
         isSeeded: true,
         ...inherited === undefined ? {} : { agentPreset: inherited },
       },
+      { seed: [], inheritedEventCount: SessionLogOffset(0) },
+    )
+    const child = await ctx.agents.createFromData(data, {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, inherited).then(() => undefined),
     })
     try {
@@ -1415,15 +1424,20 @@ describe('a delegated child', () => {
       meta: { agentPreset: 'standard' },
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'standard').then(() => undefined),
     })
-    // Exactly what an in-process subagent driver's creation window does.
-    const child = await parent.agent.ctx.agents.create({
-      sessionId: brandString<SessionId>(`preset-child-${seeded}`),
-      meta: { ...childSessionMeta(parent.agent, 1), isSeeded: seeded },
-      ...(seeded ? { seed: [], inheritedEventCount: SessionLogOffset(0) } : {}),
-      setup: (agentCtx) => {
-        return applyChildComposition(agentCtx, parent.agent, {})
-      },
-    })
+    const sessionId = brandString<SessionId>(`preset-child-${seeded}`)
+    const meta = childSessionMeta(parent.agent, 1)
+    const setup = (agentCtx: Context) => applyChildComposition(agentCtx, parent.agent, {})
+    const { agents } = parent.agent.ctx
+    const child = seeded
+      ? await agents.createFromData(
+        await ctx.sessionData.create(
+          sessionId,
+          { ...meta, isSeeded: true },
+          { seed: [], inheritedEventCount: SessionLogOffset(0) },
+        ),
+        { setup },
+      )
+      : await agents.create({ sessionId, meta, setup })
     try {
       expect(await toolNames(ctx, child.agent)).toEqual(await toolNames(ctx, parent.agent))
       // The shipped `standard` preset is the whole coding agent; an empty

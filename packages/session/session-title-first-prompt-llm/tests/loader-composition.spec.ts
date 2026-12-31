@@ -1,3 +1,5 @@
+import { AuxiliaryModel } from '@deepseek-ai/dsh-auxiliary-model'
+import * as ModelSlot from '@deepseek-ai/dsh-auxiliary-model/slot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
@@ -141,9 +143,16 @@ describe('session-title Loader composition', () => {
       'maxInputBytes: 1000',
       'maxOutputTokens: 32',
       'timeoutMs: 1000',
-      "provider: 'title-route'",
-      "model: 'title-model'",
-    ])
+    ], [
+      "- name: '@deepseek-ai/dsh-auxiliary-model'",
+      '- id: auxiliary-model-session-title',
+      "  name: '@deepseek-ai/dsh-auxiliary-model/slot'",
+      '  config:',
+      '    model: { provider: title-route, model: title-model }',
+    ], new Map<string, unknown>([
+      ['@deepseek-ai/dsh-auxiliary-model', AuxiliaryModel],
+      ['@deepseek-ai/dsh-auxiliary-model/slot', ModelSlot],
+    ]))
     const unloaded = [...ctx.loader.entries()]
       .filter(entry => entry.fiber === undefined && !entry.disabled)
       .map(entry => entry.options.name)
@@ -166,6 +175,29 @@ describe('session-title Loader composition', () => {
         model: { provider: 'title-route', model: 'title-model' },
       },
     })
+  })
+
+  it('keeps the title route of a profile written for an earlier release', async () => {
+    const ctx = await loadComposition([
+      'maxInputBytes: 1000',
+      'maxOutputTokens: 32',
+      'timeoutMs: 1000',
+      'provider: title-route',
+      'model: title-model',
+    ], [
+      "- name: '@deepseek-ai/dsh-auxiliary-model'",
+      '- id: auxiliary-model-session-title',
+      "  name: '@deepseek-ai/dsh-auxiliary-model/slot'",
+    ], new Map<string, unknown>([
+      ['@deepseek-ai/dsh-auxiliary-model', AuxiliaryModel],
+      ['@deepseek-ai/dsh-auxiliary-model/slot', ModelSlot],
+    ]))
+    const adapter = new LoaderAdapter()
+    ctx.llm.registerAdapter(['title-route'], adapter)
+    const { session } = await promptThenRequest(ctx, 'earlier-title', { provider: 'main-route', model: 'main-model' })
+
+    expect(adapter.requests[0]).toMatchObject({ provider: 'title-route', model: 'title-model' })
+    expect(ctx.sessionTitle.get(session)?.title).toBe('Loader composed title')
   })
 
   it('titles a session on an inherited pi-ai route that cannot stop reasoning', async () => {

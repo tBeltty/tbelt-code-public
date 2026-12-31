@@ -9,7 +9,8 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the ctx.remote merge into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { AgentPresetRoster } from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { isBuiltInPreset } from './locales.ts'
 
@@ -52,6 +53,60 @@ export interface AgentPresetOption {
  */
 export function requiresCodingTools(preset: AgentPresetOption | undefined): boolean {
   return preset !== undefined && isBuiltInPreset(preset) && (preset.id === 'ptc' || preset.id === 'minimal' || preset.id === 'fast')
+}
+
+/** Whether a roster entry is the shipped Chat preset, which the Chat preference shows and hides.
+ * @param preset Roster entry; a named override keeps its own visibility.
+ * @returns True only for the built-in Chat preset.
+ */
+export function isBuiltInChat(preset: AgentPresetOption): boolean {
+  return preset.id === 'chat' && isBuiltInPreset(preset)
+}
+
+/** The accepted choices that limit which shipped presets a surface offers. */
+export interface PresetVisibility {
+  /** Shared Coding Tools preference; off hides PTC, Minimal, and Fast. */
+  readonly developerTools: boolean
+  /** Chat preference; off hides the built-in Chat preset. */
+  readonly chatEnabled: boolean
+}
+
+/** Whether a surface offers a preset for new tasks. Existing Sessions keep their labels either way.
+ * @param preset Roster entry.
+ * @param visibility Accepted preferences.
+ * @returns False for a shipped preset that a preference hides.
+ */
+export function isOffered(preset: AgentPresetOption, visibility: PresetVisibility): boolean {
+  if (requiresCodingTools(preset)) return visibility.developerTools
+  return visibility.chatEnabled || !isBuiltInChat(preset)
+}
+
+/** The Host entry of this package, whose form carries the Chat preference.
+ * @param ctx Client settings service.
+ * @returns The profile form; `chatEnabled` is absent until first use or an explicit choice.
+ */
+export function chatForm(ctx: ClientContext): ConfigForm<{ chatEnabled?: boolean }> {
+  return ctx.configForms.get('ui-agent-preset')
+}
+
+/** Observe whether Web offers the built-in Chat preset.
+ * @param form The form from {@link chatForm}.
+ * @returns The accepted choice; false while it is unset or not read yet. Listeners run only when it changes.
+ */
+export function chatPreference(form: ConfigForm<{ chatEnabled?: boolean }>): ObservableSnapshot<boolean> {
+  const getSnapshot = (): boolean => form.getSnapshot().value?.chatEnabled === true
+  return {
+    getSnapshot,
+    subscribe: (listener) => {
+      let previous = getSnapshot()
+      return form.subscribe(() => {
+        const next = getSnapshot()
+        if (next === previous) return
+        previous = next
+        listener()
+      })
+    },
+  }
 }
 
 /** One roster entry exactly as the host reports it. */

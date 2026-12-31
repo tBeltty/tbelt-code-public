@@ -222,16 +222,16 @@ it('lists official connectors in the Installed workspace section, switches an in
 
   const notion = connectorsSection.locator(`[data-plugin-package="${NOTION}"]`)
   await notion.waitFor()
-  await notion.hover()
-  const notionSwitch = (checked: boolean) => notion.getByRole('switch', { checked })
+  // Selecting an installed connector opens its standard bundle detail page, which holds its switch.
+  await notion.getByRole('button', { name: 'Notion', exact: true }).click()
+  const detail = panel.locator(`[data-plugin-detail="${NOTION}"]`)
+  await detail.waitFor()
+  const notionSwitch = (checked: boolean) => detail.getByRole('switch', { name: 'Enable Notion', exact: true, checked })
   await notionSwitch(true).waitFor()
   await notionSwitch(true).click()
   await notionSwitch(false).waitFor()
   await notionSwitch(false).click()
   await notionSwitch(true).waitFor()
-  // Selecting an installed connector opens its standard bundle detail page.
-  await notion.getByRole('button', { name: 'Notion', exact: true }).click()
-  await panel.locator(`[data-plugin-detail="${NOTION}"]`).waitFor()
   await panel.locator('[data-package-info]').waitFor()
 
   // Selecting an uninstalled official connector shows its lightweight detail with its packed 16:9 feature preview and Install button.
@@ -273,8 +273,8 @@ it('lists official connectors in the Installed workspace section, switches an in
 
   // Switching the Connectors bundle off removes only the section: the connectors stay installed in the Installed group.
   const connectorBundle = panel.locator(`[data-plugin-package="${BUNDLE}"]`)
-  await connectorBundle.hover()
-  await connectorBundle.getByRole('switch').click()
+  await connectorBundle.getByRole('button').click()
+  await panel.locator(`[data-plugin-detail="${BUNDLE}"]`).getByRole('switch').first().click()
   await connectorsSection.waitFor({ state: 'detached' })
   expect(await panel.locator(`[data-mine-group="installed"] [data-plugin-package="${NOTION}"]`).count()).toBe(1)
   expect(await panel.locator(`[data-mine-group="installed"] [data-plugin-package="${LINEAR}"]`).count()).toBe(1)

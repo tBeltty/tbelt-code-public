@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-presentation-tool-call",
   "description": "Tool call blocks and the pure tool row model shared by the GUI and terminal clients",
-  "version": "0.3.0-rc.4",
+  "version": "0.4.0-rc.2",
   "publishConfig": {
     "access": "public"
   },

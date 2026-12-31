@@ -11,7 +11,7 @@ import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/typ
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { CommandUiContract, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
+import type { SelectOption } from '@deepseek-ai/dsh-client-commands/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the input.model seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
@@ -31,6 +31,7 @@ import type { SpendPillInjected } from './slots.ts'
 import { en, es, el, fr, type ModelKey } from './locales.ts'
 
 export { ModelDirectory } from './directory.ts'
+export type { ModelCatalogState } from './catalog.ts'
 export type { ModelDirectoryState } from './directory.ts'
 export { ModelDirectoryResolver } from './service.ts'
 export type { ModelLabelOwner, ModelSelectInjected, ModelTeamIconOwner, SpendPillInjected } from './slots.ts'
@@ -112,7 +113,7 @@ const SPENDING_SECTION = 'spending'
  * Required services: the contribution registry, the seat's slot registry, locale, the service's own faces, and the
  * `uiResponsive` owner of the seat's `useMobile` prop.
  */
-export const inject = ['commandUi', 'locale', 'sessions', 'slots', 'remote', 'remote.session', 'remote.models', 'remote.subagents', 'uiResponsive']
+export const inject = ['commandUi', 'locale', 'sessions', 'slots', 'remote', 'remote:session', 'remote:models', 'remote:subagents', 'uiResponsive']
 
 /**
  * Client plugin body: mount ModelDirectoryResolver, register the `model` dictionaries,
@@ -131,7 +132,7 @@ export function apply(ctx: ClientContext): void {
 
   // Entry 1: the /model popupSelect over the shared directory.
   ctx.inject(['commandUi', 'modelDirectories'], (scope: ClientContext) => {
-    const command = scope.get('commandUi') as CommandUiContract
+    const command = scope.commandUi
     const models = scope.modelDirectories
     const sessions = scope.sessions
     const available = (sessionId: SessionId): boolean => modelSelectable(sessions.subagentAddress(sessionId))
@@ -212,7 +213,7 @@ export function apply(ctx: ClientContext): void {
 
   // Entry 3: the spend reading under the composer, while the Host serves the
   // spend ledger.
-  ctx.inject(['slots', 'remote.spendBudget'], (scope: ClientContext) => {
+  ctx.inject(['slots', 'remote:spendBudget'], (scope: ClientContext) => {
     const sessions = scope.sessions
     scope.slots.inject('conversation.composer.dock', () => scope.slots.register({
       name: 'conversation.composer.dock',

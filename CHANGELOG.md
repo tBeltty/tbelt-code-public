@@ -4,6 +4,34 @@ What changed in each version of tBelt Code, newest first. Versions follow [Seman
 
 ## [Unreleased]
 
+## [0.4.0-rc.2.20261230] - 2026-12-30
+
+### Before you update
+
+- To go back, first put back the copies of your workspaces and scheduled tasks. Follow "Go back to the previous version" in the guide on GitHub. Later changes to them are lost. Conversations stay.
+- Chat mode is hidden if you never used it. Turn it on in Settings, Agent presets.
+
+### New
+
+- Session search also finds text in conversations. It keeps a copy of that text on your computer.
+- A workspace can hold several folders.
+- Code files in the side panel have line numbers and search.
+- If your saved keys file is damaged, you can reset it at startup and enter your keys again.
+
+### Improvements
+
+- The agent asks each time before using your real mouse or keyboard.
+- On Windows, the agent scrolls without moving your pointer.
+- Updating or quitting asks before it stops an import or upload.
+- You can retry if web search options do not load.
+- Profile files from the previous version still work.
+
+### Fixes
+
+- If you remove or update Auto review, its open sessions ask for permission again. Terminals the agent opened close, even mid-command.
+- Deleting a workspace keeps a worktree folder another one uses.
+- Computer Use works on macOS. Its notices say tBelt Code and are also in Greek.
+
 ## [0.3.0-rc.4.20261229] - 2026-12-29
 
 ### Before you update
@@ -513,7 +541,8 @@ What changed in each version of tBelt Code, newest first. Versions follow [Seman
 - Downloads always give you the newest installer.
 - When a key runs out of credit, the app says so.
 
-[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.3.0-rc.4.20261229...HEAD
+[Unreleased]: https://github.com/tBeltty/tbelt-code-public/compare/v0.4.0-rc.2.20261230...HEAD
+[0.4.0-rc.2.20261230]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.4.0-rc.2.20261230
 [0.3.0-rc.4.20261229]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261229
 [0.3.0-rc.4.20261223.3]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.3
 [0.3.0-rc.4.20261223.2]: https://github.com/tBeltty/tbelt-code-public/releases/tag/v0.3.0-rc.4.20261223.2

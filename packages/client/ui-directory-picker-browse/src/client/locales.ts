@@ -1,18 +1,18 @@
-/** Copy of the Select Workspace Directory dialog. */
+/** Copy of the Select folder dialog. */
 
 /** Dictionary namespace owned by this plugin. */
 export const NS = 'directory-browser'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** Select Workspace Directory dialog copy. */
+    /** Select folder dialog copy. */
     'directory-browser': DirectoryBrowserLocaleKey
   }
 }
 
 /** English dictionary and key-set source of truth. */
 export const en = {
-  'browser.title': 'Select Workspace Directory',
+  'browser.title': 'Select folder',
   'browser.home': 'Home',
   'browser.newFolder': 'New folder',
   'browser.folderName': 'Folder name',
@@ -32,7 +32,7 @@ export type DirectoryBrowserLocaleKey = keyof typeof en
 
 /** Spanish dictionary. */
 export const es: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.title': 'Elegir carpeta del espacio de trabajo',
+  'browser.title': 'Elegir carpeta',
   'browser.home': 'Inicio',
   'browser.newFolder': 'Nueva carpeta',
   'browser.folderName': 'Nombre de la carpeta',
@@ -49,7 +49,7 @@ export const es: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** Greek dictionary. */
 export const el: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.title': 'Επιλογή φακέλου χώρου εργασίας',
+  'browser.title': 'Επιλογή φακέλου',
   'browser.home': 'Αρχική',
   'browser.newFolder': 'Νέος φάκελος',
   'browser.folderName': 'Όνομα φακέλου',
@@ -66,7 +66,7 @@ export const el: Record<DirectoryBrowserLocaleKey, string> = {
 
 /** French dictionary. */
 export const fr: Record<DirectoryBrowserLocaleKey, string> = {
-  'browser.title': 'Choisir le dossier de l’espace de travail',
+  'browser.title': 'Choisir un dossier',
   'browser.home': 'Accueil',
   'browser.newFolder': 'Nouveau dossier',
   'browser.folderName': 'Nom du dossier',

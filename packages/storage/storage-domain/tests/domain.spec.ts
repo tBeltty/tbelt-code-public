@@ -545,3 +545,93 @@ describe('close and lifecycle', () => {
     await expect(table.delete('a')).resolves.toBe(true)
   })
 })
+
+describe('a medium that another program changed before the first write', () => {
+  /** A backend whose next write finds the medium as `change` leaves it, once. */
+  function changingBackend(pool: MemoryMediaPool) {
+    let change: (() => void) | undefined
+    const check = () => {
+      if (change === undefined) return
+      change()
+      change = undefined
+      throw new StorageError('medium-changed', 'changed by another program')
+    }
+    const inner = new MemoryStorageBackend(pool)
+    const backend: StorageBackend = {
+      close: () => inner.close(),
+      kv: { open: async (descriptor) => {
+        const unit = await inner.kv.open(descriptor)
+        const changing: KvUnit = {
+          loadAll: () => unit.loadAll(),
+          putRecord: async (...args) => { check(); await unit.putRecord(...args) },
+          deleteRecord: async (...args) => { check(); await unit.deleteRecord(...args) },
+          deleteRecords: async (...args) => { check(); await unit.deleteRecords(...args) },
+          setGlobal: async (value) => { check(); await unit.setGlobal(value) },
+          close: () => unit.close(),
+        }
+        return changing
+      } },
+    }
+    return { backend, changeOnce: (next: () => void) => { change = next } }
+  }
+
+  async function setup() {
+    const pool = new MemoryMediaPool()
+    const items = new Map<string, unknown>([['a', { label: 'a', count: 1 }], ['gone', { label: 'gone', count: 1 }], ['same', { label: 'same', count: 1 }]])
+    pool.media.set('demo', { tables: new Map([['items', items]]), global: { theme: 'plain' } })
+    const { backend, changeOnce } = changingBackend(pool)
+    const { facility, changes } = await harness({ backend })
+    const domain = await facility.open(spec)
+    return { items, medium: pool.media.get('demo')!, changeOnce, changes, domain, table: domain.table('items') }
+  }
+
+  it('takes the saved content, announces each difference, and applies the write to it', async () => {
+    const f = await setup()
+    f.changeOnce(() => {
+      f.items.set('a', { label: 'a', count: 5 })
+      f.items.set('new', { label: 'new', count: 1 })
+      f.items.delete('gone')
+      f.medium.global = { theme: 'dark' }
+    })
+    expect(await f.table.update('a', item => ({ ...item, count: item.count + 1 }))).toEqual({ label: 'a', count: 6 })
+    expect(Object.fromEntries(f.table.entries())).toEqual({
+      a: { label: 'a', count: 6 }, new: { label: 'new', count: 1 }, same: { label: 'same', count: 1 },
+    })
+    expect(f.domain.global.get()).toEqual({ theme: 'dark' })
+    expect(f.changes.map(change => [change.table, change.key, change.operation])).toEqual([
+      ['items', 'gone', 'deleted'], ['items', 'a', 'put'], ['items', 'new', 'put'], ['', '', 'put'], ['items', 'a', 'put'],
+    ])
+    expect(f.items.get('a')).toEqual({ label: 'a', count: 6 })
+  })
+
+  it('adds a record and replaces the global when the other program changed neither', async () => {
+    const f = await setup()
+    f.changeOnce(() => { f.items.set('other', { label: 'other', count: 1 }) })
+    await f.table.put('mine', { label: 'mine', count: 1 })
+    expect([...f.table.keys()].sort()).toEqual(['a', 'gone', 'mine', 'other', 'same'])
+    f.changeOnce(() => { f.items.delete('other') })
+    await f.domain.global.set({ theme: 'light' })
+    expect(f.medium.global).toEqual({ theme: 'light' })
+  })
+
+  it('does not overwrite a record or a global that the other program changed', async () => {
+    const f = await setup()
+    f.changeOnce(() => { f.items.set('a', { label: 'theirs', count: 9 }) })
+    await expect(f.table.put('a', { label: 'mine', count: 1 })).rejects.toMatchObject({ code: 'medium-changed' })
+    expect(f.table.get('a')).toEqual({ label: 'theirs', count: 9 })
+    f.changeOnce(() => { f.medium.global = { theme: 'theirs' } })
+    await expect(f.domain.global.set({ theme: 'mine' })).rejects.toMatchObject({ code: 'medium-changed' })
+    expect(f.domain.global.get()).toEqual({ theme: 'theirs' })
+    // The caller now holds the saved values, so its next write applies.
+    await f.table.put('a', { label: 'mine', count: 1 })
+    expect(f.items.get('a')).toEqual({ label: 'mine', count: 1 })
+  })
+
+  it('keeps memory as it was when the saved content is not valid', async () => {
+    const f = await setup()
+    f.changeOnce(() => { f.items.set('a', { label: 7 }) })
+    await expect(f.table.put('mine', { label: 'mine', count: 1 })).rejects.toMatchObject({ code: 'invalid-record' })
+    expect(f.table.get('a')).toEqual({ label: 'a', count: 1 })
+    expect(f.table.get('mine')).toBeUndefined()
+  })
+})

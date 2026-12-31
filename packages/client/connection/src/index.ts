@@ -66,6 +66,13 @@ declare module '@deepseek-ai/cordis' {
      * @mode waterfall
      */
     'connection/request'(request: IncomingMessage, response: ServerResponse, next: () => Promise<void>): Promise<void>
+    /**
+     * Report an operation started over this Connection that is still writing the person's data and is neither a
+     * running Session nor a background job, such as an import. Desktop asks before a restart or a quit interrupts one.
+     * @param next - Delegate to the next listener; the last answer is false.
+     * @mode waterfall
+     */
+    'connection/unfinished-write'(next: () => boolean): boolean
   }
 }
 
@@ -117,7 +124,7 @@ export function apply(ctx: Context, config?: ConnectionConfig): void {
   for (const entry of trustedHosts) assertTrustedAuthority(entry)
   assertImageBodyCapacity(ctx, maxRequestBodyBytes)
   new ConnectionAuthentication(ctx)
-  ctx.inject(['connection.authentication'], (connectionCtx) => {
+  ctx.inject(['connection:authentication'], (connectionCtx) => {
     const connection = new HostConnectionService(connectionCtx, trustedHosts)
     connectionCtx.inject(['webServer'], (webCtx) => {
       assertImageBodyCapacity(webCtx, maxRequestBodyBytes)

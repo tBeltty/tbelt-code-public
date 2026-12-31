@@ -3,7 +3,7 @@ import { allowAllAccess, contextMenuHook, makeTranslate, responsiveHooks, themeH
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { EnvironmentId, WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { GlobalStandardProps, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspacePickerInput } from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -24,11 +24,11 @@ function hook<T>(snapshot: T) {
 }
 
 const view = (id: string, title: string, sessionIds: SessionId[]) => ({
-  workspaceId: id as WorkspaceId, title, path: `/home/a/${title}`, sessionIds,
+  workspaceId: id as WorkspaceId, defaultEnvironmentId: `env-${id}` as EnvironmentId, title, path: `/home/a/${title}`, sessionIds,
   createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
 })
 const workspaces: WorkspaceSnapshot = {
-  items: [view('w1', 'project-one', [sid('s-current')]), view('w2', 'project-two', [])],
+  items: [view('w1', 'project-one', [sid('s-current')]), view('w2', 'project-two', []), view('w3', 'default-workspace', [sid('s-default')])],
   archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
 }
 
@@ -63,7 +63,9 @@ function bench(options: { allowed?: boolean; wide?: boolean; current?: string; i
   }
   const importArchive = options.importArchive ?? vi.fn<ImportArchive>()
   const props: ImportSessionsActionProps = {
-    ...standard, wide: options.wide ?? true, importArchive, renderFactorySlot, t: makeTranslate(en),
+    ...standard, wide: options.wide ?? true, importArchive, renderFactorySlot,
+    // The common vocabulary supplies the default Workspace's name, as the lookup chain does in the application.
+    t: makeTranslate(en, { 'workspace.defaultName': 'Default workspace' }),
     // The layer wraps the New-session row content the sidebar owner passes in.
     children: <span data-testid="new-session-content">New session</span>,
   }
@@ -143,7 +145,7 @@ describe('ImportSessionsAction', () => {
     await act(async () => { pending.resolve({ ok: true, result: RESULT }) })
     expect(view.queryByRole('progressbar')).toBeNull()
     expect(view.getByRole('status').textContent).toBe([
-      'Imported 2 sessions into the project-two workspace.',
+      'Imported 2 sessions into project-two.',
       '1 older conversation exceeded the import limit and was not imported.',
       '1 conversation could not be imported.',
     ].join(''))
@@ -161,7 +163,7 @@ describe('ImportSessionsAction', () => {
     choose(view)
     await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Import' })) })
     expect(view.getByRole('status').textContent).toBe([
-      'Imported 1 session into the project-one workspace.',
+      'Imported 1 session into project-one.',
       '2 older conversations exceeded the import limit and were not imported.',
       '2 conversations could not be imported.',
     ].join(''))
@@ -200,7 +202,7 @@ describe('ImportSessionsAction', () => {
     expect(picker().open).toBe(false)
     choose(view)
     await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Import' })) })
-    expect(view.getByRole('status').textContent).toBe('Imported 2 sessions into the project-one workspace.')
+    expect(view.getByRole('status').textContent).toBe('Imported 2 sessions into project-one.')
   })
 
   it('starts without a workspace when the current Session belongs to none', () => {
@@ -210,6 +212,16 @@ describe('ImportSessionsAction', () => {
     expect(picker().selectedId).toBeUndefined()
     choose(view)
     expect(view.getByRole('button', { name: 'Import' })).toHaveProperty('disabled', true)
+  })
+
+  it('names the automatic default workspace in the interface language', async () => {
+    const importArchive = vi.fn(() => Promise.resolve<DeepseekChatImportOutcome>({ ok: true, result: { ...RESULT, workspaceId: 'w3', omittedByLimit: 0, skipped: [] } }))
+    const { view } = bench({ current: 's-default', importArchive })
+    open(view)
+    expect(view.getByRole('button', { name: /Default workspace/ })).toBeTruthy()
+    choose(view)
+    await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Import' })) })
+    expect(view.getByRole('status').textContent).toBe('Imported 2 sessions into Default workspace.')
   })
 
   it('opens the browser file chooser and ignores an empty selection', () => {
@@ -235,6 +247,7 @@ describe('ImportSessionsAction', () => {
     [{ reason: 'no-conversations' }, 'The export contains no conversations that can be imported.'],
     [{ reason: 'workspace-not-found' }, 'The chosen workspace no longer exists. Choose another one.'],
     [{ reason: 'busy' }, 'Another import is running. Try again later.'],
+    [{ reason: 'staging-failed' }, 'Could not save the export to disk. Check the free disk space and try again.'],
     [{ reason: 'upload-failed' }, 'Upload failed: gateway closed'],
     [{ reason: 'unknown' }, 'Import failed: gateway closed'],
   ] as const)('explains a %o failure and clears it on a new choice', async (failure, text) => {

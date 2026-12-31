@@ -25,7 +25,7 @@ Mount this package as a Loader entry in a profile that serves browser configurat
 
 `describe(refs)` answers one map keyed by the requested names, so a settings page describing every reference its rows carry settles those rows together. It accepts at most 64 names per call, reports an invalid name or empty write value as `bad-request`, and copies each answer field by field — a provider returning more than `CredentialInfo` declares cannot widen what crosses. The view may include a provider-generated `masked` preview, never the full stored value. Valid `set(ref, value)` and `unset(ref)` calls report a provider refusal as `credential-rejected`, carrying the provider's message with only the reference in its details. Full secret values cross in this direction only: no method here returns one.
 
-`models.catalog()` lists routable providers and models, the deployment default, reasoning options, each model's list price when its provider adapter knows it, and per-provider failures.
+`models.catalog()` lists routable providers and models, the deployment default, reasoning options, each model's list price when its provider adapter knows it, active auxiliary tasks when the profile provides them, and per-provider failures. The Automatic preview uses the same provider listings and reports a blocked lookup separately from a fallback to the primary model.
 
 `settings.describe()` returns deployment facts and every namespace under `redactSecrets: true`. `settings.update`, `settings.replace`, and `settings.mutate` expose the settings service's three write operations and return the namespace's new redacted view; stale writes use `settings-conflict` and other provider refusals use `settings-rejected`.
 

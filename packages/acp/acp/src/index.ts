@@ -17,6 +17,8 @@ import { isAbsolute, resolve } from 'node:path'
 import { Readable, Writable } from 'node:stream'
 import Schema from '@deepseek-ai/schemastery'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { AgentOptions } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { errorChain } from '@deepseek-ai/dsh-llm'
 import {
   agent as createAcpAgentApp,
@@ -70,11 +72,11 @@ function internalError(detail: string): RequestError {
   return RequestError.internalError(undefined, detail)
 }
 
-/** Plugin config: the provider/model selection used for each ACP-created agent. */
+/** Plugin config: an optional fixed provider/model for ACP-created agents, and connection limits. */
 export interface AcpConfig {
-  /** Provider route for created agents. */
+  /** Provider route for created agents. With `model` also absent, the profile's default model applies. */
   provider?: string
-  /** Model name for created agents. */
+  /** Model name for created agents. With `provider` also absent, the profile's default model applies. */
   model?: string
   /** Maximum summaries returned by one session/list page. */
   sessionListPageSize?: number
@@ -179,7 +181,8 @@ export function apply(ctx: Context, config: AcpConfig): void {
     async initialize(_params: InitializeRequest): Promise<InitializeResponse> {
       // Single-version agent: the spec's "same version if supported, else
       // the latest supported" both resolve to this server's one version.
-      imagePromptEnabled = await supportsAcpImagePrompts(ctx, config.provider, config.model)
+      const route = agentOptions(ctx, config)
+      imagePromptEnabled = await supportsAcpImagePrompts(ctx, route.provider, route.model)
       return {
         protocolVersion: PROTOCOL_VERSION,
         agentInfo: { name: 'deepseek-harness-acp', version: '0.0.1' },
@@ -199,6 +202,8 @@ export function apply(ctx: Context, config: AcpConfig): void {
     async newSession(params: NewSessionRequest, signal: AbortSignal): Promise<NewSessionResponse> {
       assertOpen()
       validateWorkspaceParams(params)
+      const route = agentOptions(ctx, config)
+      assertDefaultModelAvailable(ctx, config, route)
       const sessionId = brandString<SessionId>(randomUUID())
       // No preset composition: the ACP bundle keeps the model-facing rows in
       // the host plane, so this agent reads them from the global layer. A
@@ -210,7 +215,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
           sessionId,
           cwd: params.cwd,
           mcpServers: params.mcpServers,
-          agentOptions: agentOptions(config),
+          agentOptions: route,
           signal,
           notify,
         })
@@ -260,7 +265,7 @@ export function apply(ctx: Context, config: AcpConfig): void {
             sessionId,
             cwd: params.cwd,
             mcpServers: params.mcpServers ?? [],
-            agentOptions: agentOptions(config),
+            agentOptions: agentOptions(ctx, config),
             signal,
             notify,
           })
@@ -437,15 +442,33 @@ export function apply(ctx: Context, config: AcpConfig): void {
 }
 
 /**
- * Build per-agent options from plugin config without assigning absent optional fields.
+ * Resolve the initial model selection of an Agent. A provider or model in the plugin config takes
+ * the place of the profile's default model.
+ * @param ctx - bridge context carrying the optional default-model service.
  * @param config - ACP provider/model configuration.
- * @returns the configured fields only.
+ * @returns the configured fields only, or the profile's current default when neither is configured.
  */
-function agentOptions(config: AcpConfig): { provider?: string; model?: string } {
+function agentOptions(ctx: Context, config: AcpConfig): AgentOptions {
+  if (config.provider === undefined && config.model === undefined) {
+    return { ...ctx.get('agentDefaultModel')?.currentSelection() }
+  }
   return {
     ...config.provider !== undefined ? { provider: config.provider } : {},
     ...config.model !== undefined ? { model: config.model } : {},
   }
+}
+
+/**
+ * Refuse a new Session when the profile's default model names a provider this application does not have,
+ * as it does until someone chooses a model.
+ */
+function assertDefaultModelAvailable(ctx: Context, config: AcpConfig, route: AgentOptions): void {
+  if (config.provider !== undefined || route.provider === undefined) return
+  if (ctx.llm.listProviders().some(provider => provider.id === route.provider)) return
+  throw internalError(
+    `the default model of this profile uses provider "${route.provider}", which is not available. `
+    + 'Set provider and model on the agent-default-model row of the profile\'s cordis.patch.yml',
+  )
 }
 
 interface SessionListCursor {

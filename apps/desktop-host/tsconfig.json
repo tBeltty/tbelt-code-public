@@ -33,6 +33,9 @@
       "path": "../../packages/boot/plugin-manager"
     },
     {
+      "path": "../../packages/credentials/credentials-local"
+    },
+    {
       "path": "../../packages/api/workspace-files/tsconfig.host.json"
     },
     {

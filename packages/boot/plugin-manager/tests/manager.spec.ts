@@ -1314,14 +1314,18 @@ it('stops a run on request, restores the files, and answers not-running or too-l
   onTestFinished(() => { install.mockRestore() })
   const requestId = 'f2340b6d-40bb-46b7-8b94-217bdf5010bd' as PluginInstallRequestId
   const before = readFileSync(join(dir, 'package.json'), 'utf8')
+  const writing = () => ctx.waterfall('connection/unfinished-write', () => false)
+  expect(writing()).toBe(false)
   const run = manager.installBundle('slow', { requestId })
   await started.promise
+  expect(writing()).toBe(true)
   const recoveredCancellation = manager.waitForInstall(requestId)
   expect(await manager.waitForInstall('missing' as PluginInstallRequestId)).toBeNull()
   expect(await manager.cancelInstall('00000000-0000-4000-8000-000000000000' as PluginInstallRequestId)).toEqual({ status: 'not-running' })
   expect(await manager.cancelInstall(requestId)).toEqual({ status: 'cancelled' })
   expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
   const cancelled = await run
+  expect(writing()).toBe(false)
   expect(await recoveredCancellation).toEqual(cancelled)
   expect(await manager.waitForInstall(requestId)).toBeNull()
   expect(cancelled).toMatchObject({ application: 'cancelled', changed: false, stage: 'install', packageResult: { exitCode: 1 } })

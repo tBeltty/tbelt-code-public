@@ -9,7 +9,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
-import { ModelCatalogDirectory } from './catalog.ts'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { ModelCatalogDirectory, type ModelCatalogState } from './catalog.ts'
 import { ModelDirectory } from './directory.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -26,7 +27,7 @@ interface LiveState {
 
 /** The `ctx.modelDirectories` session model-selection service. */
 export class ModelDirectoryResolver extends Service {
-  static inject = ['sessions', 'remote', 'remote.session', 'remote.models', 'remote.subagents']
+  static inject = ['sessions', 'remote', 'remote:session', 'remote:models', 'remote:subagents']
 
   private readonly live: LiveState = { directories: new WeakMapWithValues() }
   private readonly catalog: ModelCatalogDirectory
@@ -37,17 +38,34 @@ export class ModelDirectoryResolver extends Service {
   constructor(ctx: Context) {
     super(ctx, 'modelDirectories')
     this.catalog = new ModelCatalogDirectory(ctx)
-    void this.catalog.load().catch(() => { /* selectors expose the shared error */ })
+    void this.catalog.read()
     ctx.on('connection/reset', () => {
       this.catalog.resetGeneration()
       for (const directory of this.live.directories.values) directory.resetConnected()
     })
-    ctx.remote.$on('llm/adapters-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('llm/models-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('settings/document-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('credentials/record-updated', () => { this.catalog.refresh() })
-    ctx.remote.$on('credentials/reference-updated', () => { this.catalog.refresh() })
+    const refresh = () => { void this.catalog.refresh() }
+    ctx.remote.$on('auxiliary-model/changed', refresh)
+    ctx.remote.$on('llm/adapters-updated', refresh)
+    ctx.remote.$on('llm/models-updated', refresh)
+    ctx.remote.$on('settings/document-updated', refresh)
+    ctx.remote.$on('credentials/record-updated', refresh)
+    ctx.remote.$on('credentials/reference-updated', refresh)
   }
+
+  /** Shared provider catalog and active task declarations, independent of the current Session. */
+  get catalogState(): ObservableSnapshot<ModelCatalogState> { return this.catalog.store }
+
+  /**
+   * Read the shared catalog without starting another discovery request.
+   * @returns The current result or error after any in-flight refresh settles.
+   */
+  readCatalog(): Promise<ModelCatalogState> { return this.catalog.read() }
+
+  /**
+   * Retry discovery for model selectors and settings pages.
+   * @returns Settlement once catalogState holds the latest result or failure.
+   */
+  refreshCatalog(): Promise<void> { return this.catalog.refresh() }
 
   /**
    * Resolve the per-session shared directory (lazy; the scope disposer

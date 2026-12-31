@@ -21,6 +21,8 @@ export interface AgentPresetSeatInjected {
   hooks: {
     /** Shared Developer tools preference; off hides the PTC and Minimal menu choices. */
     developerTools: ObservableSnapshot<boolean>
+    /** Chat preference; off hides the built-in Chat menu choice. */
+    chatEnabled: ObservableSnapshot<boolean>
     /** Seat snapshot bound by the renderer as useAgentPresetSeat. */
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>
   }
@@ -67,9 +69,11 @@ export type AgentPresetSeatProps =
  * @returns The chip and any pending selection refusal, or null outside the main view.
  */
 export function AgentPresetSeat({
-  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced, useAgentPresetSeat, useDeveloperTools, useMediaQuery, t,
+  sessionId, useSessionRetainInfo, load, select, dismissRefusal, introduced,
+  useAgentPresetSeat, useDeveloperTools, useChatEnabled, useMediaQuery, t,
 }: AgentPresetSeatProps) {
   const developerTools = useDeveloperTools(value => value)
+  const chatEnabled = useChatEnabled(value => value)
   const state = useAgentPresetSeat(snapshot => snapshot)
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
@@ -131,6 +135,7 @@ export function AgentPresetSeat({
     <PresetPicker
       state={state}
       developerTools={developerTools}
+      chatEnabled={chatEnabled}
       select={select}
       dismissRefusal={dismissRefusal}
       hint={t('seatHint')}

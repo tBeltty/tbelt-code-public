@@ -65,7 +65,7 @@ async function harness(): Promise<{ ctx: Context; agent: Agent }> {
   const agent: Agent = {
     id, options: {}, session, inbox: unsupportedInbox(), model: unsupportedModel(),
     status: 'idle', ctx: scope.ctx,
-    followup: () => {}, steer: () => {}, inject: () => {}, send: () => {}, cancel() {},
+    followup: () => {}, steer: () => {}, inject: () => {}, send: () => {}, wake: () => {}, cancel() {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),
   }

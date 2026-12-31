@@ -59,7 +59,7 @@ it('reports spend, sets both limits, and refuses a turn whose message is not sen
   // 100k input + 10k output at $3/$15 per million: $0.45 per request.
   const adapter = new PricedAdapter({ inputTokens: 100_000, outputTokens: 10_000 }, { input: 3, output: 15 })
   ctx.llm.registerAdapter(['mock'], adapter)
-  const agent = await ctx.agentLoop.create(SessionId('command-budget'), { provider: 'mock', model: 'm' })
+  const agent = (await ctx.agents.create({ sessionId: SessionId('command-budget'), agentOptions: { provider: 'mock', model: 'm' } })).agent
 
   expect(ctx.commands.list(agent)).toContainEqual({
     definitionId: '@deepseek-ai/dsh-command-budget',

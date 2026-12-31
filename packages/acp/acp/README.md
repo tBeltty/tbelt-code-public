@@ -31,7 +31,7 @@ Choose it when automation should own the interaction: an out-of-process subagent
 
 ### Minimal configuration
 
-Every session the server creates uses the provider and model configured here. Both fields are optional so another agent or request listener can supply them; the runnable demo composition sets both. Stdout carries only protocol traffic, so keep logging off it.
+A new session starts with the default model of the profile, from its [`agent-default-model`](../../core/agent-default-model/README.md) row. Set `provider` and `model` here to give ACP sessions a different one. While the profile's default names a provider the application does not have, `session/new` fails and the error names the row to edit. A resumed session keeps the model it recorded. Stdout carries only protocol traffic, so keep logging off it.
 
 ```yaml
 - name: '@deepseek-ai/dsh-acp'
@@ -42,8 +42,8 @@ Every session the server creates uses the provider and model configured here. Bo
 
 | Field | Default | Meaning |
 |---|---|---|
-| `provider` | — | Provider route for every session's agent |
-| `model` | — | Model for every session's agent |
+| `provider` | the profile's default model | Provider route for every new session's agent |
+| `model` | the profile's default model | Model for every new session's agent |
 | `sessionListPageSize` | `100` | Maximum summaries returned in one `session/list` page |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-acp) is the exhaustive source for every accepted field and its JSDoc.

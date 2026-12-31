@@ -419,7 +419,7 @@ describe('gate graph validation', () => {
       'optional-dependency-imports', 'client-packages', 'locale-metadata', 'client-ui-i18n', 'client-route-resolution', 'no-bare-dispatcher',
       'typescript-compiler', 'plugin-record-callers', 'exec-host-functions', 'no-unknown-casts',
       'no-new-deprecated-api-uses', 'no-nested-ternary', 'empty-catch', 'typed-errors',
-      'css-selectors', 'theme-attributes', 'cordis-root', 'no-top-level-await', 'plugin-entry-exports',
+      'css-selectors', 'theme-attributes', 'cordis-root', 'cordis-service-keys', 'cordis-context-isolation', 'no-top-level-await', 'plugin-entry-exports',
       'cordis-config', 'runtime-closure',
     ])
   })
@@ -465,6 +465,22 @@ describe('gate graph validation', () => {
       command: entrypoint,
       args: ['run', 'build'],
     })
+  })
+
+  it.each(['ci-primary', 'ci-windows-blocking', 'ci-windows-complete', 'ci-build', 'ci-consumers'] as const)(
+    'skips the source CUA helper only in the official artifact step of %s', (mode) => {
+      const gates = withPnpmEntrypoint(() => gatesForMode(mode))
+      const skipped = gates.filter(gate => gate.env?.DSH_SKIP_CUA_HELPER_BUILD !== undefined)
+      expect(skipped).toMatchObject([{
+        id: mode === 'ci-windows-blocking' ? 'windows-build' : 'build',
+        env: { DSH_BUILD_CLIENT_PROFILE: 'official', DSH_SKIP_CUA_HELPER_BUILD: '1' },
+      }])
+    },
+  )
+
+  it.each(['check-all', 'ci-coverage', 'ci-unit'] as const)('does not suppress CUA builds in %s', (mode) => {
+    const gates = withPnpmEntrypoint(() => gatesForMode(mode))
+    expect(gates.filter(gate => gate.env?.DSH_SKIP_CUA_HELPER_BUILD !== undefined)).toEqual([])
   })
 
   it.each(['ci-primary', 'ci-static', 'check-all'] as const)(
@@ -532,6 +548,26 @@ describe('gate graph validation', () => {
       const gate = withPnpmEntrypoint(() => gatesForMode(mode).find(subject => subject.id === 'cordis-root'))
 
       expect(gate?.args).toContain('verify-cordis-root')
+      expect(gate?.allowFailure).not.toBe(true)
+    },
+  )
+
+  it.each(['ci-primary', 'ci-static', 'check-all', 'hygiene'] as const)(
+    'rejects legacy dot-separated Cordis service keys in %s',
+    (mode) => {
+      const gate = withPnpmEntrypoint(() => gatesForMode(mode).find(subject => subject.id === 'cordis-service-keys'))
+
+      expect(gate?.args).toContain('verify-cordis-service-keys')
+      expect(gate?.allowFailure).not.toBe(true)
+    },
+  )
+
+  it.each(['ci-primary', 'ci-static', 'check-all', 'hygiene'] as const)(
+    'rejects Cordis Context merges on the wrong face in %s',
+    (mode) => {
+      const gate = withPnpmEntrypoint(() => gatesForMode(mode).find(subject => subject.id === 'cordis-context-isolation'))
+
+      expect(gate?.args).toContain('verify-cordis-context-isolation')
       expect(gate?.allowFailure).not.toBe(true)
     },
   )

@@ -1,4 +1,4 @@
-# Proactive compaction with a bounded message budget.
+# Proactive compaction whose trigger does not deduct the output reservation.
 
 # Repo map and the memory and search_replace tools are outside this scenario's fixed token budget.
 - id: tool-search-replace
@@ -27,7 +27,7 @@
   config:
     thresholdRatio: 0.8
     headroomTokens: 1800
-    retainTokens: 20
+    quoteTokens: 20
     maxTokens: 32
 
 - insert:

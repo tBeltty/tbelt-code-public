@@ -7,7 +7,7 @@ kind: "package-group"
 
 ## Summary
 
-DSH Computer Use observes and operates applications on macOS and Windows. Its shared registry allows one desktop provider per composition.
+tBelt Code Computer Use observes and operates applications on macOS and Windows. Its shared registry allows one desktop provider per composition.
 
 ## Table of Contents
 

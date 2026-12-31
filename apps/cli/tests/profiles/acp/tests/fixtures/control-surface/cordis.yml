@@ -4,8 +4,8 @@
   name: '@deepseek-ai/dsh-llm-deepseek-api-key'
   disabled: true
 
-- id: acp
-  name: '@deepseek-ai/dsh-acp'
+# The ACP row names no model, so its Sessions take the default model of the profile.
+- id: agent-default-model
   config:
     provider: control-fixture
     model: alpha

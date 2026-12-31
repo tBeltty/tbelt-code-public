@@ -34,9 +34,9 @@ function render(view) {
   if (update.phase === 'installing') status = messages.mandatoryInspecting
   if (update.phase === 'checking' || (policy.checking && ['idle', 'error'].includes(update.phase))) status = messages.updateChecking
   if (confirming) {
-    title = confirmation.active ? messages.updateActiveTasks : messages.mandatoryReady
-    detail = confirmation.active ? messages.updateActiveTasksDetail : messages.mandatoryReadyDetail
-    primary = confirmation.active ? messages.updateStopTasks : messages.installAndRestart
+    title = confirmation.warning?.message ?? messages.mandatoryReady
+    detail = confirmation.warning?.detail ?? messages.mandatoryReadyDetail
+    primary = confirmation.warning?.primary ?? messages.installAndRestart
     action = 'install'; status = ''
   }
   if (view.restart !== undefined) {
@@ -71,7 +71,7 @@ function render(view) {
   element('update').dataset.action = action
   element('update').disabled = busy && !confirming
   element('later').textContent = messages.updateLater
-  element('later').hidden = !confirmation?.active
+  element('later').hidden = !confirmation?.warning
   element('refresh').textContent = authenticationRequired ? messages.policyLogin : messages.mandatoryRefresh
   element('refresh').hidden = confirming || view.restart !== undefined || (!authenticationRequired && (!!primary || !fallback))
   element('refresh').disabled = busy || policy.checking

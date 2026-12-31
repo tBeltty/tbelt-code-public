@@ -70,6 +70,15 @@ internal sealed class FixtureForm : Form
         finally { Marshal.FinalReleaseComObject(store!); }
     }
 
+    /// <summary>Fills the editor with more lines than it shows and gives it the scroll bar that accessibility scrolls.</summary>
+    internal void MakeScrollable()
+    {
+        Editor.ScrollBars = ScrollBars.Vertical;
+        Editor.Lines = [.. Enumerable.Range(1, 100).Select(line => $"Line {line}")];
+        Editor.Select(0, 0);
+        Editor.ScrollToCaret();
+    }
+
     internal void PointOutside()
     {
         var bounds = RectangleToScreen(ClientRectangle);
@@ -95,8 +104,9 @@ internal sealed class FixtureForm : Form
 
     internal object Inspect() => new
     {
-        text = Editor.Text, clicks, window = Handle.ToString(CultureInfo.InvariantCulture), foreground = GetForegroundWindow().ToString(CultureInfo.InvariantCulture),
+        text = Editor.Text, firstLine = SendMessage(Editor.Handle, EM_GETFIRSTVISIBLELINE, 0, 0), clicks, window = Handle.ToString(CultureInfo.InvariantCulture), foreground = GetForegroundWindow().ToString(CultureInfo.InvariantCulture),
         cursor = new { x = Cursor.Position.X, y = Cursor.Position.Y },
+        client = new { width = ClientSize.Width, height = ClientSize.Height },
         under = GetAncestor(WindowFromPoint(Cursor.Position), 2).ToString(CultureInfo.InvariantCulture),
         downs = new { left = leftDowns, right = rightDowns, middle = middleDowns },
         ups = new { left = leftUps, right = rightUps, middle = middleUps },
@@ -112,6 +122,8 @@ internal sealed class FixtureForm : Form
         base.Dispose(disposing);
     }
 
+    private const uint EM_GETFIRSTVISIBLELINE = 0x00CE;
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern int SendMessage(nint window, uint message, nint wParam, nint lParam);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern nint WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flags);
@@ -168,6 +180,7 @@ internal static class Program
                         {
                             case "sibling": sibling.Show(); sibling.Activate(); sibling.Editor.Focus(); Write(sibling.Inspect()); break;
                             case "change-text": form.Editor.Text = "CUA notification sample"; Write(form.Inspect()); break;
+                            case "scrollable": form.MakeScrollable(); Write(form.Inspect()); break;
                             case "inspect": Write(form.Inspect()); break;
                             case "identity": form.SetIdentity(); Write(form.Inspect()); break;
                             case "inspect-sibling": Write(sibling.Inspect()); break;

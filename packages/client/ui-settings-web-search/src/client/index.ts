@@ -42,7 +42,7 @@ export const NS = 'settings.webSearch'
 const SECTION = 'web-search'
 
 /** Required services (cordis fiber inject). */
-export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'remote.web', 'configForms']
+export const inject = ['slots', 'locale', 'remote', 'remote:credentials', 'remote:web', 'configForms']
 
 /**
  * Mount the web-search settings page while the Host serves its namespace.

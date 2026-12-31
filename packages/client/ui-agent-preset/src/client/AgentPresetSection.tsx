@@ -1,14 +1,15 @@
 /** Preset selection settings: the roster, its default, mode help, a read-only view of each composition, and the Creator-mode entry. */
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import {
-  Button, IconBrowseOutlineRegular, IconPlusOutlineRegular, Modal, Tag, Tooltip,
+  Button, IconBrowseOutlineRegular, IconPlusOutlineRegular, Modal, Switch, Tag, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AgentPresetSectionState } from './section-store.ts'
 import { isBuiltInPreset, presetDisplayText } from './locales.ts'
-import { requiresCodingTools } from './settings-store.ts'
+import { isBuiltInChat, isOffered } from './settings-store.ts'
 import { PresetGuideDialog, presetGuide, trapPresetReaderTab, type PresetGuidePage } from './PresetGuideDialog.tsx'
 import css from './AgentPresetSection.module.css'
 
@@ -18,6 +19,8 @@ export interface AgentPresetSectionInjected {
     agentPresetSection: SnapshotStore<AgentPresetSectionState>
     /** Shared Coding Tools preference; off hides the built-in PTC and Minimal cards. */
     developerTools: ObservableSnapshot<boolean>
+    /** Host form of the Chat preference; off or unset hides the built-in Chat card. */
+    chatSettings: ObservableSnapshot<ConfigFormSnapshot<{ chatEnabled?: boolean }>>
   }
   /** Stage the `cordis` preset and start a Creator-mode task; absent without a conversation flow. */
   startCreatorDraft?: () => void
@@ -27,6 +30,8 @@ export interface AgentPresetSectionInjected {
   /** Close the read-only viewer. */
   closeView: () => void
   makeDefault: (id: string) => Promise<void>
+  /** Offer or hide the built-in Chat preset for new tasks. */
+  setChat: (enabled: boolean) => Promise<void>
   /** Open the editor on a new agent file. */
   newAgent: () => void
   /** Open the editor on one agent file of the authoring folder. */
@@ -88,6 +93,27 @@ function PresetHelpButtons({ help, name, t, showGuide }: {
   )
 }
 
+/** The switch that offers the built-in Chat preset; the default preset cannot be hidden. */
+function ChatSwitch({ enabled, isDefault, disabled, t, setChat }: {
+  readonly enabled: boolean
+  readonly isDefault: boolean
+  readonly disabled: boolean
+  readonly t: AgentPresetSectionProps['t']
+  readonly setChat: (enabled: boolean) => Promise<void>
+}) {
+  const hintId = useId()
+  const toggle = useCallback((next: boolean): void => { void setChat(next) }, [setChat])
+  return (
+    <div className={css.switchRow}>
+      <div>
+        <div className={css.switchLabel}>{t('chatSwitch')}</div>
+        <div id={hintId} className={css.switchHint}>{t(isDefault ? 'chatSwitchDefaultHint' : 'chatSwitchHint')}</div>
+      </div>
+      <Switch checked={enabled} label={t('chatSwitch')} describedBy={hintId} disabled={disabled || isDefault} onChange={toggle} />
+    </div>
+  )
+}
+
 /** One agent file of the authoring folder, with its load status and edit action. */
 function AgentFileRow({ file, t, editAgent }: {
   readonly file: AgentPresetSectionState['files'][number]
@@ -109,17 +135,21 @@ function AgentFileRow({ file, t, editAgent }: {
   )
 }
 
-/** Render the roster with its default, mode help, composition viewer, and the guidance to Creator mode.
+/** Render the roster with its default, Chat switch, mode help, composition viewer, and the guidance to Creator mode.
  * @param props Settings actions, snapshot hooks and localized text.
  * @returns The preset settings section.
  */
 export function AgentPresetSection({
-  useAgentPresetSection, load, view, closeView, makeDefault, startCreatorDraft,
+  useAgentPresetSection, load, view, closeView, makeDefault, setChat, startCreatorDraft,
   newAgent, editAgent, updateAgent, saveAgent, deleteAgent, closeAgent,
-  close: closeSettings, useDeveloperTools, t,
+  close: closeSettings, useDeveloperTools, useChatSettings, t,
 }: AgentPresetSectionProps) {
   const state = useAgentPresetSection(value => value)
   const developerTools = useDeveloperTools(enabled => enabled)
+  const chatChosen = useChatSettings(settings => settings.value?.chatEnabled === true)
+  const chatWritable = useChatSettings(settings => settings.status === 'ready' && settings.writable)
+  const chat = state.rows.find(isBuiltInChat)
+  const chatEnabled = chatChosen || chat?.isDefault === true
   const [guide, setGuide] = useState<{
     content: NonNullable<ReturnType<typeof presetGuide>>
     page: PresetGuidePage
@@ -180,7 +210,7 @@ export function AgentPresetSection({
     {state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
     {([true, false] as const).map((builtIn) => {
       const rows = state.rows.filter(row => isBuiltInPreset(row) === builtIn
-        && (developerTools || !requiresCodingTools(row)))
+        && isOffered(row, { developerTools, chatEnabled }))
       const entry = builtIn ? null : creatorButton
       if (rows.length === 0 && entry === null) return null
       return <section key={String(builtIn)} className={css.group}>
@@ -229,6 +259,8 @@ export function AgentPresetSection({
             </li>
           })}
         </ul>}
+        {builtIn && chat !== undefined && <ChatSwitch enabled={chatEnabled} isDefault={chat.isDefault}
+          disabled={state.saving || !chatWritable} t={t} setChat={setChat} />}
         {entry}
       </section>
     })}

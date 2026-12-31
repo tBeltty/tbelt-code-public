@@ -28,7 +28,8 @@ const FEEDS = {
   'win-x64': { metadata: 'nightly.yml', extension: 'exe' },
 } as const
 
-type Target = keyof typeof FEEDS
+/** Desktop release target that an update feed serves. */
+export type Target = keyof typeof FEEDS
 
 /** The version, file and checksum that an update feed offers. */
 export interface PublishedInstaller {
@@ -82,7 +83,13 @@ export function openingState(journal: string, version: string): string {
   return 'waiting'
 }
 
-async function download(installer: PublishedInstaller, file: string): Promise<void> {
+/**
+ * Download an installer and compare it with the checksum of its feed.
+ * @param installer - Address and expected checksum.
+ * @param file - Destination path, written only when the checksum matches.
+ * @returns Completion of the verified download.
+ */
+export async function download(installer: PublishedInstaller, file: string): Promise<void> {
   const response = await fetch(installer.url)
   if (!response.ok) throw new Error(`update check: ${installer.url} answered ${String(response.status)}`)
   const content = new Uint8Array(await response.arrayBuffer())
@@ -96,8 +103,15 @@ function run(command: string, args: readonly string[]): void {
   if (result.status !== 0) throw new Error(`update check: ${basename(command)} exited with ${String(result.status ?? result.signal)}`)
 }
 
-/** Install one version where the previous one was, and return the executable that opens it. */
-function install(target: Target, file: string, folder: string, update: boolean): string {
+/**
+ * Install one version where the previous one was.
+ * @param target - Release target of the installer.
+ * @param file - Installer, or update ZIP on macOS.
+ * @param folder - Folder that holds the application on Linux and macOS.
+ * @param update - Pass the arguments of an in-app update to the Windows installer.
+ * @returns The executable that opens the installed version.
+ */
+export function install(target: Target, file: string, folder: string, update: boolean): string {
   if (target === 'linux-x64') {
     const image = join(folder, `${PRODUCT_ARTIFACT_SLUG}.AppImage`)
     rmSync(image, { force: true })
@@ -116,7 +130,11 @@ function install(target: Target, file: string, folder: string, update: boolean):
   return join(windowsFolder(), `${PRODUCT_NAME}.exe`)
 }
 
-function windowsFolder(): string {
+/**
+ * Locate the current user's installation on Windows.
+ * @returns The application folder, which may not exist.
+ */
+export function windowsFolder(): string {
   const local = process.env.LOCALAPPDATA
   if (local === undefined) throw new Error('update check: LOCALAPPDATA is not set')
   return join(local, 'Programs', PRODUCT_NAME)
@@ -180,6 +198,35 @@ async function open(target: Target, executable: string, version: string, folder:
   }
 }
 
+/**
+ * Read the installer that the public update feed offers.
+ * @param target - Release target.
+ * @param origin - Public origin of the download bucket.
+ * @returns The published installer.
+ */
+export async function fetchPublishedInstaller(target: Target, origin: string): Promise<PublishedInstaller> {
+  const feedUrl = `${origin}/dsh-desk/feeds/${target}/${FEEDS[target].metadata}`
+  const feed = await fetch(feedUrl)
+  if (!feed.ok) throw new Error(`update check: ${feedUrl} answered ${String(feed.status)}`)
+  return readPublishedInstaller(await feed.text(), feedUrl)
+}
+
+/**
+ * Find the one built installer of a target.
+ * @param target - Release target.
+ * @param artifacts - Folder that must hold exactly one installer of the target.
+ * @returns Its path and version.
+ */
+export function findBuiltInstaller(target: Target, artifacts: string): { readonly file: string; readonly version: string } {
+  const built = readdirSync(artifacts).flatMap((file) => {
+    const version = installerVersion(file, target)
+    return version === undefined ? [] : [{ file: resolve(artifacts, file), version }]
+  })
+  const [next] = built
+  if (next === undefined || built.length !== 1) throw new Error(`update check: expected one installer in ${artifacts}, found ${String(built.length)}`)
+  return next
+}
+
 async function main(): Promise<void> {
   const [name, artifacts] = process.argv.slice(2)
   if (name === undefined || !Object.hasOwn(FEEDS, name) || artifacts === undefined) {
@@ -188,17 +235,8 @@ async function main(): Promise<void> {
   const target = name as Target
   const origin = process.env.DOWNLOAD_PROD_ORIGIN
   if (origin === undefined || origin === '') throw new Error('update check: DOWNLOAD_PROD_ORIGIN is not set')
-  const built = readdirSync(artifacts).flatMap((file) => {
-    const version = installerVersion(file, target)
-    return version === undefined ? [] : [{ file: resolve(artifacts, file), version }]
-  })
-  const [next] = built
-  if (next === undefined || built.length !== 1) throw new Error(`update check: expected one installer in ${artifacts}, found ${String(built.length)}`)
-
-  const feedUrl = `${origin}/dsh-desk/feeds/${target}/${FEEDS[target].metadata}`
-  const feed = await fetch(feedUrl)
-  if (!feed.ok) throw new Error(`update check: ${feedUrl} answered ${String(feed.status)}`)
-  const published = readPublishedInstaller(await feed.text(), feedUrl)
+  const next = findBuiltInstaller(target, artifacts)
+  const published = await fetchPublishedInstaller(target, origin)
   if (published.version === next.version) throw new Error(`update check: ${next.version} is already published`)
 
   const folder = mkdtempSync(join(tmpdir(), 'dsh-update-'))

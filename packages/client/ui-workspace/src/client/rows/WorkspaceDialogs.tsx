@@ -1,56 +1,30 @@
-/** Workspace rename, removal, and new-worktree dialogs, keyed by their captured request. */
+/** Workspace removal and new-worktree dialogs, keyed by their captured request. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceActionRequest, WorkspaceBrowserProps, WorktreeInspection } from '../contract/slots.ts'
 import css from './WorkspaceBrowser.module.css'
 
-type Props = Pick<
-  WorkspaceBrowserProps,
-  'renameWorkspace' | 'deleteWorkspace' | 'createWorktreeWorkspace' | 'inspectWorktree' | 'removeWorktree'
-  | 'startSession' | 'settleWorkspaceAction' | 't'
+type DeleteProps = Pick<
+  WorkspaceBrowserProps, 'deleteWorkspace' | 'inspectWorktree' | 'removeWorktree' | 'settleWorkspaceAction' | 't'
 > & {
   request: WorkspaceActionRequest
   workspaces: readonly WorkspaceView[]
 }
 
-/** @param props - captured request, current Workspace list, and existing mutations. @returns the active dialog. */
-export function WorkspaceDialogs({
-  request, workspaces, renameWorkspace, deleteWorkspace, createWorktreeWorkspace, inspectWorktree, removeWorktree,
-  startSession, settleWorkspaceAction, t,
-}: Props) {
-  const composingRef = useRef(false)
-  const renameTarget = request.action === 'rename' ? request : null
-  const [renameDraft, setRenameDraft] = useState(request.displayTitle)
-  const [renaming, setRenaming] = useState(false)
-  const [renameError, setRenameError] = useState<string | null>(null)
-  const renameTrimmed = renameDraft.trim()
-  // Self is excluded by identity, not by title: the draft is seeded with the
-  // localized label, which for an automatically titled Workspace equals its
-  // own displayed title without being a conflict with itself.
-  const renameDuplicate = renameTarget !== null && renameTrimmed !== ''
-    && workspaces.some(w => w.workspaceId !== renameTarget.workspaceId && w.title === renameTrimmed)
-  const renameBlocked = renaming || renameTrimmed === ''
-    || renameTarget === null || renameTrimmed === renameTarget.storedTitle || renameDuplicate
-  const closeRename = useCallback((): void => {
-    if (renaming) return
-    settleWorkspaceAction()
-    setRenameError(null)
-  }, [renaming, settleWorkspaceAction])
-  const confirmRename = useCallback((): void => {
-    if (renameBlocked) return
-    setRenaming(true)
-    setRenameError(null)
-    renameWorkspace(renameTarget.workspaceId, renameTrimmed).then(() => {
-      setRenaming(false)
-      settleWorkspaceAction()
-    }).catch((reason: unknown) => {
-      setRenaming(false)
-      setRenameError(reason instanceof Error ? reason.message : String(reason))
-    })
-  }, [renameBlocked, renameTarget, renameTrimmed, renameWorkspace, settleWorkspaceAction])
+type WorktreeProps = Pick<
+  WorkspaceBrowserProps, 'createWorktreeWorkspace' | 'startSession' | 'settleWorkspaceAction' | 't'
+> & { request: WorkspaceActionRequest }
 
-  const deleteTarget = request.action === 'delete' ? request : null
+/** @param props - captured request, current Workspace list, and existing mutations. @returns the active dialog. */
+export function WorkspaceDialogs(props: DeleteProps & WorktreeProps) {
+  return props.request.action === 'delete' ? <DeleteWorkspaceDialog {...props} /> : <NewWorktreeDialog {...props} />
+}
+
+/** Confirm a Workspace deletion; a linked git worktree also loses its checkout unless another Workspace uses it. */
+function DeleteWorkspaceDialog({
+  request, workspaces, deleteWorkspace, inspectWorktree, removeWorktree, settleWorkspaceAction, t,
+}: DeleteProps) {
   const [deleting, setDeleting] = useState(false)
   const [deleteCommittedId, setDeleteCommittedId] = useState<WorkspaceId | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -58,18 +32,16 @@ export function WorkspaceDialogs({
   const [deleteWorktree, setDeleteWorktree] = useState<WorktreeInspection | null>(null)
   const inspectWorktreeRef = useRef(inspectWorktree)
   inspectWorktreeRef.current = inspectWorktree
-  const deleteTargetId = deleteTarget?.workspaceId
   useEffect(() => {
-    if (deleteTargetId === undefined) return
     let current = true
-    inspectWorktreeRef.current(deleteTargetId).then((inspection) => {
+    inspectWorktreeRef.current(request.workspaceId).then((inspection) => {
       if (current) setDeleteWorktree(inspection)
     }).catch((reason: unknown) => {
       // An unreadable worktree state leaves the plain registration delete; the Host refuses a dirty removal itself.
       console.warn('worktree inspection rejected:', reason)
     })
     return () => { current = false }
-  }, [deleteTargetId])
+  }, [request.workspaceId])
   useEffect(() => {
     if (deleteCommittedId === null
       || workspaces.some(workspace => workspace.workspaceId === deleteCommittedId)) return
@@ -82,96 +54,41 @@ export function WorkspaceDialogs({
     settleWorkspaceAction()
     setDeleteError(null)
   }, [deleting, settleWorkspaceAction])
+  const usedBy = deleteWorktree?.usedBy ?? []
+  const worktree = deleteWorktree?.linked === true && usedBy.length === 0 ? deleteWorktree : null
   const confirmDelete = useCallback((): void => {
-    /* v8 ignore next -- the Modal is absent without a target and its button is disabled while deleting. */
-    if (deleting || deleteTarget === null) return
+    /* v8 ignore next -- the button is disabled while deleting. */
+    if (deleting) return
     setDeleting(true)
     setDeleteCommittedId(null)
     setDeleteError(null)
-    const removal = deleteWorktree?.linked === true
-      ? removeWorktree(deleteTarget.workspaceId, { force: deleteWorktree.uncommitted.length > 0 })
-      : deleteWorkspace(deleteTarget.workspaceId)
+    const removal = worktree === null
+      ? deleteWorkspace(request.workspaceId)
+      : removeWorktree(request.workspaceId, { force: worktree.uncommitted.length > 0 })
     removal.then(() => {
       // Keep the confirmation pending until this component has rendered the
       // committed list projection without the deleted id. Closing earlier
       // exposes one stale React frame to the next Create Workspace gesture.
-      setDeleteCommittedId(deleteTarget.workspaceId)
+      setDeleteCommittedId(request.workspaceId)
     }).catch((reason: unknown) => {
       setDeleting(false)
       setDeleteError(reason instanceof Error ? reason.message : String(reason))
     })
-  }, [deleteTarget, deleteWorkspace, deleteWorktree, deleting, removeWorktree])
+  }, [request.workspaceId, deleteWorkspace, worktree, deleting, removeWorktree])
 
-  // A worktree is created on the Host (setup commands may take a while); the Session starts once the Workspace exists.
-  const worktreeTarget = request.action === 'worktree' ? request : null
-  const [worktreeBusy, setWorktreeBusy] = useState(worktreeTarget !== null)
-  const [worktreeError, setWorktreeError] = useState<string | null>(null)
-  const worktreeStarted = useRef(false)
-  const worktreeTargetId = worktreeTarget?.workspaceId
-  useEffect(() => {
-    if (worktreeTargetId === undefined || worktreeStarted.current) return
-    worktreeStarted.current = true
-    createWorktreeWorkspace(worktreeTargetId).then((created) => {
-      setWorktreeBusy(false)
-      settleWorkspaceAction()
-      startSession(created.workspaceId)
-    }).catch((reason: unknown) => {
-      setWorktreeBusy(false)
-      setWorktreeError(reason instanceof Error ? reason.message : String(reason))
-    })
-  }, [worktreeTargetId, createWorktreeWorkspace, startSession, settleWorkspaceAction])
-  const closeWorktree = useCallback((): void => {
-    if (!worktreeBusy) settleWorkspaceAction()
-  }, [settleWorkspaceAction, worktreeBusy])
-
-  const deleteIsWorktree = deleteWorktree?.linked === true
-  const deleteLabel = t(deleteIsWorktree ? 'delete.worktree' : 'delete.workspace')
-  const deleteDescription = (name: string): string => deleteWorktree?.linked === true
-    ? t('delete.worktree.desc', { name, branch: deleteWorktree.branch ?? '' })
-    : t('delete.desc', { name })
-
-  return <>
+  const uncommitted = worktree?.uncommitted ?? []
+  const removeLabel = uncommitted.length > 0 ? 'delete.worktree.discard' : 'delete.worktree'
+  const confirmLabel = t(worktree === null ? 'delete' : removeLabel)
+  return (
     <Modal
-      open={renameTarget !== null}
-      onClose={closeRename}
-      closeLabel={t('close')}
-      title={t('rename.workspace.title')}
-      footer={(
-        <>
-          <Button variant="outline" disabled={renaming} onClick={closeRename}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={renameBlocked} onClick={confirmRename}>{t('rename')}</Button>
-        </>
-      )}
-    >
-      <input
-        className={css.renameInput}
-        value={renameDraft}
-        aria-label={t('field.workspaceName')}
-        data-modal-autofocus
-        disabled={renaming}
-        onFocus={(e) => { e.target.select() }}
-        onChange={(e) => { setRenameDraft(e.target.value); setRenameError(null) }}
-        onCompositionStart={() => { composingRef.current = true }}
-        onCompositionEnd={() => { composingRef.current = false }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !composingRef.current) {
-            e.preventDefault()
-            confirmRename()
-          }
-        }}
-      />
-      {renameDuplicate && (
-        <div className={css.renameError} role="alert">{t('conflict.named', { name: renameTrimmed })}</div>
-      )}
-      {renameError !== null && <div className={css.renameError} role="alert">{renameError}</div>}
-    </Modal>
-
-    <Modal
-      open={deleteTarget !== null}
+      open
       onClose={closeDelete}
       closeLabel={t('close')}
-      title={deleteLabel}
-      {...deleteTarget === null ? {} : { description: deleteDescription(deleteTarget.displayTitle) }}
+      tone="warning"
+      title={t(worktree === null ? 'delete.workspace' : 'delete.worktree')}
+      description={worktree === null
+        ? t('delete.desc', { name: request.displayTitle })
+        : t('delete.worktree.desc', { name: request.displayTitle, branch: worktree.branch ?? '' })}
       footer={(
         <>
           <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>
@@ -181,34 +98,64 @@ export function WorkspaceDialogs({
             disabled={deleting}
             onClick={confirmDelete}
           >
-            {deleteWorktree !== null && deleteWorktree.linked && deleteWorktree.uncommitted.length > 0
-              ? t('delete.worktree.discard')
-              : deleteLabel}
+            {confirmLabel}
           </Button>
         </>
       )}
     >
-      {deleteWorktree !== null && deleteWorktree.uncommitted.length > 0 && (
+      {usedBy.length > 0 && (
         <>
-          <div className={css.deleteStatus}>{t('delete.worktree.dirty')}</div>
+          <div className={css.deleteStatus}>{t('delete.worktree.used')}</div>
           <ul className={css.archiveActivity}>
-            {deleteWorktree.uncommitted.map(entry => <li key={entry}>{entry}</li>)}
+            {usedBy.map(id => <li key={id}>{workspaces.find(workspace => workspace.workspaceId === id)?.title ?? id}</li>)}
           </ul>
         </>
       )}
-      {deleting && <div className={css.deleteStatus} role="status">{t(deleteIsWorktree ? 'delete.worktree.pending' : 'delete.pending')}</div>}
+      {uncommitted.length > 0 && (
+        <>
+          <div className={css.deleteStatus}>{t('delete.worktree.dirty')}</div>
+          <ul className={css.archiveActivity}>
+            {uncommitted.map(entry => <li key={entry}>{entry}</li>)}
+          </ul>
+        </>
+      )}
+      {deleting && <div className={css.deleteStatus} role="status">{t(worktree === null ? 'delete.pending' : 'delete.worktree.pending')}</div>}
       {deleteError !== null && <div className={css.renameError} role="alert">{deleteError}</div>}
     </Modal>
+  )
+}
 
+/**
+ * Create a worktree as the dialog mounts and start a Session in it. Setup commands on the Host may take a while,
+ * so the Session starts once the Workspace exists.
+ */
+function NewWorktreeDialog({ request, createWorktreeWorkspace, startSession, settleWorkspaceAction, t }: WorktreeProps) {
+  const [error, setError] = useState<string | null>(null)
+  const busy = error === null
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    createWorktreeWorkspace(request.workspaceId).then((created) => {
+      settleWorkspaceAction()
+      startSession(created.workspaceId)
+    }).catch((reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : String(reason))
+    })
+  }, [request.workspaceId, createWorktreeWorkspace, startSession, settleWorkspaceAction])
+  const close = useCallback((): void => {
+    if (!busy) settleWorkspaceAction()
+  }, [settleWorkspaceAction, busy])
+  return (
     <Modal
-      open={worktreeTarget !== null && (worktreeBusy || worktreeError !== null)}
-      onClose={closeWorktree}
+      open
+      onClose={close}
       closeLabel={t('close')}
-      title={t(worktreeBusy ? 'menu.newWorktreeSession' : 'worktree.failed.title')}
-      footer={<Button variant="outline" disabled={worktreeBusy} onClick={settleWorkspaceAction}>{t('close')}</Button>}
+      title={t(busy ? 'menu.newWorktreeSession' : 'worktree.failed.title')}
+      footer={<Button variant="outline" disabled={busy} onClick={settleWorkspaceAction}>{t('close')}</Button>}
     >
-      {worktreeBusy && <div className={css.deleteStatus} role="status">{t('worktree.creating')}</div>}
-      {worktreeError !== null && <div className={css.renameError} role="alert">{worktreeError}</div>}
+      {busy && <div className={css.deleteStatus} role="status">{t('worktree.creating')}</div>}
+      {error !== null && <div className={css.renameError} role="alert">{error}</div>}
     </Modal>
-  </>
+  )
 }

@@ -6,7 +6,7 @@
 
 import { useCallback } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { SettingsForm, SettingsSecretField } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FailureNotice, SettingsForm, SettingsSecretField, useRetryNotice } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { formLabels, PROVIDER_NAMES, type WebSearchSettingsLocaleKey } from './locales.ts'
 import { FREE_SEARCH, type WebSearchCardFace, type WebSearchKeyStatus } from './web-search-card-controller.ts'
@@ -57,6 +57,9 @@ export function WebSearchCard(props: WebSearchCardProps) {
   const { t, edit } = props
   const state = props.useWebSearchCard(snapshot => snapshot)
   const editApiKey = useCallback((text: string) => { edit('apiKey', text) }, [edit])
+  const { message: loadFailure, ...retry } = useRetryNotice(
+    state.providersFailed && !state.providersRetrying ? t('providersFailed') : undefined, state.providersRetrying, props.retryProviders,
+  )
   const selected = state.providers.find(provider => provider.id === state.provider.text)
   const nameOf = (id: string) => {
     const key = PROVIDER_NAMES[id]
@@ -75,6 +78,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
         <p className={css.intro}>{t('description')}</p>
       </header>
       <SettingsForm flushStart labels={formLabels(t)} state={{ ...state, saving: state.saving || state.keyStatus.kind === 'checking' }} onSave={props.save} onDiscard={props.discard}>
+        {loadFailure !== undefined && <FailureNotice className={css.loadFailure} message={loadFailure} retryLabel={t('retry')} {...retry} />}
         <fieldset className={css.field} disabled={!state.writable}>
           <legend className={css.label}>{t('provider')}</legend>
           <div className={css.options}>

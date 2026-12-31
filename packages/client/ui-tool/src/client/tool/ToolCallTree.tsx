@@ -6,6 +6,7 @@ import { DisclosureRow, IconEllipsisOutlineRegular } from '@deepseek-ai/dsh-clie
 import type { ToolCallOwnerProps, ToolCallPhaseProps, ToolTreeProps } from '../contract/slots.ts'
 import { ProgramCallRow } from './components/ProgramCallRow.tsx'
 import { classifyTool, toolRowModel } from '@deepseek-ai/dsh-presentation-tool-call'
+import { toolFileTarget } from './file-menu.ts'
 import { GenericToolCard } from './toolviews/GenericToolCard.tsx'
 import css from './ToolCallTree.module.css'
 
@@ -219,12 +220,12 @@ const ToolCallBranch = memo(function ToolCallBranch({
  */
 export function ToolCallTree({
   renderSlot, node, cwd, openFile, inspectCall, loadImage, useDisclosure, usePresentation, useHostInfo, t, useContextMenu,
-  sessionId, resolveFilePath,
+  sessionId, resolveFilePath, resolveFileHost,
 }: ToolTreeProps) {
   const { getTriggerProps } = useContextMenu()
-  const getFileTriggerProps = useCallback((path: string) => getTriggerProps(() => ({
-    kind: 'file', value: { sessionId, path: resolveFilePath(path) },
-  })), [getTriggerProps, sessionId, resolveFilePath])
+  const getFileTriggerProps = useCallback((path: string) =>
+    getTriggerProps(() => toolFileTarget(sessionId, path, resolveFilePath, resolveFileHost)),
+  [getTriggerProps, sessionId, resolveFilePath, resolveFileHost])
   const renderFallback = useCallback((owner: ToolCallOwnerProps) =>
     <GenericToolCard {...owner} t={t} getFileTriggerProps={getFileTriggerProps} />, [t, getFileTriggerProps])
   const home = useHostInfo(info => info.home)

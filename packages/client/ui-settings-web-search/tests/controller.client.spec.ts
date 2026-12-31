@@ -25,7 +25,7 @@ const PROVIDERS = [
 type KeyCheck = { ok: true } | { ok: false; reason: 'auth' | 'quota' | 'error'; message: string }
 
 /** The page plugin's context, scripted down to the Remote namespaces the page reaches. */
-function bench(options: { configured?: string[]; check?: KeyCheck; value?: WebSearchSettings } = {}) {
+function bench(options: { configured?: string[]; check?: KeyCheck; value?: WebSearchSettings; refuseFirstList?: boolean } = {}) {
   const stored = new Set(options.configured ?? [])
   const describe = vi.fn((refs: string[]) => Promise.resolve({
     ok: true as const,
@@ -36,6 +36,9 @@ function bench(options: { configured?: string[]; check?: KeyCheck; value?: WebSe
     return Promise.resolve({ ok: true as const, value: undefined })
   })
   const searchProviders = vi.fn(() => Promise.resolve({ ok: true as const, value: PROVIDERS }))
+  if (options.refuseFirstList) {
+    searchProviders.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'no web', {}) } as never)
+  }
   const checkSearchKey = vi.fn(() => Promise.resolve({ ok: true as const, value: options.check ?? { ok: true } }))
   const host = stubConfigForm<WebSearchSettings>()
   acceptWrites(host)
@@ -213,5 +216,54 @@ describe('WebSearchCardController', () => {
     const controller = new WebSearchCardController(host.scope, { remote: { web: { searchProviders: refused }, credentials: {} } } as never)
     await vi.waitFor(() => { expect(refused).toHaveBeenCalled() })
     expect(controller.inject().hooks.webSearchCard.getSnapshot().providers).toEqual([])
+  })
+
+  it('reports a refused provider list and reads it again on retry', async () => {
+    const { face, state, searchProviders, describe } = bench({ configured: ['BRAVE_API_KEY'], refuseFirstList: true })
+    await vi.waitFor(() => { expect(state().providersFailed).toBe(true) })
+    expect(describe).not.toHaveBeenCalled()
+    expect(state()).toMatchObject({ providers: [], free: false, providersRetrying: false })
+
+    face.retryProviders()
+    expect(state()).toMatchObject({ providersFailed: true, providersRetrying: true })
+    face.retryProviders()
+
+    await vi.waitFor(() => { expect(state().providersRetrying).toBe(false) })
+    expect(state().providersFailed).toBe(false)
+    expect(state().providers.map(provider => [provider.id, provider.configured])).toEqual([['exa', false], ['brave', true]])
+    expect(searchProviders).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports unread key states, keeps the last list through a failed retry, and recovers', async () => {
+    const { controller, face, state, searchProviders, describe } = bench({ configured: ['BRAVE_API_KEY'] })
+    await vi.waitFor(() => { expect(state().providers[1]?.configured).toBe(true) })
+    const refusal = { ok: false as const, error: new RemoteError('gateway/internal', 'offline', {}) }
+
+    describe.mockResolvedValueOnce(refusal as never)
+    controller.refreshCredential('EXA_API_KEY')
+    await vi.waitFor(() => { expect(state().providersFailed).toBe(true) })
+    expect(state().providers[1]?.configured).toBe(true)
+
+    searchProviders.mockResolvedValueOnce(refusal as never)
+    face.retryProviders()
+    await vi.waitFor(() => { expect(state().providersRetrying).toBe(false) })
+    expect(state().providersFailed).toBe(true)
+    expect(state().providers.map(provider => [provider.id, provider.configured])).toEqual([['exa', false], ['brave', true]])
+
+    face.retryProviders()
+    await vi.waitFor(() => { expect(state()).toMatchObject({ providersFailed: false, providersRetrying: false }) })
+    expect(state().providers[1]?.configured).toBe(true)
+  })
+
+  it('stops reporting unread key states once the Host lists no provider with a key', async () => {
+    const { controller, face, state, searchProviders, describe } = bench()
+    await vi.waitFor(() => { expect(state().free).toBe(true) })
+    describe.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) } as never)
+    controller.refreshCredential('EXA_API_KEY')
+    await vi.waitFor(() => { expect(state().providersFailed).toBe(true) })
+
+    searchProviders.mockResolvedValueOnce({ ok: true, value: [] })
+    face.retryProviders()
+    await vi.waitFor(() => { expect(state()).toMatchObject({ providers: [], providersFailed: false, providersRetrying: false }) })
   })
 })

@@ -1,10 +1,12 @@
 - heading "@fixture/missing-bundle" [level=3]
 - text: Not running Not installed
+- group:
+  - status: This plugin could not be read or parsed
+  - text: View details
 - button "Install @fixture/missing-bundle" [disabled]: Install
 - status
 - switch "Enable @fixture/missing-bundle" [checked]: Disable
-- button "Uninstall @fixture/missing-bundle": Uninstall
-- status: "Reason: dsh: cannot resolve profile bundle \"@fixture/missing-bundle\" from the dsh installation or {{home}}/profiles/scaffold; run 'dsh plugin --profile scaffold install' if its dependency is not installed"
+- button "More"
 - complementary:
   - heading "Version information" [level=4]
   - term: Code source

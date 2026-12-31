@@ -1,0 +1,86 @@
+# Your patch layer for this dsh profile, applied after every bundle layer:
+# a top-level YAML array of loader patch entries (id-targeted config
+# overrides, disables, and insert lists; `!!js` expressions allowed).
+- id: agent-default-model
+  config:
+    provider: release-test
+    model: conversation
+
+- id: compaction-basic
+  disabled: false
+  config:
+    thresholdRatio: 0.8
+    headroomTokens: 65536
+    headroomRatio: 0.25
+    retainRatio: 0.16
+    compactionRetries: 1
+    maxOverflowRetries: 1
+    modelPolicies:
+      - provider: release-test
+        model: conversation
+        headroomTokens: 8192
+        compactionRetries: 2
+
+- id: session-title-llm
+  config:
+    targetWords: 5
+    targetCjkCharacters: 10
+    maxInputBytes: 4096
+    maxOutputTokens: 4096
+    timeoutMs: 60000
+    provider: release-test
+    model: titles
+
+- id: ptc-runtime
+  config:
+    executionMode: vm-script
+    scriptPersistence: true
+
+- id: timeline-experimental
+  config:
+    intervalMs: 900000
+    reportReasoningEffort: low
+
+- id: forge-panel
+  config:
+    worktreePrefix: work/
+
+- id: ui-sidebar-documentpreview
+  config:
+    newFilePreview: true
+
+- id: optional-session-query-sqlite
+  config:
+    path: ':memory:'
+    openAt: never
+
+- insert:
+    - id: preset-release-ptc
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: release-ptc
+        name: Release PTC
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are a coding agent powered by the {{model}} model.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+                config:
+                  headroomRatio: 0.2
+                  compactionRetries: 1
+          - id: tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            config:
+              mode: ptc

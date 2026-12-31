@@ -21,7 +21,7 @@ import type { SessionSelectModelRequest } from '@deepseek-ai/dsh-api-session-con
 import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ReasoningEffortId } from '@deepseek-ai/dsh-llm/types'
-import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
+import type { CommandContribution, PopupSelectSpec, SelectOption } from '@deepseek-ai/dsh-client-commands/client'
 import type { SubagentAddress, SubagentSelectModelRequest } from '@deepseek-ai/dsh-subagent/client'
 import type { ModelSelectInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
@@ -131,9 +131,9 @@ async function bench(locale: 'es' | 'en' = 'es') {
     },
   }
   const remote = Object.assign(new TestRemote(ctx), { session: sessionRemote, subagents: subagentRemote, models: modelsRemote })
-  ctx.reflect.provide('remote.models', modelsRemote)
-  ctx.reflect.provide('remote.session', sessionRemote)
-  ctx.reflect.provide('remote.subagents', subagentRemote)
+  ctx.reflect.provide('remote:models', modelsRemote)
+  ctx.reflect.provide('remote:session', sessionRemote)
+  ctx.reflect.provide('remote:subagents', subagentRemote)
   const blocks = new Map<SessionId, { reason: string } | undefined>()
   ctx.provide('conversation', {
     blocks: {
@@ -250,6 +250,22 @@ describe('ui-model-selection dual entry', () => {
     })
   })
 
+  it('refreshes the shared catalog when plugins change their task declarations', async () => {
+    const b = await bench()
+    const state = b.ctx.modelDirectories.catalogState
+    const initial = await b.ctx.modelDirectories.readCatalog()
+    expect(initial.status).toBe('ready')
+    expect(b.calls.models).toBe(1)
+    b.remote.emit('auxiliary-model/changed', [])
+    const changed = await b.ctx.modelDirectories.readCatalog()
+    expect(changed.value).not.toBe(initial.value)
+    expect(changed).toBe(state.getSnapshot())
+    expect(b.calls.models).toBe(2)
+    await b.ctx.modelDirectories.refreshCatalog()
+    expect(state.getSnapshot().value).not.toBe(changed.value)
+    expect(b.calls.models).toBe(3)
+  })
+
   it('registers the /model contribution and the composer model seat', async () => {
     const b = await bench()
     expect(b.contribution().name).toBe('model')
@@ -336,6 +352,27 @@ describe('ui-model-selection dual entry', () => {
       model: 'deepseek-v4-pro',
       reasoningEffort: 'high',
     })
+  })
+
+  it('removes the models of a provider from the picker once its credential is gone', async () => {
+    const b = await bench('en')
+    try {
+      b.setGroups([{ ...GROUPS[0]!, id: 'signed-in', name: 'Signed In' }, ...GROUPS])
+      b.remote.emit('llm/adapters-updated', [])
+      b.mint('s1')
+      const before = await b.popup().options(projection('s1'), new AbortController().signal)
+      expect(before.some(option => option.group?.label === 'Signed In')).toBe(true)
+      b.setGroups(GROUPS)
+      b.remote.emit('credentials/record-updated', ['signed-in'])
+      await vi.waitFor(() => {
+        expect(b.ctx.modelDirectories.directoryFor(sid('s1')).store.getSnapshot().groups).toEqual(GROUPS)
+      })
+      const after = await b.popup().options(projection('s1'), new AbortController().signal)
+      expect(after.some(option => option.group?.label === 'Signed In')).toBe(false)
+      expect(after.length).toBeGreaterThan(0)
+    } finally {
+      await b.ctx.fiber.dispose()
+    }
   })
 
   it('both entries share one directory instance per session, isolated across sessions', async () => {

@@ -96,6 +96,15 @@ describe('the tool-presentation row', () => {
     expect(plainAssembly.tools.map(tool => tool.name)).toEqual(['echo'])
   })
 
+  it.each(['native', 'ptc'] as const)('keeps working in %s mode and names the replacement package', async (mode) => {
+    const ctx = await host()
+
+    await mount(ctx, { mode })
+
+    const warnings = ctx.logger.buffer.filter(message => message.type === 'warn').map((message): unknown => message.args[0])
+    expect(warnings).toEqual([expect.stringContaining(`@deepseek-ai/dsh-tool-registry-${mode}`)])
+  })
+
   it('rejects the selected scope after its provider unloads', async () => {
     const ctx = await host()
     const { agent, row } = await mount(ctx, { mode: 'ptc' })

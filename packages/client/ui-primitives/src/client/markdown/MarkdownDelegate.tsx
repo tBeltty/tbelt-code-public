@@ -1,6 +1,7 @@
 /** Consumer-owned navigation for Markdown links and fenced-code actions. */
-import { createContext, useContext, useMemo } from 'react'
-import type { ComponentType, HTMLAttributes, ReactNode } from 'react'
+import { createContext, useContext, useImperativeHandle, useMemo } from 'react'
+import type { ComponentType, HTMLAttributes, ReactNode, RefObject } from 'react'
+import { rangeToMarkdown } from './range-to-markdown.ts'
 import type { FileDragActions } from '../file-drag-actions.ts'
 import type { ImageLightboxLabels } from '../ImageLightbox.tsx'
 
@@ -102,16 +103,22 @@ const MarkdownDelegateContext = createContext<MarkdownDelegate>({})
 /** Props for one Markdown navigation scope. */
 export interface MarkdownDelegateProviderProps extends MarkdownDelegate {
   readonly children: ReactNode
+  /** Read a validated range in a single text source as Markdown while this provider is mounted. */
+  readonly selectionRef?: RefObject<{
+    /** Return null for an empty range or one outside the source. */
+    readonly readText: (source: HTMLElement, range: Range) => string | null
+  } | null> | undefined
 }
 
 /**
  * Scope Markdown navigation without threading callbacks through renderers.
  * Nested providers replace the enclosing capabilities. Handler changes reach cached links.
- * @param props - Child tree, its file and HTTP(S) link handlers, and its fenced-code runner.
+ * @param props - Child tree, link handlers, fenced-code runner, fence renderer and optional selection reader ref.
  * @returns the scoped child tree.
  */
 export function MarkdownDelegateProvider({
   children,
+  selectionRef,
   openExternalLink,
   openFile,
   fileImages,
@@ -119,6 +126,7 @@ export function MarkdownDelegateProvider({
   getTriggerProps,
   renderCode,
 }: MarkdownDelegateProviderProps): ReactNode {
+  useImperativeHandle(selectionRef, () => ({ readText: rangeToMarkdown }), [])
   const delegate = useMemo(() => ({ openExternalLink, openFile, fileImages, codeRunner, getTriggerProps, renderCode }),
     [openExternalLink, openFile, fileImages, codeRunner, getTriggerProps, renderCode])
   return (

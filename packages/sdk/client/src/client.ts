@@ -315,7 +315,7 @@ export class HarnessClient {
    */
   onRequest(handler: (method: string, params: Record<string, unknown>) => Promise<unknown>): void {
     if (this.closeTask !== undefined) {
-      throw new TransportClosedError('DeepSeek Harness runtime client is closed; create a new client to install a request handler')
+      throw new TransportClosedError('tBelt Code runtime client is closed; create a new client to install a request handler')
     }
     if (this.transport === undefined) {
       throw new TransportClosedError('start the SDK client before installing a request handler')

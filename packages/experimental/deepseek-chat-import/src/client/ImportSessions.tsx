@@ -9,6 +9,7 @@ import type { HocShare, InjectFace, PropsLocale, PropsRenderFactories, PropsRunt
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { DeepseekChatImportFailureReason, DeepseekChatImportResult } from '../types.ts'
 import type { UploadProgress } from './upload.ts'
@@ -103,6 +104,9 @@ function ImportDialog(
   const request = useRef<AbortController | null>(null)
   useEffect(() => () => { request.current?.abort() }, [])
   const workspace = workspaces.find(item => item.workspaceId === workspaceId)
+  // The automatic default Workspace stores one fixed title, so its name shows in the interface language.
+  const titleOf = useCallback(
+    (item: (typeof workspaces)[number]) => workspaceDisplayTitle(item.title, t('workspace.defaultName')), [t])
   const running = state.phase === 'running'
   const close = useCallback((): void => {
     request.current?.abort()
@@ -117,13 +121,13 @@ function ImportDialog(
     }, controller.signal).then((outcome) => {
       if (controller.signal.aborted) return
       setState(outcome.ok
-        ? { phase: 'done', result: outcome.result, workspace: target.title }
+        ? { phase: 'done', result: outcome.result, workspace: titleOf(target) }
         : { phase: 'editing', error: failureText(outcome, t) })
     }, (error: unknown) => {
       if (controller.signal.aborted) return
       setState({ phase: 'editing', error: t('error.unknown', { message: error instanceof Error ? error.message : String(error) }) })
     })
-  }, [importArchive, t])
+  }, [importArchive, t, titleOf])
   const startImport = useCallback((): void => {
     /* v8 ignore next -- the button enables this handler only with a chosen file and Workspace */
     if (running || file === null || workspace === undefined) return
@@ -217,7 +221,7 @@ function ImportDialog(
               onClick={() => { setPickerOpen(open => !open) }}
             >
               <IconFolderCloseRegular size={16} />
-              <span className={css.workspaceTitle}>{workspace?.title ?? t('dialog.chooseWorkspace')}</span>
+              <span className={css.workspaceTitle}>{workspace === undefined ? t('dialog.chooseWorkspace') : titleOf(workspace)}</span>
               <IconChevronDownOutlineRegular size={14} />
             </button>
             {renderFactorySlot('workspace.picker', {
@@ -281,6 +285,7 @@ function failureText(outcome: Extract<DeepseekChatImportOutcome, { ok: false }>,
     case 'workspace-not-found': return t('error.workspace-not-found')
     case 'busy': return t('error.busy')
     case 'connection-required': return t('error.connection-required')
+    case 'staging-failed': return t('error.staging-failed')
     case 'upload-failed': return t('error.upload-failed', { message: outcome.message })
     case 'unknown': return t('error.unknown', { message: outcome.message })
   }

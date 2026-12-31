@@ -4,7 +4,7 @@ import { SpillLocator } from '@deepseek-ai/dsh-spill'
 import { formatSpillNotice } from '@deepseek-ai/dsh-spill-policy/notice'
 import type { StartedToolCall, ToolCallBlock, ToolResultNode } from '@deepseek-ai/dsh-presentation-tool-call'
 import {
-  diffCardModel, isSettledPersistentShellCall, isSpilledShellCall, readCallLine, readCardModel,
+  diffCardModel, isSettledPersistentShellCall, isStatuslessShellCall, readCallLine, readCardModel,
   searchCardModel, terminalCardModel, terminalFailed,
 } from '../src/index.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
@@ -277,24 +277,24 @@ describe('terminalCardModel', () => {
     expect(isSettledPersistentShellCall(settled('bash', persistent, 'x', undefined, { parentCallId: 'p' }))).toBe(false)
   })
 
-  it('reads a Bash result without a description as one-shot once it records an absolute cwd', () => {
+  it('reads a shell result without a description as one-shot once it records an absolute cwd', () => {
     const oneShot = settled('bash', { command: 'ls' }, 'x\n[exit code: 1]', { cwd: '/work' })
     expect(terminalCardModel(oneShot)?.card).toMatchObject({ cwd: '/work', output: 'x', exitCode: 1 })
     expect(isSettledPersistentShellCall(oneShot)).toBe(false)
-    expect(isSettledPersistentShellCall(settled('pwsh', { command: 'ls' }, 'x', { cwd: '/work' }))).toBe(true)
+    expect(isSettledPersistentShellCall(settled('pwsh', { command: 'ls' }, 'x', { cwd: '/work' }))).toBe(false)
   })
 
   it('keeps spilled output generic because its footer can hide the exit marker', () => {
     const spilled = formatSpillNotice({ kind: 'exact', count: 9000 }, {
       locator: SpillLocator('/spill/shell.txt'), retrievalHint: 'Read the saved text.',
     })
-    expect(isSpilledShellCall(settled('bash', bash, spilled))).toBe(true)
+    expect(isStatuslessShellCall(settled('bash', bash, spilled))).toBe(true)
     expect(terminalCardModel(settled('bash', bash, spilled))).toBeNull()
-    expect(isSpilledShellCall(running('bash', bash))).toBe(false)
-    expect(isSpilledShellCall(settled('bash', '{', 'x'))).toBe(false)
-    expect(isSpilledShellCall(settled('read', bash, 'x'))).toBe(false)
-    expect(isSpilledShellCall(settled('bash', { ...bash, run_in_background: true }, 'x'))).toBe(false)
-    expect(isSpilledShellCall(settled('bash', bash, undefined))).toBe(false)
+    expect(isStatuslessShellCall(running('bash', bash))).toBe(false)
+    expect(isStatuslessShellCall(settled('bash', '{', 'x'))).toBe(false)
+    expect(isStatuslessShellCall(settled('read', bash, 'x'))).toBe(false)
+    expect(isStatuslessShellCall(settled('bash', { ...bash, run_in_background: true }, 'x'))).toBe(false)
+    expect(isStatuslessShellCall(settled('bash', bash, undefined))).toBe(false)
   })
 
   it.each([

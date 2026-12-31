@@ -17,6 +17,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (settings/credentials invalidations ride the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import { auxiliaryActions } from './AuxiliaryModels.tsx'
+import { registerPluginModels } from './PluginModels.tsx'
 import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 import { ProviderOnboardingDialog } from './ProviderOnboardingDialog.tsx'
@@ -66,7 +68,7 @@ export function refreshIfLoaded(controller: ModelsSettingsStore): void {
  * constrained; registration depends on each slot through `slots.inject()`.
  */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.authorization', 'remote.credentials', 'remote.llm', 'remote.settings', 'remote.session',
+  'slots', 'locale', 'remote', 'remote:authorization', 'remote:credentials', 'remote:llm', 'remote:settings', 'remote:session', 'remote:models',
   'configForms', 'settingsSchema',
 ]
 
@@ -94,6 +96,15 @@ export function apply(ctx: ClientContext): void {
     schema,
     t,
   })
+  ctx.inject(['modelDirectories'], (child) => {
+    const settings = child.configForms.describe()
+    const catalog = child.modelDirectories.catalogState
+    registerPluginModels(child, {
+      ...auxiliaryActions(controller, operations),
+      t, hooks: { settings, catalog },
+      reload: () => controller.reloadAuxiliary(),
+    })
+  })
   const providerOnboardingInjected = (): ProviderOnboardingInjected => ({
     controller,
     hooks: { models: controller.store },
@@ -112,6 +123,8 @@ export function apply(ctx: ClientContext): void {
       ctx.remote.$on('credentials/record-updated', refreshModels),
       ctx.remote.$on('credentials/reference-updated', refreshModels),
       ctx.remote.$on('llm/adapters-updated', refreshModels),
+      ctx.remote.$on('llm/models-updated', refreshModels),
+      ctx.remote.$on('auxiliary-model/changed', refreshModels),
       ctx.on('connection/reset', refreshModels),
     ]
     return () => {
@@ -132,7 +145,7 @@ export function apply(ctx: ClientContext): void {
   }, ModelsSection))
   // The Spending section, while the Host serves both the spend ledger's
   // Remote and its settings namespace.
-  ctx.inject(['remote.spendBudget'], (scope: ClientContext) => {
+  ctx.inject(['remote:spendBudget'], (scope: ClientContext) => {
     const limit = new SpendingLimitController(scope.configForms.get(SPEND_BUDGET_NS))
     scope.effect(() => () => { limit.dispose() }, 'ui-settings-models: spending form subscription')
     const spendingInjected = (): SpendingSectionInjected => ({
